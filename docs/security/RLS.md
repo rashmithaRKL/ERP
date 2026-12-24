@@ -45,7 +45,7 @@ Explicit scopes, all reviewed (`TenantContextUsageTest.EXPLICIT_SCOPES` is the l
 | --- | --- |
 | Command services | `TenantContextConfig` advisor: a method in `lk.dexlanka.erp` with an `Actor` parameter runs in that actor's workspace. |
 | Operator console | Methods with a `@WorkspaceId` parameter (`ClientAdmins`, `OperatorModules`, `WorkspaceSubscriptions`, branding, theme, provisioning); `OperatorQuery.workspace`. Operator-only endpoints, so an id from the operator is allowed. |
-| Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the CakeRBakers and trial seeds scope their own workspace. |
+| Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the CakeRBakers seeds (`pos.CakeRBakersImageSeed`, `notifications.NotificationDemoSeed`) and trial seeds scope their own workspace. |
 | Sign-in, activation links, security events | `WorkspaceLookup` (`workspace_of_account`, `workspace_of_activation_token`), then a scope. |
 | Background jobs, outbox, POS pickup expiry, licensing | Find workspaces with a definer function, then one transaction per workspace in its scope. |
 

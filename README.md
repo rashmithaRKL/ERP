@@ -118,6 +118,7 @@ database with tests; limits are listed in [the feature register](docs/FEATURES.m
 - **Cashier history controls** (V91) show receipts and shifts for review. Cashier refunds and pickup cancellations require approval through an authorized POS manager or administrator.
 - **Cake orders and reservations** (V115) add structured cake details, a production schedule and calendar, reservation expiry, collection of reservations in several visits, and deposit, balance-due and payment status on every booking.
 - **Cash on delivery** (V116) delivers a booking through a courier: planning, dispatch with courier custody of the held stock, failure, refusal, retry and return to stock, the delivered order sold on a COD tender, courier collections, till remittances with fee, over/short and approval, an outstanding report and COD checks in the daily reconciliation.
+- **Notifications centre** (V124, Settings → Notifications): SMS, WhatsApp and e-mail for cake order confirmations, "cake ready", pickup reminders, COD and bank-transfer updates, the till's digital receipt (*Send receipt*) and the owner's end-of-day summary, with templates in English, Sinhala and Tamil, per-event switches, opt-outs, hourly limits, retries and a delivery log with masked numbers. Providers (SMTP, an HTTP SMS gateway, the WhatsApp Cloud API) are configured only in the server's environment and are off until set up (docs/deployment/NOTIFICATIONS.md); the demo uses a test inbox and sends nothing.
 
 ## Try the complete workflow
 
