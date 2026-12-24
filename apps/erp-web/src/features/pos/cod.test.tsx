@@ -36,7 +36,7 @@ import { CodPlanDialog } from './CodPlanDialog';
 import { withApproval } from './controls';
 import { CourierRemittance } from './CourierRemittance';
 import { PosCodOutstanding } from './PosCodOutstanding';
-import { DeliveryPanel, PosDeliveries } from './PosDeliveries';
+import { CodSwitchedOff, DeliveryPanel, PosDeliveries } from './PosDeliveries';
 import { posNavItems } from './shellNav';
 
 const as =
@@ -87,6 +87,13 @@ describe('COD views per role (V116)', () => {
     expect(posViews(as('SALES'))).not.toContain('deliveries');
     expect(posViews(as('SALES'))).not.toContain('cod-outstanding');
     expect(posNavItems(posViews(as('CASHIER'))).map((item) => item.key)).not.toContain('courier');
+  });
+
+  it('explains a switched-off COD in user terms, without version numbers', () => {
+    const html = renderToStaticMarkup(<CodSwitchedOff />);
+    expect(html).toContain('Cash on delivery is not available');
+    expect(html).toContain('Ask your system administrator');
+    expect(html).not.toMatch(/V1\d\d|\bAPI\b/);
   });
 });
 
