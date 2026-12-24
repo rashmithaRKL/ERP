@@ -31,9 +31,9 @@ final class DailyReconciliationChecks {
         return check(named, p, line, """
                 WITH ledger AS (
                     SELECT lot_id,SUM(delta) AS quantity,SUM(value_delta) AS value_amount
-                    FROM stock_ledger WHERE tenant_id=:t GROUP BY lot_id
+                    FROM stock_ledger WHERE tenant_id=:t AND in_company(stock_ledger.company_id) GROUP BY lot_id
                 ), balances AS (
-                    SELECT lot_id,quantity,value_amount FROM stock_balances WHERE tenant_id=:t
+                    SELECT lot_id,quantity,value_amount FROM stock_balances WHERE tenant_id=:t AND in_company(stock_balances.company_id)
                 ), checked AS (
                     SELECT COALESCE(l.lot_id,b.lot_id) AS lot_id,
                            b.lot_id IS NOT NULL AND b.quantity=COALESCE(l.quantity,0)
@@ -46,7 +46,7 @@ final class DailyReconciliationChecks {
                 )
                 SELECT t.*,c.* FROM totals t LEFT JOIN (
                     SELECT 'LOT' AS type,l.number,NULL::text AS entry_id,NULL::date AS posted_on,l.id AS document_id
-                    FROM checked c JOIN lots l ON l.tenant_id=:t AND l.id=c.lot_id
+                    FROM checked c JOIN lots l ON l.tenant_id=:t AND in_company(l.company_id) AND l.id=c.lot_id
                     WHERE NOT c.matches ORDER BY l.number,l.id LIMIT :cap
                 ) c ON true ORDER BY c.number""");
     }
@@ -66,13 +66,13 @@ final class DailyReconciliationChecks {
                     SELECT 'CUSTOMER_REFUND' AS type,number,entry_id,refund_date AS posted_on,
                            settlement_account,method,upper(btrim(reference)) AS ref,id AS document_id
                     FROM customer_refunds
-                    WHERE tenant_id=:t AND method='CHEQUE' AND btrim(reference)<>''
+                    WHERE tenant_id=:t AND in_company(customer_refunds.company_id) AND method='CHEQUE' AND btrim(reference)<>''
                       AND refund_date<=:d AND (reversed_on IS NULL OR reversed_on>:d)
                     UNION ALL
                     SELECT 'SUPPLIER_PAYMENT',p.number,p.entry_id,p.payment_date,
                            p.settlement_account,p.method,upper(btrim(p.reference)),p.id
-                    FROM supplier_payments p LEFT JOIN payment_runs r ON r.tenant_id=p.tenant_id AND r.id=p.run_id
-                    WHERE p.tenant_id=:t AND p.method IN ('CHEQUE','BANK_TRANSFER') AND btrim(p.reference)<>''
+                    FROM supplier_payments p LEFT JOIN payment_runs r ON r.tenant_id=p.tenant_id AND in_company(r.company_id) AND r.id=p.run_id
+                    WHERE p.tenant_id=:t AND in_company(p.company_id) AND p.method IN ('CHEQUE','BANK_TRANSFER') AND btrim(p.reference)<>''
                       AND p.status IN ('POSTED','REVERSED') AND p.payment_date<=:d
                       AND (p.reversal_date IS NULL OR p.reversal_date>:d)
                       AND (r.id IS NULL OR upper(btrim(p.reference))<>upper(btrim(r.number)))
@@ -117,12 +117,12 @@ final class DailyReconciliationChecks {
         return List.of(check(named, p, lots, """
                         WITH units AS (
                             SELECT u.lot_id,COUNT(*) AS units,bool_and(u.warehouse_id=l.warehouse_id) AS placed
-                            FROM serial_units u JOIN lots l ON l.tenant_id=u.tenant_id AND l.id=u.lot_id
+                            FROM serial_units u JOIN lots l ON l.tenant_id=u.tenant_id AND in_company(l.company_id) AND l.id=u.lot_id
                             WHERE u.tenant_id=:t AND u.status IN ('IN_STOCK','RESERVED','RETURNED','DEFECTIVE')
                             GROUP BY u.lot_id
                         ), checked AS (
                             SELECT x.lot_id,x.placed AND x.units<=COALESCE(b.quantity,0) AS matches
-                            FROM units x LEFT JOIN stock_balances b ON b.tenant_id=:t AND b.lot_id=x.lot_id
+                            FROM units x LEFT JOIN stock_balances b ON b.tenant_id=:t AND in_company(b.company_id) AND b.lot_id=x.lot_id
                         ), totals AS (
                             SELECT COUNT(*) AS checked_count,COUNT(*) FILTER (WHERE matches) AS matched_count,
                                    COUNT(*) FILTER (WHERE NOT matches) AS reference_count
@@ -130,7 +130,7 @@ final class DailyReconciliationChecks {
                         )
                         SELECT t.*,c.* FROM totals t LEFT JOIN (
                             SELECT 'LOT' AS type,l.number,NULL::text AS entry_id,NULL::date AS posted_on,l.id AS document_id
-                            FROM checked c JOIN lots l ON l.tenant_id=:t AND l.id=c.lot_id
+                            FROM checked c JOIN lots l ON l.tenant_id=:t AND in_company(l.company_id) AND l.id=c.lot_id
                             WHERE NOT c.matches ORDER BY l.number,l.id LIMIT :cap
                         ) c ON true ORDER BY c.number"""), check(named, p, sales, """
                         WITH units AS (
@@ -206,11 +206,11 @@ final class DailyReconciliationChecks {
                   COALESCE((SELECT SUM(gross) FROM pos_cod_remittances
                             WHERE tenant_id=:t AND business_date<=:d),0) AS remitted,
                   COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l
-                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                            WHERE l.tenant_id=:t AND l.account='COD_RECEIVABLE' AND e.posting_date<=:d),0) AS receivable,
+                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                            WHERE l.tenant_id=:t AND in_company(l.company_id) AND l.account='COD_RECEIVABLE' AND e.posting_date<=:d),0) AS receivable,
                   COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l
-                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                            WHERE l.tenant_id=:t AND l.account='COURIER_CUSTODY' AND e.posting_date<=:d),0) AS custody,
+                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                            WHERE l.tenant_id=:t AND in_company(l.company_id) AND l.account='COURIER_CUSTODY' AND e.posting_date<=:d),0) AS custody,
                   EXISTS (SELECT 1 FROM pos_cod_deliveries WHERE tenant_id=:t) AS used""", p);
         BigDecimal receivable = dec(r.get("receivable"));
         BigDecimal custody = dec(r.get("custody"));

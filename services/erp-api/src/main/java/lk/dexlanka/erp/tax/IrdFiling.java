@@ -58,7 +58,8 @@ public class IrdFiling {
 
     Profile load(String tenant) {
         var rows = s.db().queryForList(
-                        "SELECT company_tin,vat_filing,sscl_activity FROM tax_settings WHERE tenant_id=?", tenant);
+                        "SELECT company_tin,vat_filing,sscl_activity FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id)",
+                        tenant);
         if (rows.isEmpty()) return new Profile(null, "MONTHLY", "MANUFACTURE");
         var r = rows.getFirst();
         return new Profile(
@@ -77,7 +78,7 @@ public class IrdFiling {
             s.db().update("""
                             INSERT INTO tax_settings(tenant_id,company_tin,vat_filing,sscl_activity,updated_by,updated_at)
                             VALUES(?,?,?,?,?,now())
-                            ON CONFLICT (tenant_id) DO UPDATE SET company_tin=EXCLUDED.company_tin,
+                            ON CONFLICT (tenant_id,company_id) DO UPDATE SET company_tin=EXCLUDED.company_tin,
                                 vat_filing=EXCLUDED.vat_filing,sscl_activity=EXCLUDED.sscl_activity,
                                 updated_by=EXCLUDED.updated_by,updated_at=now()""", a.tenant(), tin, c.vatFiling(), c.ssclActivity(), a.id());
             s.audit(
@@ -120,11 +121,11 @@ public class IrdFiling {
                         SELECT COALESCE(SUM(l.base) FILTER (WHERE l.component_seq<=1 AND l.kind='ZERO_RATED'),0) AS zero,
                                COALESCE(SUM(l.base) FILTER (WHERE l.component_seq<=1 AND l.kind='EXEMPT'),0) AS exempt
                         FROM tax_lines l
-                        WHERE l.tenant_id=? AND l.direction='OUTPUT' AND l.posting_date BETWEEN ? AND ?""", a.tenant(), p.from(), p.to());
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='OUTPUT' AND l.posting_date BETWEEN ? AND ?""", a.tenant(), p.from(), p.to());
         var input = s.one("""
                         SELECT COALESCE(SUM(l.base) FILTER (WHERE l.component_seq<=1 AND l.kind<>'STANDARD'),0) AS untaxed
                         FROM tax_lines l
-                        WHERE l.tenant_id=? AND l.direction='INPUT' AND l.posting_date BETWEEN ? AND ?""", a.tenant(), p.from(), p.to());
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='INPUT' AND l.posting_date BETWEEN ? AND ?""", a.tenant(), p.from(), p.to());
         BigDecimal credVal = sum(sch04, "value", "Y"), credVat = sum(sch04, "vat", "Y");
         BigDecimal suppVal = sum(sch04, "value", "N"), suppVat = sum(sch04, "vat", "N");
         BigDecimal cageA = sum(sch01, "value", null).subtract(credVal);
@@ -318,17 +319,17 @@ public class IrdFiling {
                                CASE WHEN ds.id IS NULL THEN p.name ELSE ds.party_name END AS partner,
                                btrim(CASE WHEN ds.id IS NULL THEN p.tax_id ELSE ds.tax_id END) AS tin,
                                (SELECT string_agg(x.description,'; ' ORDER BY x.line_no) FROM customer_invoice_lines x
-                                WHERE x.tenant_id=i.tenant_id AND x.invoice_id=i.id) AS description,
+                                WHERE x.tenant_id=i.tenant_id AND in_company(x.company_id) AND x.invoice_id=i.id) AS description,
                                COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0) AS value,
                                COALESCE(SUM(l.tax) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0) AS vat,
                                MAX(l.rate) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL) AS rate
                         FROM tax_lines l
-                        JOIN customer_invoices i ON i.tenant_id=l.tenant_id AND i.id=l.source_id
+                        JOIN customer_invoices i ON i.tenant_id=l.tenant_id AND in_company(i.company_id) AND i.id=l.source_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id
                         LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
                              AND ds.document_type='CUSTOMER_INVOICE' AND ds.document_id=l.source_id
-                        WHERE l.tenant_id=? AND l.source_type='CUSTOMER_INVOICE' AND l.direction='OUTPUT'
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.source_type='CUSTOMER_INVOICE' AND l.direction='OUTPUT'
                           AND l.posting_date BETWEEN ? AND ?
                         GROUP BY l.source_id,l.source_number,i.id,i.tenant_id,i.invoice_date,p.name,p.tax_id,ds.id,
                                  ds.party_name,ds.tax_id
@@ -384,12 +385,12 @@ public class IrdFiling {
                                COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0) AS value,
                                COALESCE(SUM(l.tax) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0) AS vat
                         FROM tax_lines l
-                        JOIN supplier_invoices si ON si.tenant_id=l.tenant_id AND si.id=l.source_id
+                        JOIN supplier_invoices si ON si.tenant_id=l.tenant_id AND in_company(si.company_id) AND si.id=l.source_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id
                         LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
                              AND ds.document_type='SUPPLIER_INVOICE' AND ds.document_id=l.source_id
-                        WHERE l.tenant_id=? AND l.source_type='SUPPLIER_INVOICE' AND l.direction='INPUT'
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.source_type='SUPPLIER_INVOICE' AND l.direction='INPUT'
                           AND l.posting_date BETWEEN ? AND ?
                         GROUP BY si.id,si.supplier_reference,si.invoice_date,p.name,p.tax_id,si.notes,si.number,
                                  si.non_recoverable_tax,ds.id,ds.party_name,ds.tax_id
@@ -423,13 +424,13 @@ public class IrdFiling {
                                ABS(COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)) AS value,
                                ABS(COALESCE(SUM(l.tax) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)) AS vat
                         FROM tax_lines l
-                        JOIN customer_credit_notes c ON c.tenant_id=l.tenant_id AND c.id=l.source_id
-                        JOIN customer_invoices i ON i.tenant_id=c.tenant_id AND i.id=c.invoice_id
+                        JOIN customer_credit_notes c ON c.tenant_id=l.tenant_id AND in_company(c.company_id) AND c.id=l.source_id
+                        JOIN customer_invoices i ON i.tenant_id=c.tenant_id AND in_company(i.company_id) AND i.id=c.invoice_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners pt ON pt.tenant_id=l.tenant_id AND pt.id=l.partner_id
                         LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
                              AND ds.document_type='CUSTOMER_CREDIT_NOTE' AND ds.document_id=l.source_id
-                        WHERE l.tenant_id=? AND l.source_type='CUSTOMER_CREDIT_NOTE' AND l.posting_date BETWEEN ? AND ?
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.source_type='CUSTOMER_CREDIT_NOTE' AND l.posting_date BETWEEN ? AND ?
                         GROUP BY pt.tax_id,ds.id,ds.tax_id,i.invoice_date,i.number,c.credit_date,c.number
                         HAVING COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)<>0
                         UNION ALL
@@ -439,13 +440,13 @@ public class IrdFiling {
                                ABS(COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)),
                                ABS(COALESCE(SUM(l.tax) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0))
                         FROM tax_lines l
-                        JOIN supplier_debit_notes d ON d.tenant_id=l.tenant_id AND d.id=l.source_id
-                        LEFT JOIN supplier_invoices si ON si.tenant_id=d.tenant_id AND si.id=d.invoice_id
+                        JOIN supplier_debit_notes d ON d.tenant_id=l.tenant_id AND in_company(d.company_id) AND d.id=l.source_id
+                        LEFT JOIN supplier_invoices si ON si.tenant_id=d.tenant_id AND in_company(si.company_id) AND si.id=d.invoice_id
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
                         LEFT JOIN partners pt ON pt.tenant_id=l.tenant_id AND pt.id=l.partner_id
                         LEFT JOIN document_snapshots ds ON ds.tenant_id=l.tenant_id
                              AND ds.document_type='SUPPLIER_DEBIT_NOTE' AND ds.document_id=l.source_id
-                        WHERE l.tenant_id=? AND l.source_type='SUPPLIER_DEBIT_NOTE' AND l.posting_date BETWEEN ? AND ?
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.source_type='SUPPLIER_DEBIT_NOTE' AND l.posting_date BETWEEN ? AND ?
                         GROUP BY pt.tax_id,ds.id,ds.tax_id,si.invoice_date,si.supplier_reference,d.note_date,
                                  d.supplier_reference,d.number
                         HAVING COALESCE(SUM(l.base) FILTER (WHERE l.kind='STANDARD' AND k.levy_code IS NULL),0)<>0
@@ -602,7 +603,7 @@ public class IrdFiling {
         BigDecimal charged = money(dec(s.db().queryForObject("""
                         SELECT COALESCE(SUM(l.tax),0) FROM tax_lines l
                         JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                        WHERE l.tenant_id=? AND l.direction='OUTPUT' AND k.levy_code='SSCL'
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='OUTPUT' AND k.levy_code='SSCL'
                           AND l.posting_date BETWEEN ? AND ?""", BigDecimal.class, a.tenant(), q.from(), q.to())));
         BigDecimal fourQuarters = turnover(a, q.from().minusMonths(9), q.to());
         BigDecimal qThreshold = IrdRules.ssclQuarterThreshold(q.from());
@@ -640,16 +641,16 @@ public class IrdFiling {
     private BigDecimal turnover(Actor a, LocalDate from, LocalDate to) {
         return money(dec(s.db().queryForObject("""
                         SELECT COALESCE((SELECT SUM(net_amount) FROM customer_invoices
-                                         WHERE tenant_id=? AND status NOT IN ('DRAFT','CANCELLED')
+                                         WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND status NOT IN ('DRAFT','CANCELLED')
                                            AND invoice_date BETWEEN ? AND ?),0)
                              - COALESCE((SELECT SUM(net_amount) FROM customer_credit_notes
-                                         WHERE tenant_id=? AND credit_date BETWEEN ? AND ?),0)""", BigDecimal.class, a.tenant(), from, to, a.tenant(), from, to)));
+                                         WHERE tenant_id=? AND in_company(customer_credit_notes.company_id) AND credit_date BETWEEN ? AND ?),0)""", BigDecimal.class, a.tenant(), from, to, a.tenant(), from, to)));
     }
 
     private BigDecimal exports(Actor a, LocalDate from, LocalDate to) {
         return money(dec(s.db().queryForObject("""
                         SELECT COALESCE(SUM(base),0) FROM tax_lines
-                        WHERE tenant_id=? AND direction='OUTPUT' AND kind='ZERO_RATED' AND component_seq<=1
+                        WHERE tenant_id=? AND in_company(tax_lines.company_id) AND direction='OUTPUT' AND kind='ZERO_RATED' AND component_seq<=1
                           AND posting_date BETWEEN ? AND ?""", BigDecimal.class, a.tenant(), from, to)));
     }
 
@@ -675,7 +676,7 @@ public class IrdFiling {
                     today);
             BigDecimal wht =
                     money(dec(s.db().queryForObject("""
-                            SELECT COALESCE(SUM(tax),0) FROM tax_lines WHERE tenant_id=? AND direction='WITHHELD'
+                            SELECT COALESCE(SUM(tax),0) FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND direction='WITHHELD'
                               AND posting_date BETWEEN ? AND ?""", BigDecimal.class, a.tenant(), m.atDay(1), m.atEndOfMonth())));
             due(
                     out,
@@ -723,7 +724,7 @@ public class IrdFiling {
                              - COALESCE(SUM(l.tax) FILTER (WHERE l.direction='INPUT' AND k.levy_code IS NULL),0)
                         FROM tax_lines l
                         LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                        WHERE l.tenant_id=? AND l.kind='STANDARD' AND l.posting_date BETWEEN ? AND ?""", BigDecimal.class, a.tenant(), m.atDay(1), m.atEndOfMonth())))
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.kind='STANDARD' AND l.posting_date BETWEEN ? AND ?""", BigDecimal.class, a.tenant(), m.atDay(1), m.atEndOfMonth())))
                 .max(BigDecimal.ZERO);
     }
 
@@ -731,7 +732,7 @@ public class IrdFiling {
         var q = IrdRules.quarter(p.from().getYear(), IrdRules.quarterOf(p.from()));
         String sql = """
                 SELECT COALESCE(SUM(base),0) FROM tax_lines
-                WHERE tenant_id=? AND direction='OUTPUT' AND kind IN ('STANDARD','ZERO_RATED') AND component_seq<=1
+                WHERE tenant_id=? AND in_company(tax_lines.company_id) AND direction='OUTPUT' AND kind IN ('STANDARD','ZERO_RATED') AND component_seq<=1
                   AND posting_date BETWEEN ? AND ?""";
         BigDecimal quarter = money(dec(s.db().queryForObject(sql, BigDecimal.class, a.tenant(), q.from(), q.to())));
         BigDecimal year = money(dec(s.db().queryForObject(

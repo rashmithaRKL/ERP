@@ -12,6 +12,7 @@
   --gantt-holiday: #f6ecd9;
   --gantt-maintenance: #8f73bf;
   --gantt-downtime: #c4515d;
+  --gantt-company: #7d8796;
   --gantt-now: #d72638;
   --gantt-bar-text: #ffffff;
   --heat-light: #e4eef8;
@@ -30,6 +31,7 @@
   --gantt-holiday: #2e2a22;
   --gantt-maintenance: #8a74b4;
   --gantt-downtime: #c0626c;
+  --gantt-company: #8a94a3;
   --gantt-now: #ff5d6c;
   --gantt-bar-text: #ffffff;
   --heat-light: #1f3047;
@@ -85,6 +87,8 @@
 .gantt-hatch-bg { fill: transparent; }
 .gantt-block.maintenance { stroke: var(--gantt-maintenance); }
 .gantt-block.downtime { stroke: var(--gantt-downtime); }
+/* MB-28a: another company's operation on a shared work center (booked time, no order shown). */
+.gantt-block.company { stroke: var(--gantt-company); }
 .gantt-block { stroke-width: 1.2; }
 .gantt-block.maintenance ~ .gantt-block-text, .gantt-block-text { font-size: 10px; font-weight: 650; fill: var(--heading); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .gantt-hatch-line { stroke: var(--tone-red); stroke-opacity: .45; stroke-width: 2; }

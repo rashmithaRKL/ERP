@@ -249,13 +249,13 @@ public class SupplierPaymentService {
             // V48: a refund or write-off of the advance must be reversed first, and one in progress finished.
             var used = s.list("""
                     SELECT COALESCE(r.number,w.number) AS number FROM payable_allocations x
-                    LEFT JOIN supplier_refunds r ON r.tenant_id=x.tenant_id AND r.id=x.refund_id
-                    LEFT JOIN supplier_write_offs w ON w.tenant_id=x.tenant_id AND w.id=x.write_off_id
-                    WHERE x.tenant_id=? AND x.payment_id=? AND x.source_type IN ('REFUND','WRITE_OFF')
+                    LEFT JOIN supplier_refunds r ON r.tenant_id=x.tenant_id AND in_company(r.company_id) AND r.id=x.refund_id
+                    LEFT JOIN supplier_write_offs w ON w.tenant_id=x.tenant_id AND in_company(w.company_id) AND w.id=x.write_off_id
+                    WHERE x.tenant_id=? AND in_company(x.company_id) AND x.payment_id=? AND x.source_type IN ('REFUND','WRITE_OFF')
                     GROUP BY COALESCE(r.number,w.number) HAVING SUM(x.amount)<>0
                     UNION ALL
                     SELECT number FROM supplier_write_offs
-                    WHERE tenant_id=? AND payment_id=? AND status IN ('DRAFT','SUBMITTED')""", a.tenant(), id, a.tenant(), id);
+                    WHERE tenant_id=? AND in_company(supplier_write_offs.company_id) AND payment_id=? AND status IN ('DRAFT','SUBMITTED')""", a.tenant(), id, a.tenant(), id);
             require(
                     used.isEmpty(),
                     "Payment " + p.get("number") + "'s advance has a refund or write-off ("
@@ -265,7 +265,7 @@ public class SupplierPaymentService {
                             + "); reverse or cancel it first");
             BigDecimal amount = dec(p.get("amount"));
             var allocations = s.list(
-                    "SELECT * FROM payable_allocations WHERE tenant_id=? AND payment_id=? AND amount>0 AND source_type IN ('PAYMENT','ADVANCE') ORDER BY created_at,id",
+                    "SELECT * FROM payable_allocations WHERE tenant_id=? AND in_company(payable_allocations.company_id) AND payment_id=? AND amount>0 AND source_type IN ('PAYMENT','ADVANCE') ORDER BY created_at,id",
                     a.tenant(),
                     id);
             BigDecimal settled =
@@ -465,7 +465,7 @@ public class SupplierPaymentService {
         settlement(a, str(p, "settlement_account"));
         rules.supplier(a, str(p, "supplier_id"));
         var lines = s.list(
-                "SELECT * FROM supplier_payment_lines WHERE tenant_id=? AND payment_id=? ORDER BY line_no",
+                "SELECT * FROM supplier_payment_lines WHERE tenant_id=? AND in_company(supplier_payment_lines.company_id) AND payment_id=? ORDER BY line_no",
                 a.tenant(),
                 p.get("id"));
         for (var l : lines) {
@@ -538,20 +538,23 @@ public class SupplierPaymentService {
 
     private BigDecimal allocated(Actor a, String id) {
         return dec(s.db().queryForObject(
-                        "SELECT COALESCE(SUM(amount),0) FROM payable_allocations WHERE tenant_id=? AND payment_id=?",
+                        "SELECT COALESCE(SUM(amount),0) FROM payable_allocations WHERE tenant_id=? AND in_company(payable_allocations.company_id) AND payment_id=?",
                         BigDecimal.class,
                         a.tenant(),
                         id));
     }
 
     private Map<String, Object> locked(Actor a, String id) {
-        s.one("SELECT id FROM supplier_payments WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        s.one(
+                "SELECT id FROM supplier_payments WHERE tenant_id=? AND in_company(supplier_payments.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
         return payment(a, id);
     }
 
     private Map<String, Object> payment(Actor a, String id) {
         return s.one(
-                "SELECT p.*,s.name AS supplier FROM supplier_payments p JOIN partners s ON s.tenant_id=p.tenant_id AND s.id=p.supplier_id WHERE p.tenant_id=? AND p.id=?",
+                "SELECT p.*,s.name AS supplier FROM supplier_payments p JOIN partners s ON s.tenant_id=p.tenant_id AND s.id=p.supplier_id WHERE p.tenant_id=? AND in_company(p.company_id) AND p.id=?",
                 a.tenant(),
                 id);
     }

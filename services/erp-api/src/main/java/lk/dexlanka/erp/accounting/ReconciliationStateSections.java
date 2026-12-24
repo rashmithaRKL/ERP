@@ -65,7 +65,7 @@ class ReconciliationStateSections implements StateContributor {
         LocalDate today = Store.today();
         LocalDate day = today.minusDays(1);
         var latest = s.list(
-                "SELECT created_at,id FROM journal_entries WHERE tenant_id=? AND posting_date<=?"
+                "SELECT created_at,id FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND posting_date<=?"
                         + " ORDER BY created_at DESC,id DESC LIMIT 1",
                 tenant,
                 day);

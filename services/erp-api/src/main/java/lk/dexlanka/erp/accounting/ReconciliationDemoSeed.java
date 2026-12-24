@@ -80,7 +80,10 @@ public class ReconciliationDemoSeed implements ApplicationRunner {
     public void seed() {
         if (seeded()) return;
         var today = Store.today();
-        if (!s.list("SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?", T, today)
+        if (!s.list(
+                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
+                        T,
+                        today)
                 .isEmpty()) return;
         if (s.list("SELECT 1 FROM users WHERE tenant_id=? AND id=?", T, FINANCE.id())
                 .isEmpty()) return;
@@ -100,7 +103,11 @@ public class ReconciliationDemoSeed implements ApplicationRunner {
                 "id");
         journals.submit(FINANCE, id, "demo-v119-difference-submit");
         if ("SUBMITTED"
-                .equals(str(s.one("SELECT status FROM manual_journals WHERE tenant_id=? AND id=?", T, id), "status")))
-            journals.approve(ADMIN, id, "demo-v119-difference-approve");
+                .equals(str(
+                        s.one(
+                                "SELECT status FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND id=?",
+                                T,
+                                id),
+                        "status"))) journals.approve(ADMIN, id, "demo-v119-difference-approve");
     }
 }

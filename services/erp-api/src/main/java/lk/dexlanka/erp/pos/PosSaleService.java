@@ -593,7 +593,12 @@ public class PosSaleService {
             BigDecimal value = s.ledger(a, lot.lotId(), take.negate(), number, "POS_SALE");
             out.add(new PosLedger.Issue(
                     lot.lotId(),
-                    str(s.one("SELECT number FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lot.lotId()), "number"),
+                    str(
+                            s.one(
+                                    "SELECT number FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                                    a.tenant(),
+                                    lot.lotId()),
+                            "number"),
                     take,
                     value.negate()));
             left = left.subtract(take);

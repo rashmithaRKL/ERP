@@ -665,7 +665,11 @@ class PackagePlanner {
         }
 
         private void approvalPolicies() {
-            var stored = s.list("SELECT document_type FROM approval_policies WHERE tenant_id=?", tenant).stream()
+            var stored = s
+                    .list(
+                            "SELECT document_type FROM approval_policies WHERE tenant_id=? AND in_company(approval_policies.company_id)",
+                            tenant)
+                    .stream()
                     .map(r -> str(r, "document_type"))
                     .collect(Collectors.toSet());
             for (var p : d.approvalPolicies()) {

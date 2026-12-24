@@ -386,24 +386,31 @@ public class ImportJobService {
         s.one("SELECT id FROM tenants WHERE id=? FOR UPDATE", tenant);
         long locked = System.nanoTime();
         var job = s.one("""
-                SELECT j.*,COALESCE(b.payload->>'actorId',j.created_by) AS worker_actor_id
+                SELECT j.*,COALESCE(b.payload->>'actorId',j.created_by) AS worker_actor_id,
+                       COALESCE(b.payload->>'companyId',j.tenant_id) AS worker_company_id
                 FROM import_jobs j LEFT JOIN background_jobs b ON b.tenant_id=j.tenant_id AND b.id=j.background_job_id
                 WHERE j.tenant_id=? AND j.id=? FOR UPDATE OF j""", tenant, jobId);
         String status = str(job, "status");
         if (!status.equals("QUEUED") && !status.equals("RUNNING")) return;
-        var requester = s.one(
-                "SELECT id,email,name,role,active,deactivated_at FROM users WHERE tenant_id=? AND id=?",
-                tenant,
-                str(job, "worker_actor_id"));
+        // MB-28a: the chunk runs in the company the import was started in, with the role held there.
+        var requester = s.one("""
+                SELECT u.id,u.email,u.name,u.active,u.deactivated_at,m.role AS member_role,c.active AS company_active
+                FROM users u
+                LEFT JOIN company_memberships m ON m.tenant_id=u.tenant_id AND m.user_id=u.id AND m.company_id=?
+                LEFT JOIN companies c ON c.tenant_id=m.tenant_id AND c.id=m.company_id
+                WHERE u.tenant_id=? AND u.id=?""", str(job, "worker_company_id"), tenant, str(job, "worker_actor_id"));
         var actor = new Actor(
                 str(requester, "id"),
                 tenant,
                 (String) requester.get("email"),
                 str(requester, "name"),
-                str(requester, "role"));
+                String.valueOf(requester.get("member_role")),
+                str(job, "worker_company_id"));
         boolean allowed = Boolean.TRUE.equals(requester.get("active"))
                 && requester.get("deactivated_at") == null
-                && "ADMIN".equals(requester.get("role"));
+                && Boolean.TRUE.equals(requester.get("company_active"))
+                && "ADMIN".equals(requester.get("member_role"));
+        if (allowed) s.lock(actor);
         if (!allowed) {
             int failed = s.db().update(
                             """
@@ -531,7 +538,10 @@ public class ImportJobService {
     }
 
     private void enqueue(Actor actor, String jobId, int sequence) {
-        var payload = json.createObjectNode().put("importJobId", jobId).put("actorId", actor.id());
+        var payload = json.createObjectNode()
+                .put("importJobId", jobId)
+                .put("actorId", actor.id())
+                .put("companyId", Store.company(actor));
         var background = queue.enqueue(
                 actor.tenant(), JOB_KIND, "import-" + jobId + "-" + sequence, payload, Instant.now(), MAX_ATTEMPTS);
         s.db().update(

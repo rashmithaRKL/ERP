@@ -63,8 +63,8 @@ public class SparePartService {
             var movements = new ArrayList<Map<String, Object>>();
             for (var lot : s.list("""
                             SELECT l.id,l.number,b.quantity-b.reserved AS available
-                            FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                            WHERE l.tenant_id=? AND l.item_id=? AND l.status='RELEASED' AND b.quantity>b.reserved
+                            FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND l.status='RELEASED' AND b.quantity>b.reserved
                             ORDER BY l.created_at,l.id
                             FOR UPDATE OF b""", a.tenant(), c.itemId())) {
                 if (remaining.signum() == 0) break;

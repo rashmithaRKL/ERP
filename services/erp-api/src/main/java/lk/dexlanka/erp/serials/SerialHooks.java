@@ -85,7 +85,7 @@ public class SerialHooks {
                     what + " is " + SerialQuery.statusLabel(unit.get("status")) + " and cannot be sold");
             require(warehouseId.equals(unit.get("warehouse_id")), what + " is not in this register's warehouse");
             var lot = s.one(
-                    "SELECT number,status,expiry_date FROM lots WHERE tenant_id=? AND id=?",
+                    "SELECT number,status,expiry_date FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
                     a.tenant(),
                     unit.get("lot_id"));
             String inLot = what + " is in lot " + lot.get("number");
@@ -287,7 +287,7 @@ public class SerialHooks {
             var warehouseOf = new HashMap<String, String>();
             for (var p : s.list("""
                     SELECT rl.lot_id,rl.quantity,l.warehouse_id FROM pos_return_lots rl
-                    JOIN lots l ON l.tenant_id=rl.tenant_id AND l.id=rl.lot_id
+                    JOIN lots l ON l.tenant_id=rl.tenant_id AND in_company(l.company_id) AND l.id=rl.lot_id
                     WHERE rl.tenant_id=? AND rl.return_line_id=? ORDER BY rl.id""", a.tenant(), line.get("id"))) {
                 room.merge(str(p, "lot_id"), dec(p.get("quantity")).intValueExact(), Integer::sum);
                 warehouseOf.put(str(p, "lot_id"), str(p, "warehouse_id"));
@@ -383,7 +383,10 @@ public class SerialHooks {
             var unit = units.lock(a, str(open, "unit_id"));
             // The void restocks every lot the receipt issued, so each unit goes back to the lot it was sold from.
             String warehouse = str(
-                    s.one("SELECT warehouse_id FROM lots WHERE tenant_id=? AND id=?", a.tenant(), unit.get("lot_id")),
+                    s.one(
+                            "SELECT warehouse_id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                            a.tenant(),
+                            unit.get("lot_id")),
                     "warehouse_id");
             close(a, open, "VOIDED", returnId);
             units.change(
@@ -435,7 +438,7 @@ public class SerialHooks {
      */
     public void transferPosted(Actor a, String transferId) {
         var t = s.one(
-                "SELECT number,to_warehouse_id FROM stock_transfers WHERE tenant_id=? AND id=?",
+                "SELECT number,to_warehouse_id FROM stock_transfers WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND id=?",
                 a.tenant(),
                 transferId);
         String number = str(t, "number");
@@ -445,7 +448,7 @@ public class SerialHooks {
                        (SELECT COUNT(*) FROM serial_transfer_units x
                         WHERE x.tenant_id=tl.tenant_id AND x.transfer_id=tl.transfer_id AND x.line_no=tl.line_no) AS assigned
                 FROM stock_transfer_lines tl JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
-                WHERE tl.tenant_id=? AND tl.transfer_id=? ORDER BY tl.line_no""", a.tenant(), transferId)) {
+                WHERE tl.tenant_id=? AND in_company(tl.company_id) AND tl.transfer_id=? ORDER BY tl.line_no""", a.tenant(), transferId)) {
             long assigned = ((Number) line.get("assigned")).longValue();
             if (!Boolean.TRUE.equals(line.get("serial_tracked")) && assigned == 0) continue;
             require(
@@ -490,7 +493,10 @@ public class SerialHooks {
     /** Releases the units reserved for a cancelled draft transfer (back IN_STOCK where they are). */
     public void transferCancelled(Actor a, String transferId) {
         String number = str(
-                s.one("SELECT number FROM stock_transfers WHERE tenant_id=? AND id=?", a.tenant(), transferId),
+                s.one(
+                        "SELECT number FROM stock_transfers WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND id=?",
+                        a.tenant(),
+                        transferId),
                 "number");
         for (var unit : s.list(
                 "SELECT * FROM serial_units WHERE tenant_id=? AND reserved_transfer_id=? ORDER BY serial_no FOR UPDATE",

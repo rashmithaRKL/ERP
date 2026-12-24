@@ -107,8 +107,8 @@ public class LifecycleService {
     long openPurchaseLines(Actor a, String itemId) {
         return ((Number) s.one("""
                         SELECT COUNT(*) AS n FROM purchase_order_lines l
-                        JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
-                        WHERE l.tenant_id=? AND l.item_id=? AND l.received<l.base_quantity
+                        JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND in_company(po.company_id) AND po.id=l.purchase_order_id
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND l.received<l.base_quantity
                           AND po.status IN ('DRAFT','SUBMITTED','APPROVED','PARTIAL')""", a.tenant(), itemId).get("n")).longValue();
     }
 }

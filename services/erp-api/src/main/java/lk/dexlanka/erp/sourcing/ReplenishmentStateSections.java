@@ -26,8 +26,8 @@ class ReplenishmentStateSections implements StateContributor {
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                 LEFT JOIN LATERAL (
                     SELECT SUM(b.quantity) AS on_hand,SUM(b.reserved) AS reserved
-                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                    WHERE lt.tenant_id=l.tenant_id AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
+                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                    WHERE lt.tenant_id=l.tenant_id AND in_company(lt.company_id) AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
                       AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
                 WHERE l.tenant_id=:t AND i.active AND i.purchasable AND i.lifecycle_status='ACTIVE'
                 UNION ALL
@@ -36,8 +36,8 @@ class ReplenishmentStateSections implements StateContributor {
                 FROM items i
                 LEFT JOIN LATERAL (
                     SELECT SUM(b.quantity) AS on_hand,SUM(b.reserved) AS reserved
-                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                    WHERE lt.tenant_id=i.tenant_id AND lt.item_id=i.id AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
+                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                    WHERE lt.tenant_id=i.tenant_id AND in_company(lt.company_id) AND lt.item_id=i.id AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
                 WHERE i.tenant_id=:t AND i.active AND i.purchasable AND i.lifecycle_status='ACTIVE'
                   AND item_type_is_stocked(i.type) AND (COALESCE(i.reorder_point,0)>0 OR i.reorder_level>0)
                   AND NOT EXISTS (SELECT 1 FROM item_stock_levels x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id)

@@ -42,7 +42,7 @@ class PeriodCloseStateSections implements StateContributor {
         long entries = period.closed()
                 ? 0
                 : s.db().queryForObject(
-                                "SELECT COUNT(*) FROM journal_entries WHERE tenant_id=? AND posting_date<=? AND (?::date IS NULL OR posting_date>=?::date)",
+                                "SELECT COUNT(*) FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND posting_date<=? AND (?::date IS NULL OR posting_date>=?::date)",
                                 Long.class,
                                 a.tenant(),
                                 end,

@@ -36,17 +36,17 @@ class AccountingStateSections implements StateContributor {
         boolean approver = policies.approverDecision(a.tenant(), ApprovalPolicyService.MANUAL_JOURNAL, null)
                 .roleMayApprove(a);
         var out = new LinkedHashMap<String, Object>(s.one("""
-                SELECT (SELECT COUNT(*) FROM manual_journals WHERE tenant_id=t.id AND status='SUBMITTED') AS awaiting_approval,
-                       (SELECT COUNT(*) FROM manual_journals WHERE tenant_id=t.id AND status='SUBMITTED' AND ?
+                SELECT (SELECT COUNT(*) FROM manual_journals WHERE tenant_id=t.id AND in_company(manual_journals.company_id) AND status='SUBMITTED') AS awaiting_approval,
+                       (SELECT COUNT(*) FROM manual_journals WHERE tenant_id=t.id AND in_company(manual_journals.company_id) AND status='SUBMITTED' AND ?
                           AND created_by<>? AND updated_by<>? AND submitted_by<>?) AS awaiting_my_approval,
-                       (SELECT COUNT(*) FROM manual_journals WHERE tenant_id=t.id AND status='DRAFT') AS drafts,
+                       (SELECT COUNT(*) FROM manual_journals WHERE tenant_id=t.id AND in_company(manual_journals.company_id) AND status='DRAFT') AS drafts,
                        (SELECT COUNT(*) FROM gl_accounts WHERE tenant_id=t.id AND needs_review AND active) AS needs_review
                 FROM tenants t WHERE t.id=?""", approver, a.id(), a.id(), a.id(), a.tenant()));
         out.put("awaiting", approver ? s.list("""
                                 SELECT j.id,j.number,j.narration,j.total_debit,j.posting_date::text AS posting_date,j.submitted_at,
                                        (SELECT name FROM users u WHERE u.id=j.submitted_by) AS submitted_by_name
                                 FROM manual_journals j
-                                WHERE j.tenant_id=? AND j.status='SUBMITTED' AND j.created_by<>? AND j.updated_by<>? AND j.submitted_by<>?
+                                WHERE j.tenant_id=? AND in_company(j.company_id) AND j.status='SUBMITTED' AND j.created_by<>? AND j.updated_by<>? AND j.submitted_by<>?
                                 ORDER BY j.submitted_at,j.id
                                 LIMIT 5""", a.tenant(), a.id(), a.id(), a.id()) : List.of());
         return out;

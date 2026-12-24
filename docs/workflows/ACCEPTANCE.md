@@ -1255,3 +1255,34 @@ page lists its three accounts under the heading *CakeRBakers (sample client work
 5. Sign in as `accounts@cakerbakers.demo` / `CakeR-Accounts-2026` (FINANCE): of today's two bank-transfer sales one is
    verified against the imported credit and one is pending; the daily reconciliation for today flags nothing.
 6. The demo workspace and its personas still sign in as before.
+
+## Companies and memberships browser acceptance (MB-28a)
+
+On the factory demo (after the API restart that applies V121), the demo workspace has the primary company `MAIN` with all
+existing data and the empty demo company `EXPORT` ("DexLanka Exports (demo)"); the administrator (Nimal Perera) and the
+accountant (Sanduni Rajapaksa) are members of both.
+
+1. Sign in as the planner (Dilini Fernando): there is no company switcher in the top bar (one membership), every page
+   shows the same data as before V121. CakeRBakers stays single-company: its owner sees no switcher and
+   Administration → Companies lists `MAIN` only.
+2. Switch to the administrator. The top bar shows the **Company** switcher on `MAIN · …`. Open Sales and note an order
+   number, then open Administration → **Companies**: two companies, `MAIN` (Primary company) and `EXPORT`, both
+   "Your role: Administrator". Select **Members** of `EXPORT`: the administrator and the accountant.
+3. Choose `EXPORT · DexLanka Exports (demo)` in the switcher. The page reloads without a sign-in; Overview, Sales,
+   Purchasing, Manufacturing orders, Inventory → Lots, Accounting → Journals, Receivables and Payables are empty, and
+   the noted sales order is not found when opened by its link (404 "Record not found in your organization").
+   Administration → Audit trail shows the `Company switched` event only, Administration → Users lists no account
+   (every demo account's home company is `MAIN`) and Imports no batch. Production schedule lists no orders; on the
+   Gantt, `MAIN`'s operations on the shared work centers show as grey "Booked by another company" time without an
+   order number.
+4. In `EXPORT`, Administration → Approval policies still shows the defaults (credit policy **Warn**), Accounting
+   periods none closed, and Taxes → IRD filing no TIN, whatever `MAIN` has. Create a sales order for an existing customer and product (master
+   data is shared); switch back to `MAIN`: the order is not in its list.
+5. Administration → Companies → **New company** (code `LOCAL`, name "Local trading"): the company appears with you as
+   its administrator and the switcher lists it. **Members** → **Add member**: the warehouse user as Viewer; **Role**
+   changes it; **Remove** removes it. The home company's role cannot be changed here ("Role set under Users").
+6. Edit `LOCAL` and set it **Inactive**: it disappears from the switcher. `MAIN` has no status choice (the primary
+   company stays active). In `EXPORT`, create a user under Administration → Users: it is listed there (home company
+   `EXPORT`) and not in `MAIN`'s Users list; `EXPORT` can then not be deactivated until that user is deactivated.
+7. Check the dark theme, a phone-width frame and the installed iOS and Android app styles: the switcher shrinks, sits
+   in the iOS toolbar capsule without its own border, and the top bar does not scroll sideways.

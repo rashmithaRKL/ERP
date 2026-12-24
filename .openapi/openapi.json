@@ -981,10 +981,263 @@
         "summary": "Authenticated user and organization",
         "responses": {
           "200": {
-            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in). V37 adds warehouseScoped for sessions restricted to assigned warehouses. Tenant users include kind TENANT and subscription entitlements (V42), workspace branding and the publicDemo flag (V96). A platform operator has kind OPERATOR and role PLATFORM_OPERATOR."
+            "description": "Current principal and organization, with mustChangePassword, lastLoginAt and passwordChangedAt; V17: mfaEnabled, mfaEnabledAt, mfaRequired, recoveryCodesLeft, mfaPending (the code step of this sign-in is due) and mfaSetupRequired (an administrator must set up two-step sign-in). V37 adds warehouseScoped for sessions restricted to assigned warehouses. Tenant users include kind TENANT and subscription entitlements (V42), workspace branding and the publicDemo flag (V96). MB-28a (V121): company {id, code, name, legal_name, primary_company} (the session company) and companies[] {id, code, name, role, primary_company} (active memberships; the web shows a company switcher when there is more than one). A platform operator has kind OPERATOR and role PLATFORM_OPERATOR."
           },
           "401": {
             "description": "No session"
+          }
+        }
+      }
+    },
+    "/auth/company": {
+      "post": {
+        "summary": "MB-28a: switch the session to another company the user is a member of, without signing in again (new session id; role of that membership)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanySwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{company, role} of the new session"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "No active membership in that company"
+          }
+        }
+      }
+    },
+    "/admin/companies": {
+      "get": {
+        "summary": "MB-28a: companies of the workspace with member counts, the caller's role and whether the caller administers each (ADMIN)",
+        "responses": {
+          "200": {
+            "description": "{current, items[]}"
+          },
+          "403": {
+            "description": "Not an administrator"
+          }
+        }
+      },
+      "post": {
+        "summary": "MB-28a: create a company; the creator becomes its administrator (ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Not an administrator (ADMIN in the session company)"
+          },
+          "404": {
+            "description": "Company or user not found, or the caller is no administrator of that company"
+          },
+          "409": {
+            "description": "Business rule (home membership, last company administrator, primary company, code in use) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/admin/companies/{id}": {
+      "get": {
+        "summary": "MB-28a: one company with its members and the users who could join (administrators of that company)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Company id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Company with members[] and candidates[]"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "404": {
+            "description": "Not found or not administered by the caller"
+          }
+        }
+      },
+      "post": {
+        "summary": "MB-28a: rename a company, change its legal name, deactivate or reactivate it (not the primary company, the session company or an active user's home company)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Company id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Not an administrator (ADMIN in the session company)"
+          },
+          "404": {
+            "description": "Company or user not found, or the caller is no administrator of that company"
+          },
+          "409": {
+            "description": "Business rule (home membership, last company administrator, primary company, code in use) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/admin/companies/{id}/members": {
+      "post": {
+        "summary": "MB-28a: give a user a membership with a role, or change the role (not in the user's home company)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Company id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyMember"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Not an administrator (ADMIN in the session company)"
+          },
+          "404": {
+            "description": "Company or user not found, or the caller is no administrator of that company"
+          },
+          "409": {
+            "description": "Business rule (home membership, last company administrator, primary company, code in use) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/admin/companies/{id}/members/{userId}/remove": {
+      "post": {
+        "summary": "MB-28a: remove a membership (never the home membership or the last administrator)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Company id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "User id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Not an administrator (ADMIN in the session company)"
+          },
+          "404": {
+            "description": "Company or user not found, or the caller is no administrator of that company"
+          },
+          "409": {
+            "description": "Business rule (home membership, last company administrator, primary company, code in use) or idempotency conflict"
           }
         }
       }
@@ -5303,7 +5556,7 @@
     },
     "/admin/users": {
       "get": {
-        "summary": "Users of the tenant, server-paged by name (ADMIN)",
+        "summary": "Users whose home company is the session company (all users in a single-company workspace; MB-28a), server-paged by name (ADMIN)",
         "parameters": [
           {
             "name": "q",
@@ -5633,7 +5886,7 @@
     },
     "/admin/imports": {
       "get": {
-        "summary": "Committed CSV import batches, newest first (ADMIN)",
+        "summary": "Committed CSV import batches of the session company, newest first (ADMIN; per company since MB-28a)",
         "parameters": [
           {
             "name": "limit",
@@ -25637,7 +25890,7 @@
     },
     "/sales/credit-policy": {
       "get": {
-        "summary": "Tenant credit policy: WARN (default), BLOCK_CONFIRM or BLOCK_DISPATCH (EP-1c)",
+        "summary": "Credit policy of the session company: WARN (default), BLOCK_CONFIRM or BLOCK_DISPATCH (EP-1c; per company since MB-28a)",
         "responses": {
           "200": {
             "description": "{policy, customized, updatedAt, updatedBy, policies}"
@@ -25648,7 +25901,7 @@
         }
       },
       "post": {
-        "summary": "Set the tenant credit policy (ADMIN, audited) (EP-1c)",
+        "summary": "Set the session company's credit policy (ADMIN, audited) (EP-1c; per company since MB-28a)",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -29899,6 +30152,90 @@
       }
     },
     "schemas": {
+      "CompanySwitch": {
+        "type": "object",
+        "required": [
+          "company"
+        ],
+        "properties": {
+          "company": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "CompanyCreate": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9][A-Z0-9_-]{0,19}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "legalName": {
+            "type": "string",
+            "maxLength": 200,
+            "nullable": true
+          }
+        }
+      },
+      "CompanyUpdate": {
+        "type": "object",
+        "required": [
+          "name",
+          "active"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "legalName": {
+            "type": "string",
+            "maxLength": 200,
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CompanyMember": {
+        "type": "object",
+        "required": [
+          "userId",
+          "role"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "PLANNER",
+              "WAREHOUSE",
+              "OPERATOR",
+              "QUALITY",
+              "SALES",
+              "VIEWER",
+              "MAINTENANCE",
+              "FINANCE",
+              "HR",
+              "CASHIER"
+            ]
+          }
+        }
+      },
       "ActivationInvalid": {
         "type": "object",
         "description": "V97 problem+json for an unusable activation link",

@@ -103,6 +103,7 @@ class OpeningStockImport implements ImportKind {
         else {
             if (!c.seen.add(lotNumber.toLowerCase(Locale.ROOT)))
                 throw new RowError("lot_number", "Lot " + lotNumber + " appears more than once in this file");
+            // Lot numbers are unique in the tenant, across its companies (MB-28a).
             if (!s.list("SELECT 1 FROM lots WHERE tenant_id=? AND lower(number)=lower(?)", a.tenant(), lotNumber)
                     .isEmpty()) throw new RowError("lot_number", "Lot number " + lotNumber + " is already used");
         }
@@ -168,7 +169,10 @@ class OpeningStockImport implements ImportKind {
     private String generatedLot(lk.dexlanka.erp.platform.Actor a) {
         for (int attempt = 0; attempt < 20; attempt++) {
             String candidate = s.number(a, "OPN");
-            if (s.list("SELECT 1 FROM lots WHERE tenant_id=? AND number=?", a.tenant(), candidate)
+            if (s.list(
+                            "SELECT 1 FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND number=?",
+                            a.tenant(),
+                            candidate)
                     .isEmpty()) return candidate;
         }
         throw new IllegalStateException("Could not allocate a unique lot number");

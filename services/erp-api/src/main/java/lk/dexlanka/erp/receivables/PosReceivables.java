@@ -40,7 +40,7 @@ public final class PosReceivables {
     public static BigDecimal advances(Store s, Actor a, String customerId, LocalDate date) {
         return dec(s.db().queryForObject("""
                         SELECT COALESCE(SUM(r.unallocated_amount),0) FROM customer_receipts r
-                        WHERE r.tenant_id=? AND r.customer_id=? AND r.status='POSTED' AND r.receipt_date<=?
+                        WHERE r.tenant_id=? AND in_company(r.company_id) AND r.customer_id=? AND r.status='POSTED' AND r.receipt_date<=?
                           AND NOT EXISTS (SELECT 1 FROM pos_pickup_orders p WHERE p.tenant_id=r.tenant_id
                               AND p.advance_receipt_id=r.id AND p.status='OPEN')""", BigDecimal.class, a.tenant(), customerId, date));
     }
@@ -131,7 +131,7 @@ public final class PosReceivables {
         BigDecimal left = amount;
         for (var r : s.list("""
                 SELECT r.id,r.number,r.unallocated_amount FROM customer_receipts r
-                WHERE r.tenant_id=? AND r.customer_id=? AND r.status='POSTED' AND r.unallocated_amount>0 AND r.receipt_date<=?
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND r.customer_id=? AND r.status='POSTED' AND r.unallocated_amount>0 AND r.receipt_date<=?
                   AND NOT EXISTS (SELECT 1 FROM pos_pickup_orders p WHERE p.tenant_id=r.tenant_id
                       AND p.advance_receipt_id=r.id AND p.status='OPEN')
                 ORDER BY r.receipt_date,r.created_at,r.id FOR UPDATE OF r""", a.tenant(), customerId, date)) {
@@ -180,7 +180,7 @@ public final class PosReceivables {
             String entryId) {
         var receipt = s.one("""
                 SELECT status,customer_id,unallocated_amount,receipt_date FROM customer_receipts
-                WHERE tenant_id=? AND id=? FOR UPDATE
+                WHERE tenant_id=? AND in_company(customer_receipts.company_id) AND id=? FOR UPDATE
                 """, a.tenant(), receiptId);
         require(
                 "POSTED".equals(receipt.get("status"))
@@ -241,7 +241,7 @@ public final class PosReceivables {
         DocumentSnapshots.capture(s, a, DocumentSnapshots.CUSTOMER_RECEIPT, id);
         if (invoiceId != null) {
             var inv = s.one(
-                    "SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE",
+                    "SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
                     a.tenant(),
                     invoiceId);
             BigDecimal open = dec(inv.get("open_amount"));
@@ -254,13 +254,18 @@ public final class PosReceivables {
     /** The open amount of an invoice still owed (zero once settled or credited). */
     public static BigDecimal open(Store s, Actor a, String invoiceId) {
         var inv = s.one(
-                "SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND id=?", a.tenant(), invoiceId);
+                "SELECT status,open_amount FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=?",
+                a.tenant(),
+                invoiceId);
         return ReceivablesRules.OPEN.contains(str(inv, "status")) ? dec(inv.get("open_amount")) : BigDecimal.ZERO;
     }
 
     private static void allocate(
             Store s, Actor a, String receiptId, String invoiceId, BigDecimal amount, LocalDate date, String entryId) {
-        s.one("SELECT id FROM customer_invoices WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), invoiceId);
+        s.one(
+                "SELECT id FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                invoiceId);
         s.db().update("""
                         INSERT INTO customer_receipt_allocations(id,tenant_id,receipt_id,invoice_id,kind,amount,allocated_on,
                                                                  entry_id,created_by)

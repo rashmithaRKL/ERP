@@ -83,7 +83,9 @@ public class NcrService {
                         "Lot " + lot.get("number")
                                 + " is awaiting its inspection; failing that inspection raises a nonconformance automatically");
                 var open = s.list(
-                        "SELECT number FROM ncrs WHERE tenant_id=? AND lot_id=? AND status='OPEN'", a.tenant(), lotId);
+                        "SELECT number FROM ncrs WHERE tenant_id=? AND in_company(ncrs.company_id) AND lot_id=? AND status='OPEN'",
+                        a.tenant(),
+                        lotId);
                 require(
                         open.isEmpty(),
                         open.isEmpty()
@@ -103,7 +105,11 @@ public class NcrService {
                 hold = lot.get("status").equals("RELEASED");
             } else if (itemId != null)
                 uom = str(s.one("SELECT uom FROM items WHERE tenant_id=? AND id=?", a.tenant(), itemId), "uom");
-            if (mo != null) s.one("SELECT id FROM manufacturing_orders WHERE tenant_id=? AND id=?", a.tenant(), mo);
+            if (mo != null)
+                s.one(
+                        "SELECT id FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND id=?",
+                        a.tenant(),
+                        mo);
             if (supplier != null)
                 require(
                         "SUPPLIER"
@@ -167,7 +173,7 @@ public class NcrService {
             case "REWORK" -> out.put("rework", sourceId);
             case "PURCHASE" -> {
                 var r = s.list(
-                        "SELECT po.supplier_id FROM receipts r JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id WHERE r.tenant_id=? AND r.lot_id=? LIMIT 1",
+                        "SELECT po.supplier_id FROM receipts r JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id WHERE r.tenant_id=? AND in_company(r.company_id) AND r.lot_id=? LIMIT 1",
                         a.tenant(),
                         lot.get("id"));
                 if (!r.isEmpty() && r.getFirst().get("supplier_id") != null)
@@ -233,7 +239,7 @@ public class NcrService {
                         a.id());
         if (returned) {
             var receipt = s.list(
-                    "SELECT r.id,po.number FROM receipts r JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id WHERE r.tenant_id=? AND r.lot_id=? LIMIT 1",
+                    "SELECT r.id,po.number FROM receipts r JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id WHERE r.tenant_id=? AND in_company(r.company_id) AND r.lot_id=? LIMIT 1",
                     a.tenant(),
                     lot.get("id"));
             s.db().update(
@@ -303,7 +309,7 @@ public class NcrService {
                             : "This nonconformance is already "
                                     + str(n, "status").toLowerCase());
             var openRework = s.list(
-                    "SELECT number FROM rework_orders WHERE tenant_id=? AND ncr_id=? AND status='OPEN' ORDER BY number LIMIT 1",
+                    "SELECT number FROM rework_orders WHERE tenant_id=? AND in_company(rework_orders.company_id) AND ncr_id=? AND status='OPEN' ORDER BY number LIMIT 1",
                     a.tenant(),
                     id);
             require(
@@ -331,7 +337,7 @@ public class NcrService {
             require(n.get("status").equals("OPEN"), "Only an open nonconformance can be cancelled");
             require(
                     s.list(
-                                    "SELECT 1 FROM ncr_dispositions WHERE tenant_id=? AND ncr_id=? AND status<>'REJECTED'",
+                                    "SELECT 1 FROM ncr_dispositions WHERE tenant_id=? AND in_company(ncr_dispositions.company_id) AND ncr_id=? AND status<>'REJECTED'",
                                     a.tenant(),
                                     id)
                             .isEmpty(),
@@ -364,7 +370,7 @@ public class NcrService {
             String uom = str(lot, "uom");
             s.quantity(uom, c.quantity());
             BigDecimal allocated = dec(s.one(
-                            "SELECT COALESCE(SUM(quantity),0) AS q FROM ncr_dispositions WHERE tenant_id=? AND ncr_id=? AND status<>'REJECTED'",
+                            "SELECT COALESCE(SUM(quantity),0) AS q FROM ncr_dispositions WHERE tenant_id=? AND in_company(ncr_dispositions.company_id) AND ncr_id=? AND status<>'REJECTED'",
                             a.tenant(),
                             ncrId)
                     .get("q"));
@@ -376,7 +382,7 @@ public class NcrService {
                     !Boolean.TRUE.equals(lot.get("inspection_pending")),
                     "Lot " + lot.get("number") + " is awaiting an inspection decision");
             int line = ((Number) s.one(
-                                    "SELECT COALESCE(MAX(line_no),0)+1 AS n FROM ncr_dispositions WHERE tenant_id=? AND ncr_id=?",
+                                    "SELECT COALESCE(MAX(line_no),0)+1 AS n FROM ncr_dispositions WHERE tenant_id=? AND in_company(ncr_dispositions.company_id) AND ncr_id=?",
                                     a.tenant(),
                                     ncrId)
                             .get("n"))
@@ -414,7 +420,7 @@ public class NcrService {
                 }
                 case "RETURN_TO_SUPPLIER" -> {
                     var r = s.list(
-                            "SELECT r.*,po.number AS order_number FROM receipts r JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id WHERE r.tenant_id=? AND r.lot_id=? LIMIT 1",
+                            "SELECT r.*,po.number AS order_number FROM receipts r JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id WHERE r.tenant_id=? AND in_company(r.company_id) AND r.lot_id=? LIMIT 1",
                             a.tenant(),
                             lot.get("id"));
                     require(
@@ -531,7 +537,7 @@ public class NcrService {
             String held = str(lot, "status");
             List<Object> children = s
                     .list(
-                            "SELECT id FROM lots WHERE tenant_id=? AND source_type='TRANSFER' AND source_id=? AND status='QUARANTINE'",
+                            "SELECT id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND source_type='TRANSFER' AND source_id=? AND status='QUARANTINE'",
                             a.tenant(),
                             lot.get("id"))
                     .stream()
@@ -590,11 +596,17 @@ public class NcrService {
     // ------------------------------------------------------------------ helpers
 
     private Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM ncrs WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM ncrs WHERE tenant_id=? AND in_company(ncrs.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> disposition(Actor a, String id) {
-        return s.one("SELECT * FROM ncr_dispositions WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM ncr_dispositions WHERE tenant_id=? AND in_company(ncr_dispositions.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     /**
@@ -602,10 +614,11 @@ public class NcrService {
      * manufacturing order waiting on the failed lot may complete. Returns the NCR status.
      */
     private String refresh(Actor a, String ncrId) {
-        var n = s.one("SELECT * FROM ncrs WHERE tenant_id=? AND id=?", a.tenant(), ncrId);
+        var n = s.one(
+                "SELECT * FROM ncrs WHERE tenant_id=? AND in_company(ncrs.company_id) AND id=?", a.tenant(), ncrId);
         if (!n.get("status").equals("OPEN")) return str(n, "status");
         BigDecimal posted = dec(s.one(
-                        "SELECT COALESCE(SUM(quantity),0) AS q FROM ncr_dispositions WHERE tenant_id=? AND ncr_id=? AND status='POSTED'",
+                        "SELECT COALESCE(SUM(quantity),0) AS q FROM ncr_dispositions WHERE tenant_id=? AND in_company(ncr_dispositions.company_id) AND ncr_id=? AND status='POSTED'",
                         a.tenant(),
                         ncrId)
                 .get("q"));

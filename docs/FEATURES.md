@@ -319,6 +319,27 @@ and the product stays. The product is on the till at once (catalog and category 
 keeps the dialog open with category, unit and type kept and the barcode focused; **Done** closes. Manufacturing
 workspaces keep the two-step type-first form. Tests: `quickProduct.test.tsx`.
 
+## Companies and memberships (MB-28a, V121)
+
+Built on branch `mb28a-companies` (the EP-2a V72 work rebased onto main); browser acceptance is pending. A workspace
+holds one or more companies (legal entities). Every existing workspace has one primary company (`MAIN`) with all its
+data, and every user a membership there with their role, so a single-company workspace (CakeRBakers included) works
+unchanged and shows no company picker. Administrators create companies and grant memberships with a role per company
+under Administration → **Companies**; a user with more than one membership gets a **company switcher** in the top bar
+(also in the installed iOS and Android app styles) and switches without signing in again. Documents (sales, purchasing,
+manufacturing, quality, recalls, receivables, payables, dunning), stock (lots, ledger, balances, adjustments,
+transfers, counts), the general ledger, accounting periods and fiscal years, approval policies, tax registration and
+the audit trail belong to one company: another company's record answers 404 and lists, `/api/state` and exports leave
+it out. Items, partners, BOMs, routings, sites, warehouses, machines, the chart of accounts and tax codes are shared;
+work centers are shared too, so one schedule run plans the whole plant and another company's operations show as grey
+booked time. POS, bank reconciliation, workforce, serials, sourcing and costing stay workspace-level in this step;
+per-company numbering is MB-11b, branches/departments/cost centres MB-28b, site-correct stock MB-28c. The factory demo
+has a second, empty company `EXPORT`. Tests: `CompanyMigrationTest` (V119 → V121 with data), `CompanyLayerTest`
+(single-company look, per-company fiscal years, membership roles, cross-workspace denial), `CompanyIsolationTest`,
+`CompanyLeakSweepTest` (every `GET` endpoint read from a second company), `CompanySharedPlantTest`, `CompanyAdminTest`,
+`CompanyScopeScanTest` (static scan of every SQL read), `CompanyDemoSeedTest`.
+[MB-28a acceptance](workflows/ACCEPTANCE.md#companies-and-memberships-browser-acceptance-mb-28a)
+
 ## Role access matrix
 
 Company-wide navigation per role (✓ = the page is in the role's navigation and every read it makes on load answers for that role;

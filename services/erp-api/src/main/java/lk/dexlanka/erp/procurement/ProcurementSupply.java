@@ -21,8 +21,8 @@ public class ProcurementSupply {
     public static final String OPEN_SUPPLY_SQL = """
             SELECT l.item_id,SUM(l.base_quantity-l.received) AS incoming
             FROM purchase_order_lines l
-            JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
-            WHERE l.tenant_id=? AND po.status IN ('APPROVED','PARTIAL')
+            JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND in_company(po.company_id) AND po.id=l.purchase_order_id
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND po.status IN ('APPROVED','PARTIAL')
             GROUP BY l.item_id""";
 
     private final Store s;

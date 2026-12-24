@@ -40,8 +40,8 @@ final class ControlReconciliation {
         for (var r : named.queryForList(
                 """
                 SELECT l.account,COALESCE(SUM(l.debit-l.credit),0) AS amount
-                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=:t AND e.posting_date=:d AND l.account IN (:accounts)
+                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=:t AND in_company(l.company_id) AND e.posting_date=:d AND l.account IN (:accounts)
                 GROUP BY l.account""", new MapSqlParameterSource(p.getValues()).addValue("accounts", SubledgerBalances.CONTROL_ACCOUNTS)))
             out.put(str(r, "account"), dec(r.get("amount")));
         return out;
@@ -192,8 +192,8 @@ final class ControlReconciliation {
                   FROM supplier_invoices si
                   LEFT JOIN LATERAL (
                       SELECT SUM(x.amount) AS applied FROM payable_allocations x
-                      WHERE x.tenant_id=si.tenant_id AND x.invoice_id=si.id AND x.allocation_date<=:d) a ON true
-                  WHERE si.tenant_id=:t AND (si.invoice_date<=:d)<>(si.posting_date<=:d)),0)
+                      WHERE x.tenant_id=si.tenant_id AND in_company(x.company_id) AND x.invoice_id=si.id AND x.allocation_date<=:d) a ON true
+                  WHERE si.tenant_id=:t AND in_company(si.company_id) AND (si.invoice_date<=:d)<>(si.posting_date<=:d)),0)
                 + COALESCE((
                   SELECT SUM(CASE WHEN n.note_date<=:d
                                   THEN -GREATEST(n.total_amount-COALESCE(a.applied,0),0)-COALESCE(a.applied,0)
@@ -201,8 +201,8 @@ final class ControlReconciliation {
                   FROM supplier_debit_notes n
                   LEFT JOIN LATERAL (
                       SELECT SUM(x.amount) AS applied FROM payable_allocations x
-                      WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id AND x.allocation_date<=:d) a ON true
-                  WHERE n.tenant_id=:t
+                      WHERE x.tenant_id=n.tenant_id AND in_company(x.company_id) AND x.debit_note_id=n.id AND x.allocation_date<=:d) a ON true
+                  WHERE n.tenant_id=:t AND in_company(n.company_id)
                     AND (n.note_date<=:d)<>((n.created_at AT TIME ZONE 'Asia/Colombo')::date<=:d)),0)""", p, BigDecimal.class));
     }
 
@@ -226,9 +226,9 @@ final class ControlReconciliation {
                 """
                 SELECT e.id,e.reference,e.posting_date,COUNT(*) OVER () AS total
                 FROM journal_entries e
-                WHERE e.tenant_id=:t AND e.source NOT IN ('SYSTEM','CLOSING') AND e.posting_date %s :d
+                WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.source NOT IN ('SYSTEM','CLOSING') AND e.posting_date %s :d
                   AND EXISTS (SELECT 1 FROM journal_lines l
-                              WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id AND l.account IN (:accounts))
+                              WHERE l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id AND l.account IN (:accounts))
                 ORDER BY e.posting_date DESC,e.created_at DESC,e.id DESC LIMIT :cap""".formatted(day ? "=" : "<="),
                 new MapSqlParameterSource(p.getValues())
                         .addValue("accounts", line.accounts)
@@ -292,10 +292,8 @@ final class ControlReconciliation {
         movement.accounts.addAll(INVENTORY);
         var reasons = new ArrayList<String>();
         for (var r : named.queryForList(
-                "SELECT l.reason,COUNT(*) AS n,COALESCE(SUM(l.value_delta),0) AS value FROM stock_ledger l "
-                        + SubledgerBalances.STOCK_DATE_JOINS + " WHERE l.tenant_id=:t AND "
-                        + SubledgerBalances.STOCK_DATE
-                        + "=:d GROUP BY l.reason ORDER BY abs(SUM(l.value_delta)) DESC,l.reason",
+                "SELECT l.reason,COUNT(*) AS n,COALESCE(SUM(l.value_delta),0) AS value FROM stock_ledger l %s WHERE l.tenant_id=:t AND in_company(l.company_id) AND %s=:d GROUP BY l.reason ORDER BY abs(SUM(l.value_delta)) DESC,l.reason"
+                        .formatted(SubledgerBalances.STOCK_DATE_JOINS, SubledgerBalances.STOCK_DATE),
                 p)) {
             movement.source = movement.source.add(dec(r.get("value")));
             reasons.add(r.get("reason") + " " + readable(dec(r.get("value"))));
@@ -318,17 +316,15 @@ final class ControlReconciliation {
      */
     private static void movementBreaks(NamedParameterJdbcTemplate named, MapSqlParameterSource p, Line line) {
         var rows = named.queryForList(
-                "WITH s AS (SELECT l.reference,SUM(l.value_delta) AS stock FROM stock_ledger l "
-                        + SubledgerBalances.STOCK_DATE_JOINS + " WHERE l.tenant_id=:t AND "
-                        + SubledgerBalances.STOCK_DATE
-                        + "=:d GROUP BY l.reference),"
+                "WITH s AS (SELECT l.reference,SUM(l.value_delta) AS stock FROM stock_ledger l %s WHERE l.tenant_id=:t AND in_company(l.company_id) AND %s=:d GROUP BY l.reference),"
+                                .formatted(SubledgerBalances.STOCK_DATE_JOINS, SubledgerBalances.STOCK_DATE)
                         + """
                          g AS (
                             SELECT e.reference,SUM(jl.debit-jl.credit) AS ledger,MIN(e.id) AS entry_id,
                                    COUNT(DISTINCT e.id) AS entries,bool_or(e.source<>'SYSTEM') AS manual
                             FROM journal_entries e
-                            JOIN journal_lines jl ON jl.tenant_id=e.tenant_id AND jl.entry_id=e.id
-                            WHERE e.tenant_id=:t AND e.posting_date=:d AND jl.account IN ('RAW_INVENTORY','FG_INVENTORY')
+                            JOIN journal_lines jl ON jl.tenant_id=e.tenant_id AND in_company(jl.company_id) AND jl.entry_id=e.id
+                            WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date=:d AND jl.account IN ('RAW_INVENTORY','FG_INVENTORY')
                             GROUP BY e.reference
                         ), breaks AS (
                             SELECT COALESCE(s.reference,g.reference) AS reference,

@@ -50,11 +50,11 @@ public class SupplierReturnService {
                     SELECT r.*,po.number AS order_number,po.status AS order_status,po.supplier_id,pl.line_no,pl.item_id,
                            lt.number AS lot,lt.status AS lot_status,i.uom,i.sku
                     FROM receipts r
-                    JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND po.id=r.purchase_order_id
-                    JOIN purchase_order_lines pl ON pl.tenant_id=r.tenant_id AND pl.id=r.purchase_order_line_id
-                    JOIN lots lt ON lt.tenant_id=r.tenant_id AND lt.id=r.lot_id
+                    JOIN purchase_orders po ON po.tenant_id=r.tenant_id AND in_company(po.company_id) AND po.id=r.purchase_order_id
+                    JOIN purchase_order_lines pl ON pl.tenant_id=r.tenant_id AND in_company(pl.company_id) AND pl.id=r.purchase_order_line_id
+                    JOIN lots lt ON lt.tenant_id=r.tenant_id AND in_company(lt.company_id) AND lt.id=r.lot_id
                     JOIN items i ON i.tenant_id=pl.tenant_id AND i.id=pl.item_id
-                    WHERE r.tenant_id=? AND r.id=?
+                    WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?
                     FOR UPDATE OF r""", a.tenant(), receiptId);
             rules.locked(a, str(r, "purchase_order_id"));
             require(
@@ -70,7 +70,7 @@ public class SupplierReturnService {
                     "Return exceeds the received quantity not yet returned (" + plain(returnable) + " " + r.get("uom")
                             + ")");
             var balance = s.one(
-                    "SELECT * FROM stock_balances WHERE tenant_id=? AND lot_id=? FOR UPDATE",
+                    "SELECT * FROM stock_balances WHERE tenant_id=? AND in_company(stock_balances.company_id) AND lot_id=? FOR UPDATE",
                     a.tenant(),
                     r.get("lot_id"));
             BigDecimal available = dec(balance.get("quantity")).subtract(dec(balance.get("reserved")));

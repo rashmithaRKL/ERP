@@ -97,7 +97,10 @@ public class ReworkService {
         a.allow("QUALITY", "OPERATOR", "PLANNER");
         return s.once(a, key, "rework-complete:" + id, c, () -> {
             s.openPeriod(a);
-            var rw = s.one("SELECT * FROM rework_orders WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+            var rw = s.one(
+                    "SELECT * FROM rework_orders WHERE tenant_id=? AND in_company(rework_orders.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    id);
             require(rw.get("status").equals("OPEN"), "Rework order " + rw.get("number") + " is already completed");
             var input = rules.lot(a, str(rw, "input_lot_id"));
             String number = str(rw, "number");
@@ -150,7 +153,10 @@ public class ReworkService {
             s.journal(a, number, "Rework labour applied", REWORK_WIP, QualityRules.CONVERSION_CLEARING, c.labourCost());
             BigDecimal total = dec(rw.get("input_value")).add(materialCost).add(c.labourCost());
             String lot = id();
-            String lotNumber = s.list("SELECT 1 FROM lots WHERE tenant_id=? AND number=?", a.tenant(), number)
+            String lotNumber = s.list(
+                                    "SELECT 1 FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND number=?",
+                                    a.tenant(),
+                                    number)
                             .isEmpty()
                     ? number
                     : rules.lotNumber(a, "RW");

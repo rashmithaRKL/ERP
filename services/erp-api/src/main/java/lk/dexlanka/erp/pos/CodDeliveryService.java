@@ -447,7 +447,10 @@ class CodDeliveryService {
             require(
                     held != null && d.quantity().compareTo(held) <= 0,
                     "Quarantine only goods the courier took, up to the quantity handed over");
-            var lot = s.one("SELECT item_id,warehouse_id FROM lots WHERE tenant_id=? AND id=?", a.tenant(), d.lotId());
+            var lot = s.one(
+                    "SELECT item_id,warehouse_id FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                    a.tenant(),
+                    d.lotId());
             BigDecimal value = s.ledger(a, d.lotId(), d.quantity().negate(), reference, "POS_COD_RETURN");
             String quarantine = ledger.restockQuarantine(
                     a, str(lot, "item_id"), str(lot, "warehouse_id"), d.quantity(), value.negate(), reference);

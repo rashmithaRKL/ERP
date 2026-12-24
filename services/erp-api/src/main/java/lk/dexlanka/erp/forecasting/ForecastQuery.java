@@ -33,8 +33,8 @@ class ForecastQuery {
     private static final int MAX_HORIZON = 12;
     private static final String SHIPMENT_ROWS = """
             FROM lots l
-            JOIN deliveries d ON d.tenant_id=l.tenant_id AND d.lot_id=l.id
-            WHERE l.tenant_id=? AND l.item_id=?
+            JOIN deliveries d ON d.tenant_id=l.tenant_id AND in_company(d.company_id) AND d.lot_id=l.id
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=?
             """;
 
     private final Store s;

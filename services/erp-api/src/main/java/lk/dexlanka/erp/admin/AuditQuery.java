@@ -120,7 +120,7 @@ public class AuditQuery {
     private static final String COLUMNS = """
             SELECT e.id,e.actor,e.action,e.reference,e.detail,e.created_at,e.actor_id,e.actor_email,u.name AS actor_name,
                    e.entity_type,e.entity_id,e.changes::text AS changes,e.request_id,e.ip,e.user_agent
-            FROM audit_events e
+            FROM (SELECT * FROM audit_events x WHERE in_company(x.company_id)) e
             LEFT JOIN users u ON u.tenant_id=e.tenant_id AND u.id=e.actor_id""";
 
     private static List<Object> args(Actor a, Filter f) {
@@ -158,7 +158,7 @@ public class AuditQuery {
         args.add(limit + 1);
         var rows = s.list(COLUMNS + WHERE + """
                   AND (?::text IS NULL OR (e.created_at,e.id) <
-                       (SELECT c.created_at,c.id FROM audit_events c WHERE c.tenant_id=e.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM audit_events c WHERE c.tenant_id=e.tenant_id AND in_company(c.company_id) AND c.id=?))
                 ORDER BY e.created_at DESC,e.id DESC
                 LIMIT ?""", args.toArray());
         for (var row : rows) {
@@ -178,18 +178,18 @@ public class AuditQuery {
         result.put(
                 "actors",
                 s.db().queryForList(
-                                "SELECT DISTINCT actor FROM audit_events WHERE tenant_id=? ORDER BY actor LIMIT 500",
+                                "SELECT DISTINCT actor FROM audit_events WHERE tenant_id=? AND in_company(audit_events.company_id) ORDER BY actor LIMIT 500",
                                 String.class,
                                 a.tenant()));
         result.put(
                 "actions",
                 s.db().queryForList(
-                                "SELECT DISTINCT action FROM audit_events WHERE tenant_id=? ORDER BY action LIMIT 500",
+                                "SELECT DISTINCT action FROM audit_events WHERE tenant_id=? AND in_company(audit_events.company_id) ORDER BY action LIMIT 500",
                                 String.class,
                                 a.tenant()));
         result.put("people", s.list("""
                 SELECT u.id,u.name,u.email FROM users u
-                WHERE u.tenant_id=? AND EXISTS (SELECT 1 FROM audit_events e WHERE e.tenant_id=u.tenant_id AND e.actor_id=u.id)
+                WHERE u.tenant_id=? AND EXISTS (SELECT 1 FROM audit_events e WHERE e.tenant_id=u.tenant_id AND in_company(e.company_id) AND e.actor_id=u.id)
                 ORDER BY u.name,u.id
                 LIMIT 500""", a.tenant()));
         return result;
@@ -201,7 +201,8 @@ public class AuditQuery {
         var args = args(a, filter.normalized());
         args.add(EXPORT_CAP + 1);
         return s.db().queryForObject(
-                        "SELECT COUNT(*) FROM (SELECT 1 FROM audit_events e" + WHERE + " LIMIT ?) x",
+                        "SELECT COUNT(*) FROM (SELECT 1 FROM (SELECT * FROM audit_events x WHERE in_company(x.company_id)) e"
+                                + WHERE + " LIMIT ?) x",
                         Long.class,
                         args.toArray());
     }

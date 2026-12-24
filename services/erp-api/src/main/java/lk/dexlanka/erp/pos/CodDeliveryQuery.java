@@ -135,7 +135,7 @@ class CodDeliveryQuery {
                 """, a.tenant(), id);
         var custody = s.list("""
                 SELECT c.pickup_line_id,c.lot_id,l.item_id,c.quantity
-                FROM pos_cod_custody c JOIN lots l ON l.tenant_id=c.tenant_id AND l.id=c.lot_id
+                FROM pos_cod_custody c JOIN lots l ON l.tenant_id=c.tenant_id AND in_company(l.company_id) AND l.id=c.lot_id
                 WHERE c.tenant_id=? AND c.delivery_id=? AND l.warehouse_id=?
                 ORDER BY c.pickup_line_id,c.lot_id
                 """, a.tenant(), id, delivery.get("warehouse_id"));

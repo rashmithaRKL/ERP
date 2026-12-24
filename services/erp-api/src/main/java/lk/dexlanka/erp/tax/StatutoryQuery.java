@@ -99,7 +99,7 @@ public class StatutoryQuery {
                 SELECT x.id,x.regime,x.version,x.effective_from::text AS effective_from,x.title,x.created_codes,x.added_rates,
                        x.kept_codes,x.skipped_rates,x.summary,x.applied_at,
                        (SELECT u.name FROM users u WHERE u.id=x.applied_by) AS applied_by
-                FROM tax_regime_applications x WHERE x.tenant_id=?
+                FROM tax_regime_applications x WHERE x.tenant_id=? AND in_company(x.company_id)
                 ORDER BY x.applied_at DESC,x.id DESC LIMIT 50""", a.tenant()));
         out.put("disclaimer", TaxRegime.DISCLAIMER);
         out.put("today", today.toString());
@@ -126,9 +126,9 @@ public class StatutoryQuery {
                         WHEN w.exemption_from IS NOT NULL AND w.exemption_from>? THEN 'UPCOMING'
                         WHEN w.exemption_to<=? THEN 'EXPIRING'
                         ELSE 'ACTIVE' END AS exemption_status,
-                   (SELECT COUNT(*) FROM wht_certificates x WHERE x.tenant_id=p.tenant_id AND x.supplier_id=p.id
+                   (SELECT COUNT(*) FROM wht_certificates x WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.supplier_id=p.id
                       AND x.status='ISSUED') AS certificates,
-                   (SELECT COALESCE(SUM(x.tax),0) FROM wht_certificates x WHERE x.tenant_id=p.tenant_id
+                   (SELECT COALESCE(SUM(x.tax),0) FROM wht_certificates x WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id)
                       AND x.supplier_id=p.id AND x.status='ISSUED') AS withheld
             FROM partners p
             LEFT JOIN partner_withholding w ON w.tenant_id=p.tenant_id AND w.partner_id=p.id
@@ -214,7 +214,7 @@ public class StatutoryQuery {
                    (SELECT u.name FROM users u WHERE u.id=w.created_by) AS created_by,
                    (SELECT u.name FROM users u WHERE u.id=w.cancelled_by) AS cancelled_by
             FROM wht_certificates w
-            JOIN tax_codes c ON c.tenant_id=w.tenant_id AND c.id=w.tax_code_id""";
+            JOIN tax_codes c ON in_company(w.company_id) AND c.tenant_id=w.tenant_id AND c.id=w.tax_code_id""";
 
     /** Certificates, newest payment date first (keyset {@code before}), with the filter's issued totals. */
     public Map<String, Object> certificates(Actor a, CertificateFilter f, int limit, String before) {
@@ -256,7 +256,7 @@ public class StatutoryQuery {
         page.add(limit + 1);
         var rows = s.list(CERTIFICATE + sql + """
                  AND (?::text IS NULL OR (w.payment_date,w.id) <
-                      (SELECT x.payment_date,x.id FROM wht_certificates x WHERE x.tenant_id=w.tenant_id AND x.id=?))
+                      (SELECT x.payment_date,x.id FROM wht_certificates x WHERE x.tenant_id=w.tenant_id AND in_company(x.company_id) AND x.id=?))
                 ORDER BY w.payment_date DESC,w.id DESC LIMIT ?""", page.toArray());
         boolean more = rows.size() > limit;
         var items = more ? rows.subList(0, limit) : rows;
@@ -264,7 +264,7 @@ public class StatutoryQuery {
                 SELECT COUNT(*) AS certificates,COUNT(*) FILTER (WHERE w.status='ISSUED') AS issued,
                        COALESCE(SUM(w.base) FILTER (WHERE w.status='ISSUED'),0) AS base,
                        COALESCE(SUM(w.tax) FILTER (WHERE w.status='ISSUED'),0) AS tax
-                FROM wht_certificates w""" + sql, args.toArray());
+                FROM (SELECT * FROM wht_certificates x WHERE in_company(x.company_id)) w""" + sql, args.toArray());
         var out = new LinkedHashMap<String, Object>();
         out.put("items", items);
         out.put("next", more ? items.getLast().get("id") : "");
@@ -281,9 +281,9 @@ public class StatutoryQuery {
                        i.invoice_date::text AS invoice_date,pl.amount AS allocated,l.base,l.tax
                 FROM tax_lines l
                 LEFT JOIN supplier_payment_lines pl
-                  ON pl.tenant_id=l.tenant_id AND pl.payment_id=l.source_id AND pl.line_no=l.line_no
-                LEFT JOIN supplier_invoices i ON i.tenant_id=pl.tenant_id AND i.id=pl.invoice_id
-                WHERE l.tenant_id=? AND l.source_type=? AND l.source_id=?
+                  ON pl.tenant_id=l.tenant_id AND in_company(pl.company_id) AND pl.payment_id=l.source_id AND pl.line_no=l.line_no
+                LEFT JOIN supplier_invoices i ON i.tenant_id=pl.tenant_id AND in_company(i.company_id) AND i.id=pl.invoice_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.source_type=? AND l.source_id=?
                 ORDER BY l.line_no""", a.tenant(), WithholdingService.SOURCE, out.get("payment_id")));
         var tenant = s.one("SELECT name,currency FROM tenants WHERE id=?", a.tenant());
         out.put("agent", tenant.get("name"));
@@ -349,7 +349,10 @@ public class StatutoryQuery {
      */
     public Map<String, Object> payment(Actor a, String paymentId) {
         a.allow(PAYMENT_READERS);
-        var p = s.one("SELECT * FROM supplier_payments WHERE tenant_id=? AND id=?", a.tenant(), paymentId);
+        var p = s.one(
+                "SELECT * FROM supplier_payments WHERE tenant_id=? AND in_company(supplier_payments.company_id) AND id=?",
+                a.tenant(),
+                paymentId);
         var out = new LinkedHashMap<String, Object>();
         out.put("payment_id", paymentId);
         out.put("payment_status", p.get("status"));
@@ -377,7 +380,7 @@ public class StatutoryQuery {
         if (status.equals("DRAFT") || status.equals("SUBMITTED")) {
             var allocations = new ArrayList<WithholdingService.Allocation>();
             for (var l : s.list(
-                    "SELECT line_no,invoice_id,amount FROM supplier_payment_lines WHERE tenant_id=? AND payment_id=? ORDER BY line_no",
+                    "SELECT line_no,invoice_id,amount FROM supplier_payment_lines WHERE tenant_id=? AND in_company(supplier_payment_lines.company_id) AND payment_id=? ORDER BY line_no",
                     a.tenant(),
                     paymentId))
                 allocations.add(new WithholdingService.Allocation(
@@ -633,15 +636,15 @@ public class StatutoryQuery {
                                        COUNT(DISTINCT w.id) FILTER (WHERE l.source_type=?) AS certificates,
                                        SUM(l.base) AS base,SUM(l.tax) AS tax
                                 FROM tax_lines l
-                                JOIN wht_certificates w ON w.tenant_id=l.tenant_id AND w.payment_id=l.source_id
-                                WHERE l.tenant_id=? AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?
+                                JOIN wht_certificates w ON w.tenant_id=l.tenant_id AND in_company(w.company_id) AND w.payment_id=l.source_id
+                                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?
                                 GROUP BY w.supplier_id,w.supplier_name,w.supplier_tax_id
                                 ORDER BY w.supplier_name,w.supplier_id""", WithholdingService.SOURCE, a.tenant(), p.from(), p.to()));
                 out.put("months", s.list("""
                                 SELECT to_char(l.posting_date,'YYYY-MM') AS month,SUM(l.base) AS base,SUM(l.tax) AS tax,
                                        COUNT(DISTINCT l.source_id) FILTER (WHERE l.source_type=?) AS certificates
                                 FROM tax_lines l
-                                WHERE l.tenant_id=? AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?
+                                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?
                                 GROUP BY 1 ORDER BY 1""", WithholdingService.SOURCE, a.tenant(), p.from(), p.to()));
                 var totals =
                         s.one("""
@@ -649,7 +652,7 @@ public class StatutoryQuery {
                                        COUNT(DISTINCT l.source_id) FILTER (WHERE l.source_type<>?) AS reversals,
                                        COALESCE(SUM(l.base),0) AS base,COALESCE(SUM(l.tax),0) AS tax
                                 FROM tax_lines l
-                                WHERE l.tenant_id=? AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?""", WithholdingService.SOURCE, WithholdingService.SOURCE, a.tenant(), p.from(), p.to());
+                                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?""", WithholdingService.SOURCE, WithholdingService.SOURCE, a.tenant(), p.from(), p.to());
                 out.put("totals", totals);
                 out.put("ledger", ledger(a, "WITHHELD", p, dec(totals.get("tax"))));
             }
@@ -660,7 +663,7 @@ public class StatutoryQuery {
                                        COUNT(DISTINCT (l.source_type,l.source_id)) AS documents
                                 FROM tax_lines l
                                 JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                                WHERE l.tenant_id=? AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL
+                                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL
                                   AND l.posting_date BETWEEN ? AND ?
                                 GROUP BY k.levy_code ORDER BY k.levy_code""", a.tenant(), p.from(), p.to()));
                 out.put("totals", s.one("""
@@ -668,7 +671,7 @@ public class StatutoryQuery {
                                        COUNT(DISTINCT (l.source_type,l.source_id)) AS documents
                                 FROM tax_lines l
                                 JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                                WHERE l.tenant_id=? AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL
+                                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL
                                   AND l.posting_date BETWEEN ? AND ?""", a.tenant(), p.from(), p.to()));
             }
         }
@@ -693,7 +696,7 @@ public class StatutoryQuery {
             JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
             LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
             LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id
-            WHERE l.tenant_id=? AND l.direction=? AND l.posting_date BETWEEN ? AND ?
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction=? AND l.posting_date BETWEEN ? AND ?
             GROUP BY l.source_type,l.source_id,l.source_number,p.id,p.name,p.tax_id
             ORDER BY MIN(l.posting_date),l.source_number,l.source_id
             LIMIT ?""";
@@ -710,7 +713,7 @@ public class StatutoryQuery {
             FROM tax_lines l
             LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
             LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id
-            WHERE l.tenant_id=? AND l.direction=? AND l.posting_date BETWEEN ? AND ?""";
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction=? AND l.posting_date BETWEEN ? AND ?""";
 
     private static final String WHT_ROWS = """
             SELECT to_char(MIN(l.posting_date),'YYYY-MM') AS month,MIN(l.posting_date)::text AS posting_date,
@@ -720,9 +723,9 @@ public class StatutoryQuery {
                    w.supplier_name AS supplier,w.supplier_tax_id,c.code AS tax_code,w.rate,
                    SUM(l.base) AS base,SUM(l.tax) AS tax
             FROM tax_lines l
-            JOIN wht_certificates w ON w.tenant_id=l.tenant_id AND w.payment_id=l.source_id
+            JOIN wht_certificates w ON w.tenant_id=l.tenant_id AND in_company(w.company_id) AND w.payment_id=l.source_id
             JOIN tax_codes c ON c.tenant_id=w.tenant_id AND c.id=w.tax_code_id
-            WHERE l.tenant_id=? AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='WITHHELD' AND l.posting_date BETWEEN ? AND ?
             GROUP BY l.source_type,w.id,c.code
             ORDER BY MIN(l.posting_date),w.number,(l.source_type=?) DESC
             LIMIT ?""";
@@ -733,7 +736,7 @@ public class StatutoryQuery {
             FROM tax_lines l
             JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
             JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
-            WHERE l.tenant_id=? AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL AND l.posting_date BETWEEN ? AND ?
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL AND l.posting_date BETWEEN ? AND ?
             GROUP BY k.levy_code,2,c.code,l.rate
             ORDER BY k.levy_code,2,c.code,l.rate
             LIMIT ?""";
@@ -745,7 +748,7 @@ public class StatutoryQuery {
      */
     private Map<String, Object> ledger(Actor a, String direction, Period p, BigDecimal scheduled) {
         var accounts = s.db().queryForList(
-                        "SELECT DISTINCT account_code FROM tax_lines WHERE tenant_id=? AND direction=? AND posting_date BETWEEN ? AND ? ORDER BY 1",
+                        "SELECT DISTINCT account_code FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND direction=? AND posting_date BETWEEN ? AND ? ORDER BY 1",
                         String.class,
                         a.tenant(),
                         direction,
@@ -759,9 +762,8 @@ public class StatutoryQuery {
         args.add(p.to());
         args.addAll(accounts);
         BigDecimal movement = dec(s.db().queryForObject(
-                        "SELECT COALESCE(SUM(" + sign + "),0) FROM journal_lines l JOIN journal_entries e"
-                                + " ON e.tenant_id=l.tenant_id AND e.id=l.entry_id WHERE l.tenant_id=?"
-                                + " AND e.posting_date BETWEEN ? AND ? AND l.account IN ("
+                        "SELECT COALESCE(SUM(" + sign + "),0) "
+                                + "FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id WHERE l.tenant_id=? AND in_company(l.company_id) AND e.posting_date BETWEEN ? AND ? AND l.account IN ("
                                 + String.join(
                                         ",", accounts.stream().map(x -> "?").toList()) + ")",
                         BigDecimal.class,

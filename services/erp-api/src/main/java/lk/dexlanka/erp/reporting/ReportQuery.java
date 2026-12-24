@@ -42,15 +42,15 @@ public class ReportQuery {
     private static final String COST_FROM = """
              FROM manufacturing_orders o
             JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
-            WHERE o.tenant_id=?
+            WHERE o.tenant_id=? AND in_company(o.company_id)
               AND (?::text IS NULL OR o.status=ANY(string_to_array(?,',')))
               AND (?::text IS NULL OR o.number ILIKE ? OR i.name ILIKE ? OR i.sku ILIKE ?)
             """;
 
     private static final String JOURNAL_FROM = """
              FROM journal_lines l
-            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-            WHERE l.tenant_id=?
+            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+            WHERE l.tenant_id=? AND in_company(l.company_id)
               AND (?::text IS NULL OR l.account=?)
               AND (?::text IS NULL OR e.reference ILIKE ? OR e.description ILIKE ?)
               AND (?::date IS NULL OR e.created_at >= (?::date)::timestamp AT TIME ZONE '%1$s')
@@ -88,7 +88,7 @@ public class ReportQuery {
                        o.quantity,o.good_qty,o.scrap_qty,o.estimated_cost,o.material_cost,o.conversion_cost,
                        o.material_cost+o.conversion_cost AS actual_cost,o.wip_cost,o.finished_cost,o.scrap_cost""" + COST_FROM + """
                   AND (?::text IS NULL OR (o.created_at,o.id) <
-                       (SELECT c.created_at,c.id FROM manufacturing_orders c WHERE c.tenant_id=o.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM manufacturing_orders c WHERE c.tenant_id=o.tenant_id AND in_company(c.company_id) AND c.id=?))
                 ORDER BY o.created_at DESC,o.id DESC
                 LIMIT ?""", concat(filter, cursor, cursor, limit + 1));
         var out = page(rows, limit);
@@ -101,7 +101,7 @@ public class ReportQuery {
                        COALESCE(SUM(wip_cost),0) AS wip_cost,
                        COALESCE(SUM(finished_cost),0) AS finished_cost,
                        COALESCE(SUM(scrap_cost),0) AS scrap_cost
-                FROM manufacturing_orders WHERE tenant_id=?""", a.tenant()));
+                FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id)""", a.tenant()));
         return out;
     }
 
@@ -166,8 +166,8 @@ public class ReportQuery {
                         + """
                   AND (?::text IS NULL OR (e.created_at,e.id,l.debit,l.id) <
                        (SELECT ce.created_at,ce.id,cl.debit,cl.id FROM journal_lines cl
-                        JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND ce.id=cl.entry_id
-                        WHERE cl.tenant_id=l.tenant_id AND cl.id=?))
+                        JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND in_company(ce.company_id) AND ce.id=cl.entry_id
+                        WHERE cl.tenant_id=l.tenant_id AND in_company(cl.company_id) AND cl.id=?))
                 ORDER BY e.created_at DESC,e.id DESC,l.debit DESC,l.id DESC
                 LIMIT ?""",
                 concat(filter, cursor, cursor, limit + 1));
@@ -182,7 +182,7 @@ public class ReportQuery {
                     "accounts",
                     s
                             .list(
-                                    "SELECT DISTINCT account FROM journal_lines WHERE tenant_id=? ORDER BY account",
+                                    "SELECT DISTINCT account FROM journal_lines WHERE tenant_id=? AND in_company(journal_lines.company_id) ORDER BY account",
                                     a.tenant())
                             .stream()
                             .map(r -> r.get("account"))

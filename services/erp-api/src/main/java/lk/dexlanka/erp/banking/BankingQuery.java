@@ -56,8 +56,8 @@ public class BankingQuery {
                        (SELECT MAX(l.txn_date)::text FROM bank_statement_lines l
                          WHERE l.tenant_id=b.tenant_id AND l.bank_account_id=b.id) AS statement_to,
                        COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l
-                         JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                         WHERE l.tenant_id=b.tenant_id AND l.account=g.code AND e.posting_date<=?),0) AS book_balance
+                         JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                         WHERE l.tenant_id=b.tenant_id AND in_company(l.company_id) AND l.account=g.code AND e.posting_date<=?),0) AS book_balance
                 FROM bank_accounts b JOIN gl_accounts g ON g.tenant_id=b.tenant_id AND g.id=b.gl_account_id
                 WHERE b.tenant_id=?
                 ORDER BY b.active DESC,b.bank_name,b.account_last4,b.id
@@ -84,8 +84,8 @@ public class BankingQuery {
                 """
                 SELECT g.id,g.code,g.name,
                        COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l
-                         JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                         WHERE l.tenant_id=g.tenant_id AND l.account=g.code AND e.posting_date<=?),0) AS balance
+                         JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                         WHERE l.tenant_id=g.tenant_id AND in_company(l.company_id) AND l.account=g.code AND e.posting_date<=?),0) AS balance
                 FROM gl_accounts g
                 WHERE g.tenant_id=? AND g.id IN (""" + BankingRules.ELIGIBLE + """
                 ) AND g.postable AND g.active AND g.type='ASSET'
@@ -188,14 +188,14 @@ public class BankingQuery {
                        (l.txn_date<=?) AS before_opening,
                        (SELECT string_agg(COALESCE(d.number,e.reference),', ' ORDER BY e.posting_date)
                           FROM bank_match_ledger_lines ml
-                          JOIN journal_lines jl ON jl.tenant_id=ml.tenant_id AND jl.id=ml.journal_line_id
-                          JOIN journal_entries e ON e.tenant_id=jl.tenant_id AND e.id=jl.entry_id
-                          LEFT JOIN manual_journals d ON d.tenant_id=e.tenant_id AND d.entry_id=e.id
+                          JOIN journal_lines jl ON jl.tenant_id=ml.tenant_id AND in_company(jl.company_id) AND jl.id=ml.journal_line_id
+                          JOIN journal_entries e ON e.tenant_id=jl.tenant_id AND in_company(e.company_id) AND e.id=jl.entry_id
+                          LEFT JOIN manual_journals d ON d.tenant_id=e.tenant_id AND in_company(d.company_id) AND d.entry_id=e.id
                           WHERE ml.tenant_id=l.tenant_id AND ml.match_id=l.match_id) AS matched_to
                 FROM bank_statement_lines l
                 JOIN bank_statement_imports i ON i.tenant_id=l.tenant_id AND i.id=l.import_id
                 LEFT JOIN bank_matches m ON m.tenant_id=l.tenant_id AND m.id=l.match_id
-                LEFT JOIN manual_journals j ON j.tenant_id=l.tenant_id AND j.id=l.journal_id
+                LEFT JOIN manual_journals j ON j.tenant_id=l.tenant_id AND in_company(j.company_id) AND j.id=l.journal_id
                 WHERE l.tenant_id=? AND l.bank_account_id=?
                   AND (?='all' OR (?='unmatched' AND l.match_id IS NULL AND l.txn_date>?) OR (?='matched' AND l.match_id IS NOT NULL))
                   AND (?::date IS NULL OR l.txn_date>=?::date) AND (?::date IS NULL OR l.txn_date<=?::date)
@@ -265,8 +265,8 @@ public class BankingQuery {
                        OR COALESCE(x.party,'') ILIKE '%'||?||'%' OR to_char(abs(x.amount),'FM999999999990.00') LIKE '%'||?||'%')
                   AND (?::text IS NULL OR (x.posting_date::date,x.created_at,x.id) >
                        (SELECT ce.posting_date,ce.created_at,cl.id FROM journal_lines cl
-                        JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND ce.id=cl.entry_id
-                        WHERE cl.tenant_id=? AND cl.id=?))
+                        JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND in_company(ce.company_id) AND ce.id=cl.entry_id
+                        WHERE cl.tenant_id=? AND in_company(cl.company_id) AND cl.id=?))
                 ORDER BY x.posting_date,x.created_at,x.id
                 LIMIT ?""",
                 a.tenant(),
@@ -472,7 +472,7 @@ public class BankingQuery {
         var adjustments = s.list("""
                 SELECT j.id,j.number,j.status,j.posting_date::text AS posting_date,j.total_debit AS amount,j.narration,
                        u.name AS created_by_name,j.created_by,l.txn_date::text AS statement_date
-                FROM bank_statement_lines l JOIN manual_journals j ON j.tenant_id=l.tenant_id AND j.id=l.journal_id
+                FROM bank_statement_lines l JOIN manual_journals j ON j.tenant_id=l.tenant_id AND in_company(j.company_id) AND j.id=l.journal_id
                 LEFT JOIN users u ON u.id=j.created_by
                 WHERE l.tenant_id=? AND l.bank_account_id=? AND l.txn_date>? AND l.txn_date<=?
                 ORDER BY l.txn_date,j.number""", a.tenant(), account.get("id"), from, end);

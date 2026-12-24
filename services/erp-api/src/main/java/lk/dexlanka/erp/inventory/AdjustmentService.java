@@ -30,7 +30,10 @@ public class AdjustmentService {
         a.allow("WAREHOUSE", "PLANNER");
         return s.once(a, key, "adjustment", c, () -> {
             String id = posting.insert(a, c.reason(), c.notes(), c.lines());
-            return s.one("SELECT id,number,status FROM stock_adjustments WHERE tenant_id=? AND id=?", a.tenant(), id);
+            return s.one(
+                    "SELECT id,number,status FROM stock_adjustments WHERE tenant_id=? AND in_company(stock_adjustments.company_id) AND id=?",
+                    a.tenant(),
+                    id);
         });
     }
 

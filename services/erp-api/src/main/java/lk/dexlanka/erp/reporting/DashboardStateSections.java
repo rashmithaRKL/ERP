@@ -35,7 +35,7 @@ class DashboardStateSections implements StateContributor {
                        COALESCE(SUM(p.scrap_qty),0) AS scrap
                 FROM generate_series(CURRENT_DATE-(? - 1),CURRENT_DATE,interval '1 day') d
                 LEFT JOIN production_actuals p
-                       ON p.tenant_id=? AND (p.created_at AT TIME ZONE 'Asia/Colombo')::date=d::date
+                       ON p.tenant_id=? AND in_company(p.company_id) AND (p.created_at AT TIME ZONE 'Asia/Colombo')::date=d::date
                 GROUP BY d
                 ORDER BY d""", r.days(), r.tenant());
     }
@@ -58,14 +58,14 @@ class DashboardStateSections implements StateContributor {
         var days = r.days();
         return s.one("""
                 SELECT (SELECT COUNT(*) FROM manufacturing_orders
-                        WHERE tenant_id=? AND status NOT IN ('CLOSED','CANCELLED','COMPLETED')) AS active_orders,
+                        WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND status NOT IN ('CLOSED','CANCELLED','COMPLETED')) AS active_orders,
                        (SELECT COALESCE(SUM(good_qty),0) FROM production_actuals
-                        WHERE tenant_id=? AND created_at>=CURRENT_DATE-(? - 1)) AS output,
+                        WHERE tenant_id=? AND in_company(production_actuals.company_id) AND created_at>=CURRENT_DATE-(? - 1)) AS output,
                        (SELECT COALESCE(SUM(scrap_qty),0) FROM production_actuals
-                        WHERE tenant_id=? AND created_at>=CURRENT_DATE-(? - 1)) AS scrap,
-                       (SELECT COUNT(*) FROM inspections WHERE tenant_id=? AND status='PENDING') AS pending_qc,
+                        WHERE tenant_id=? AND in_company(production_actuals.company_id) AND created_at>=CURRENT_DATE-(? - 1)) AS scrap,
+                       (SELECT COUNT(*) FROM inspections WHERE tenant_id=? AND in_company(inspections.company_id) AND status='PENDING') AS pending_qc,
                        (SELECT COUNT(*) FROM manufacturing_orders
-                        WHERE tenant_id=? AND due_date<(now() AT TIME ZONE 'Asia/Colombo')::date
+                        WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND due_date<(now() AT TIME ZONE 'Asia/Colombo')::date
                           AND status NOT IN ('CLOSED','CANCELLED','COMPLETED')) AS overdue""", t, t, days, t, days, t, t);
     }
 }

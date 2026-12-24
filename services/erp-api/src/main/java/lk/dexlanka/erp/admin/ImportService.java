@@ -37,7 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
  * </ol>
  *
  * <p>Imports are idempotent per file content: the SHA-256 of the normalized text (no byte-order mark, LF line ends) is
- * unique per tenant and kind ({@code import_batches}), so re-uploading an imported file creates nothing and returns the
+ * unique per company and kind ({@code import_batches}; MB-28a), so re-uploading an imported file creates nothing and returns the
  * original batch. Limits: {@value #MAX_ROWS} data rows and {@value AdminCommands#MAX_FILE_CHARS} characters per file.
  */
 @Service
@@ -202,9 +202,9 @@ public class ImportService {
         require(limit >= 1 && limit <= 200, "Choose a page size between 1 and 200");
         String cursor = Queries.blankToNull(before);
         var rows = s.list(BATCH_COLUMNS + """
-                 WHERE b.tenant_id=?
+                 WHERE b.tenant_id=? AND in_company(b.company_id)
                   AND (?::text IS NULL OR (b.created_at,b.id) <
-                       (SELECT c.created_at,c.id FROM import_batches c WHERE c.tenant_id=b.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM import_batches c WHERE c.tenant_id=b.tenant_id AND in_company(c.company_id) AND c.id=?))
                 ORDER BY b.created_at DESC,b.id DESC
                 LIMIT ?""", a.tenant(), cursor, cursor, limit + 1);
         return Queries.page(rows, limit);
@@ -242,7 +242,7 @@ public class ImportService {
     private static final String BATCH_COLUMNS = """
             SELECT b.id,b.number,b.kind,b.file_name,b.content_hash,b.row_count,b.total_value,b.summary,b.created_at,
                    u.name AS created_by
-            FROM import_batches b JOIN users u ON u.id=b.created_by""";
+            FROM import_batches b JOIN users u ON u.id=b.created_by AND in_company(b.company_id)""";
 
     private ImportKind kind(String kind) {
         var k = kinds.get(kind);
@@ -352,6 +352,7 @@ public class ImportService {
     private String batchNumber(Actor a) {
         for (int attempt = 0; attempt < 20; attempt++) {
             String candidate = s.number(a, "IMP");
+            // Import numbers are unique across the tenant (not only the session company).
             if (s.list("SELECT 1 FROM import_batches WHERE tenant_id=? AND number=?", a.tenant(), candidate)
                     .isEmpty()) return candidate;
         }

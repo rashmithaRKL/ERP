@@ -32,10 +32,10 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 760 |
-| permissions | 563 |
+| endpoints | 767 |
+| permissions | 568 |
 | read | 60 |
-| action | 388 |
+| action | 393 |
 | state | 48 |
 | page | 26 |
 | field | 4 |
@@ -46,24 +46,24 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 60 | 388 | 48 | 26 | 4 | 7 | 0 |
-| PLANNER | 42 | 155 | 30 | 23 | 4 | 3 | 0 |
-| WAREHOUSE | 31 | 56 | 23 | 14 | 3 | 1 | 0 |
-| OPERATOR | 17 | 28 | 18 | 11 | 0 | 0 | 0 |
-| QUALITY | 18 | 44 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 29 | 70 | 24 | 12 | 1 | 0 | 0 |
-| VIEWER | 20 | 15 | 19 | 13 | 0 | 0 | 0 |
-| MAINTENANCE | 18 | 25 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 36 | 133 | 34 | 15 | 4 | 4 | 0 |
-| HR | 18 | 34 | 19 | 9 | 0 | 0 | 0 |
-| CASHIER | 8 | 34 | 3 | 1 | 1 | 0 | 0 |
+| ADMIN | 60 | 393 | 48 | 26 | 4 | 7 | 0 |
+| PLANNER | 42 | 156 | 30 | 23 | 4 | 3 | 0 |
+| WAREHOUSE | 31 | 57 | 23 | 14 | 3 | 1 | 0 |
+| OPERATOR | 17 | 29 | 18 | 11 | 0 | 0 | 0 |
+| QUALITY | 18 | 45 | 19 | 10 | 0 | 0 | 0 |
+| SALES | 29 | 71 | 24 | 12 | 1 | 0 | 0 |
+| VIEWER | 20 | 16 | 19 | 13 | 0 | 0 | 0 |
+| MAINTENANCE | 18 | 26 | 18 | 12 | 0 | 0 | 0 |
+| FINANCE | 36 | 134 | 34 | 15 | 4 | 4 | 0 |
+| HR | 18 | 35 | 19 | 9 | 0 | 0 | 0 |
+| CASHIER | 8 | 35 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
 
 ## Findings
 
 Routes without a permission: 0 (the test keeps it at zero).
 
-### Actions without a role check (12)
+### Actions without a role check (13)
 
 Workspace endpoints that change something but reach no `Actor.allow` or approval-policy check: every
 signed-in role may call them today. Each is listed on purpose (`PermissionCatalogue.UNGUARDED_BY_DESIGN`)
@@ -72,12 +72,13 @@ them again.
 
 | Endpoint | Handler | Why it has no role check | Role logic on the way |
 |---|---|---|---|
+| `POST /api/auth/company` | Controller#switchCompany | Own session: switches to another company the caller is an active member of (404 otherwise); the role of that membership then applies (MB-28a CompanySwitch) | CompanySwitch#switchCompany |
 | `POST /api/auth/mfa/disable` | MfaController#disable | Own account: turns off the caller's own two-step sign-in; refused when the MFA policy requires it for the caller's role | MfaService#disable |
 | `POST /api/auth/mfa/enable` | MfaController#enable | Own account: the caller's own two-step sign-in |  |
 | `POST /api/auth/mfa/recovery-codes` | MfaController#regenerate | Own account: the caller's own recovery codes |  |
 | `POST /api/auth/mfa/setup` | MfaController#setup | Own account: the caller's own two-step sign-in |  |
 | `POST /api/auth/mfa/verify` | MfaController#verify | Own account: the caller's own two-step sign-in |  |
-| `POST /api/auth/password` | AuthController#changePassword | Own account: the caller's own password |  |
+| `POST /api/auth/password` | AuthController#changePassword | Own account: the caller's own password | AuthController#changePassword |
 | `POST /api/tax/calculate` | TaxController#calculate | Read-only preview: computes tax and stores nothing (EntitlementInterceptor READ_PREVIEWS) |  |
 | `POST /api/workforce/attendance/clock-in` | WorkforceController#clockIn | Every role records its own time; acting for another employee needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 | `POST /api/workforce/attendance/{id}/clock-out` | WorkforceController#clockOut | Every role records its own time; acting for another employee needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
@@ -222,7 +223,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
-| `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
+| `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/companies`<br>`GET /api/admin/companies/{id}`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
 | `accounting.year_end.read` | Accounting → Year-end (V79) | FINANCE | ADMIN, FINANCE | `GET /api/accounting/year-end/cash-flow-categories`<br>`GET /api/accounting/year-end/years`<br>`GET /api/accounting/year-end/years/{year}`<br>`GET /api/accounting/year-end/years/{year}/preview`<br>`GET /api/accounting/year-end/years/{year}/statements`<br>`GET /api/accounting/year-end/years/{year}/statements/export` |
 | `accounting.read` | Accounting | FINANCE | ADMIN, FINANCE | `GET /api/accounting/accounts`<br>`GET /api/accounting/accounts/{id}/ledger`<br>`GET /api/accounting/close/checklist`<br>`GET /api/accounting/close/periods`<br>`GET /api/accounting/close/tasks`<br>`GET /api/accounting/entries/{id}`<br>`GET /api/accounting/journals`<br>`GET /api/accounting/journals/{id}`<br>`GET /api/accounting/policy`<br>`GET /api/accounting/reconciliation/daily`<br>`GET /api/accounting/reconciliation/daily/export`<br>`GET /api/accounting/reconciliation/days`<br>`GET /api/accounting/statements/balance-sheet`<br>`GET /api/accounting/statements/balance-sheet/export`<br>`GET /api/accounting/statements/cash-accounts`<br>`GET /api/accounting/statements/cash-book`<br>`GET /api/accounting/statements/cash-book/export`<br>`GET /api/accounting/statements/profit-and-loss`<br>`GET /api/accounting/statements/profit-and-loss/export`<br>`GET /api/accounting/trial-balance` |
 | `banking.read` | Accounting → Bank reconciliation (V80) | FINANCE | ADMIN, FINANCE | `GET /api/banking/accounts`<br>`GET /api/banking/accounts/{id}`<br>`GET /api/banking/accounts/{id}/candidates`<br>`GET /api/banking/accounts/{id}/imports`<br>`GET /api/banking/accounts/{id}/reconciliations`<br>`GET /api/banking/accounts/{id}/statement-lines`<br>`GET /api/banking/accounts/{id}/suggestions`<br>`GET /api/banking/eligible-accounts`<br>`GET /api/banking/imports/{id}`<br>`GET /api/banking/pos-transfer-settings`<br>`GET /api/banking/pos-transfers/{id}/candidates`<br>`GET /api/banking/reconciliations/{id}`<br>`GET /api/banking/reconciliations/{id}/export` |
@@ -274,7 +275,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (388)
+## Actions (393)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -302,6 +303,10 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `accounting.year_end.years.prepare` | FINANCE | ADMIN, FINANCE | `POST /api/accounting/year-end/years/{year}/prepare` | `YearEndService#prepare allow(FINANCE)` |
 | `accounting.year_end.years.reopen` | FINANCE | ADMIN | `POST /api/accounting/year-end/years/{year}/reopen` | `YearEndService#reopen allow()` |
 | `admin.approval_policies.update` | CORE | ADMIN | `POST /api/admin/approval-policies/{documentType}` | `ApprovalPolicyService#update allow()` |
+| `admin.companies.create` | CORE | ADMIN | `POST /api/admin/companies` | `CompanyService#create allow()` |
+| `admin.companies.members.create` | CORE | ADMIN | `POST /api/admin/companies/{id}/members` | `CompanyService#grant allow()` |
+| `admin.companies.members.remove` | CORE | ADMIN | `POST /api/admin/companies/{id}/members/{userId}/remove` | `CompanyService#remove allow()` |
+| `admin.companies.update` | CORE | ADMIN | `POST /api/admin/companies/{id}` | `CompanyService#update allow()` |
 | `admin.import_jobs.cancel` | CORE | ADMIN | `POST /api/admin/import-jobs/{id}/cancel` | `ImportJobService#cancel allow()` |
 | `admin.import_jobs.retry` | CORE | ADMIN | `POST /api/admin/import-jobs/{id}/retry` | `ImportJobService#retry allow()` |
 | `admin.import_jobs.update` | CORE | ADMIN | `POST /api/admin/import-jobs/{kind}` | `ImportJobService#start allow()` |
@@ -324,6 +329,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `assistant.ask` | CORE | ADMIN, PLANNER | `POST /api/assistant/ask` | `OperationsAnalyticsQuery#operations allow("PLANNER")` |
 | `auth.activation.check` | CORE | every role | `POST /api/auth/activation/check` (public) | *(none)* |
 | `auth.activation.create` | CORE | every role | `POST /api/auth/activation` (public) | *(none)* |
+| `auth.company.create` | CORE | every role | `POST /api/auth/company` | *(none)* |
 | `auth.demo.create` | CORE | every role | `POST /api/auth/demo` (public) | *(none)* |
 | `auth.mfa.disable` | CORE | every role | `POST /api/auth/mfa/disable` | *(none)* |
 | `auth.mfa.enable` | CORE | every role | `POST /api/auth/mfa/enable` | *(none)* |

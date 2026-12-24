@@ -29,16 +29,16 @@ class RecallStateSections implements StateContributor {
      */
     private Map<String, Object> recalls(StateRequest r) {
         var out = new LinkedHashMap<String, Object>(s.one("""
-                SELECT (SELECT COUNT(*) FROM recalls WHERE tenant_id=t.id AND status='OPEN') AS open,
-                       (SELECT COUNT(*) FROM recalls WHERE tenant_id=t.id AND status='CONTAINED') AS contained,
-                       (SELECT COUNT(*) FROM recall_customers c JOIN recalls x ON x.tenant_id=c.tenant_id AND x.id=c.recall_id
-                        WHERE c.tenant_id=t.id AND c.status='PENDING' AND x.status='CONTAINED') AS pending_customers
+                SELECT (SELECT COUNT(*) FROM recalls WHERE tenant_id=t.id AND in_company(recalls.company_id) AND status='OPEN') AS open,
+                       (SELECT COUNT(*) FROM recalls WHERE tenant_id=t.id AND in_company(recalls.company_id) AND status='CONTAINED') AS contained,
+                       (SELECT COUNT(*) FROM recall_customers c JOIN recalls x ON x.tenant_id=c.tenant_id AND in_company(x.company_id) AND x.id=c.recall_id
+                        WHERE c.tenant_id=t.id AND in_company(c.company_id) AND c.status='PENDING' AND x.status='CONTAINED') AS pending_customers
                 FROM tenants t WHERE t.id=?""", r.tenant()));
         out.put("active", s.list("""
                 SELECT r.id,r.number,r.title,r.severity,r.status,r.created_at,
-                       (SELECT COUNT(*) FROM recall_customers c WHERE c.tenant_id=r.tenant_id AND c.recall_id=r.id
+                       (SELECT COUNT(*) FROM recall_customers c WHERE c.tenant_id=r.tenant_id AND in_company(c.company_id) AND c.recall_id=r.id
                           AND c.status='PENDING') AS pending_customers
-                FROM recalls r WHERE r.tenant_id=? AND r.status IN ('OPEN','CONTAINED')
+                FROM recalls r WHERE r.tenant_id=? AND in_company(r.company_id) AND r.status IN ('OPEN','CONTAINED')
                 ORDER BY CASE r.severity WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 ELSE 2 END,r.created_at DESC,r.id
                 LIMIT 5""", r.tenant()));
         return out;

@@ -216,7 +216,7 @@ public class SupplierWriteOffService {
                                     new Store.JournalLine("SUPPLIER_ADVANCES", money(amount), BigDecimal.ZERO, null),
                                     new Store.JournalLine(LOSS, BigDecimal.ZERO, money(amount), null)));
             var allocation = s.one(
-                    "SELECT * FROM payable_allocations WHERE tenant_id=? AND write_off_id=? AND amount>0",
+                    "SELECT * FROM payable_allocations WHERE tenant_id=? AND in_company(payable_allocations.company_id) AND write_off_id=? AND amount>0",
                     a.tenant(),
                     id);
             s.db().update(
@@ -379,11 +379,14 @@ public class SupplierWriteOffService {
             supplierId = str(invoice, "supplier_id");
             pendingElsewhere(a, "invoice_id", invoiceId, self, "invoice " + invoice.get("number"));
         } else {
-            s.one("SELECT id FROM supplier_payments WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), paymentId);
+            s.one(
+                    "SELECT id FROM supplier_payments WHERE tenant_id=? AND in_company(supplier_payments.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    paymentId);
             var p = s.one("""
                     SELECT p.*,p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                        WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id),0) AS open_amount
-                    FROM supplier_payments p WHERE p.tenant_id=? AND p.id=?""", a.tenant(), paymentId);
+                        WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id),0) AS open_amount
+                    FROM supplier_payments p WHERE p.tenant_id=? AND in_company(p.company_id) AND p.id=?""", a.tenant(), paymentId);
             require(
                     p.get("status").equals("POSTED"),
                     "Payment " + p.get("number") + " is " + str(p, "status").toLowerCase(Locale.ROOT)
@@ -405,8 +408,8 @@ public class SupplierWriteOffService {
 
     private void pendingElsewhere(Actor a, String column, String targetId, String self, String what) {
         var pending = s.list(
-                "SELECT number FROM supplier_write_offs WHERE tenant_id=? AND " + column
-                        + "=? AND status IN ('DRAFT','SUBMITTED') AND id IS DISTINCT FROM ? LIMIT 1",
+                "SELECT number FROM supplier_write_offs WHERE tenant_id=? AND in_company(supplier_write_offs.company_id) AND "
+                        + column + "=? AND status IN ('DRAFT','SUBMITTED') AND id IS DISTINCT FROM ? LIMIT 1",
                 a.tenant(),
                 targetId,
                 self);
@@ -509,15 +512,18 @@ public class SupplierWriteOffService {
     }
 
     private Map<String, Object> locked(Actor a, String id) {
-        s.one("SELECT id FROM supplier_write_offs WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        s.one(
+                "SELECT id FROM supplier_write_offs WHERE tenant_id=? AND in_company(supplier_write_offs.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
         return s.one("""
                 SELECT w.*,s.name AS supplier,si.number AS invoice_number,si.supplier_reference AS invoice_reference,
                        p.number AS payment_number
                 FROM supplier_write_offs w
                 JOIN partners s ON s.tenant_id=w.tenant_id AND s.id=w.supplier_id
-                LEFT JOIN supplier_invoices si ON si.tenant_id=w.tenant_id AND si.id=w.invoice_id
-                LEFT JOIN supplier_payments p ON p.tenant_id=w.tenant_id AND p.id=w.payment_id
-                WHERE w.tenant_id=? AND w.id=?""", a.tenant(), id);
+                LEFT JOIN supplier_invoices si ON si.tenant_id=w.tenant_id AND in_company(si.company_id) AND si.id=w.invoice_id
+                LEFT JOIN supplier_payments p ON p.tenant_id=w.tenant_id AND in_company(p.company_id) AND p.id=w.payment_id
+                WHERE w.tenant_id=? AND in_company(w.company_id) AND w.id=?""", a.tenant(), id);
     }
 
     private static String target(Map<String, Object> w) {
@@ -539,11 +545,11 @@ public class SupplierWriteOffService {
                 SELECT w.id,w.number,w.status,w.kind,w.amount,w.invoice_id,w.payment_id,
                        CASE WHEN w.kind='INVOICE' THEN""" + " " + PayablesRules.OPEN_SQL + """
                         ELSE p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                            WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id),0) END AS target_open
+                            WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id),0) END AS target_open
                 FROM supplier_write_offs w
-                LEFT JOIN supplier_invoices si ON si.tenant_id=w.tenant_id AND si.id=w.invoice_id
-                LEFT JOIN supplier_payments p ON p.tenant_id=w.tenant_id AND p.id=w.payment_id
-                WHERE w.tenant_id=? AND w.id=?""", a.tenant(), id);
+                LEFT JOIN supplier_invoices si ON si.tenant_id=w.tenant_id AND in_company(si.company_id) AND si.id=w.invoice_id
+                LEFT JOIN supplier_payments p ON p.tenant_id=w.tenant_id AND in_company(p.company_id) AND p.id=w.payment_id
+                WHERE w.tenant_id=? AND in_company(w.company_id) AND w.id=?""", a.tenant(), id);
         var out = new LinkedHashMap<String, Object>();
         out.put("id", id);
         out.put("number", w.get("number"));

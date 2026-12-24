@@ -88,12 +88,12 @@ class ReconciliationFigures {
         BigDecimal openingBalance = money(dec(account.get("opening_balance")));
         BigDecimal book = sum("""
                 SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=? AND l.account=? AND e.posting_date<=?""", tenant, code, end);
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.account=? AND e.posting_date<=?""", tenant, code, end);
         BigDecimal bookAtOpening = sum("""
                 SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=? AND l.account=? AND e.posting_date<=?""", tenant, code, opening);
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.account=? AND e.posting_date<=?""", tenant, code, opening);
         BigDecimal lines = openingBalance.add(sum(
                 "SELECT COALESCE(SUM(amount),0) FROM bank_statement_lines WHERE tenant_id=? AND bank_account_id=? AND txn_date>? AND txn_date<=?",
                 tenant,
@@ -144,7 +144,7 @@ class ReconciliationFigures {
                        j.number AS journal_number,j.status AS journal_status
                 FROM bank_statement_lines l
                 JOIN bank_statement_imports i ON i.tenant_id=l.tenant_id AND i.id=l.import_id
-                LEFT JOIN manual_journals j ON j.tenant_id=l.tenant_id AND j.id=l.journal_id
+                LEFT JOIN manual_journals j ON j.tenant_id=l.tenant_id AND in_company(j.company_id) AND j.id=l.journal_id
                 WHERE l.tenant_id=? AND l.bank_account_id=? AND l.txn_date>? AND l.txn_date<=?
                   AND NOT EXISTS (SELECT 1 FROM bank_matches m
                                   WHERE m.tenant_id=l.tenant_id AND m.id=l.match_id AND m.cleared_on<=?)

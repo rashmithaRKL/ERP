@@ -42,8 +42,8 @@ class ProcurementStateSections implements StateContributor {
                            string_agg(i.name, ', ' ORDER BY l.line_no) AS items
                     FROM purchase_order_lines l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    WHERE l.tenant_id=po.tenant_id AND l.purchase_order_id=po.id) agg ON true
-                WHERE po.tenant_id=?
+                    WHERE l.tenant_id=po.tenant_id AND in_company(l.company_id) AND l.purchase_order_id=po.id) agg ON true
+                WHERE po.tenant_id=? AND in_company(po.company_id)
                 ORDER BY po.created_at DESC,po.id DESC
                 LIMIT ?""", r.tenant(), limit);
     }

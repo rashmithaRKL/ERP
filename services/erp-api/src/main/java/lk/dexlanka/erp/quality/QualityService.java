@@ -41,7 +41,7 @@ public class QualityService {
         a.allow("QUALITY");
         return s.once(a, key, "inspect:" + id, c, () -> {
             var q = s.one(
-                    "SELECT i.*,l.source_id,l.source_type,l.item_id FROM inspections i JOIN lots l ON l.tenant_id=i.tenant_id AND l.id=i.lot_id WHERE i.tenant_id=? AND i.id=?",
+                    "SELECT i.*,l.source_id,l.source_type,l.item_id FROM inspections i JOIN lots l ON l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.id=i.lot_id WHERE i.tenant_id=? AND in_company(i.company_id) AND i.id=?",
                     a.tenant(),
                     id);
             require(q.get("status").equals("PENDING"), "Inspection has already been finalized");
@@ -81,7 +81,9 @@ public class QualityService {
             BigDecimal returnedValue = null;
             if (result.equals("FAILED") && q.get("source_type").equals("PURCHASE")) {
                 var b = s.one(
-                        "SELECT * FROM stock_balances WHERE tenant_id=? AND lot_id=?", a.tenant(), q.get("lot_id"));
+                        "SELECT * FROM stock_balances WHERE tenant_id=? AND in_company(stock_balances.company_id) AND lot_id=?",
+                        a.tenant(),
+                        q.get("lot_id"));
                 BigDecimal cost = s.ledger(
                                 a,
                                 str(q, "lot_id"),
@@ -98,13 +100,13 @@ public class QualityService {
                         cost);
                 // The receipt's order line (V6) takes the rejected quantity back and the order reopens.
                 s.db().update(
-                                "UPDATE purchase_order_lines SET received=received-? WHERE tenant_id=? AND id=(SELECT purchase_order_line_id FROM receipts WHERE tenant_id=? AND lot_id=?)",
+                                "UPDATE purchase_order_lines SET received=received-? WHERE tenant_id=? AND id=(SELECT purchase_order_line_id FROM receipts WHERE tenant_id=? AND in_company(receipts.company_id) AND lot_id=?)",
                                 b.get("quantity"),
                                 a.tenant(),
                                 a.tenant(),
                                 q.get("lot_id"));
                 s.db().update(
-                                "UPDATE purchase_orders po SET status=CASE WHEN EXISTS(SELECT 1 FROM purchase_order_lines l WHERE l.tenant_id=po.tenant_id AND l.purchase_order_id=po.id AND l.received>0) THEN 'PARTIAL' ELSE 'APPROVED' END,updated_at=now() WHERE po.tenant_id=? AND po.id=? AND po.status IN ('APPROVED','PARTIAL','RECEIVED')",
+                                "UPDATE purchase_orders po SET status=CASE WHEN EXISTS(SELECT 1 FROM purchase_order_lines l WHERE l.tenant_id=po.tenant_id AND in_company(l.company_id) AND l.purchase_order_id=po.id AND l.received>0) THEN 'PARTIAL' ELSE 'APPROVED' END,updated_at=now() WHERE po.tenant_id=? AND po.id=? AND po.status IN ('APPROVED','PARTIAL','RECEIVED')",
                                 a.tenant(),
                                 q.get("source_id"));
                 returnedQuantity = dec(b.get("quantity"));

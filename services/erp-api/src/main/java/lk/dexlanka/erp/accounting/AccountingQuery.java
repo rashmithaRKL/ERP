@@ -56,12 +56,12 @@ public class AccountingQuery {
                 SELECT g.id,g.code,g.name,g.type,g.contra,g.normal_balance,g.parent_id,g.postable,g.active,g.system,
                        g.needs_review,g.description,g.updated_at,
                        COALESCE(t.debit,0) AS debit,COALESCE(t.credit,0) AS credit,COALESCE(t.lines,0) AS lines,
-                       EXISTS(SELECT 1 FROM journal_lines x WHERE x.tenant_id=g.tenant_id AND x.account=g.code) AS posted,
-                       EXISTS(SELECT 1 FROM manual_journal_lines m WHERE m.tenant_id=g.tenant_id AND m.account=g.code) AS on_journals
+                       EXISTS(SELECT 1 FROM journal_lines x WHERE x.tenant_id=g.tenant_id AND in_company(x.company_id) AND x.account=g.code) AS posted,
+                       EXISTS(SELECT 1 FROM manual_journal_lines m WHERE m.tenant_id=g.tenant_id AND in_company(m.company_id) AND m.account=g.code) AS on_journals
                 FROM gl_accounts g
                 LEFT JOIN (SELECT l.account,SUM(l.debit) AS debit,SUM(l.credit) AS credit,COUNT(*) AS lines
-                           FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                           WHERE l.tenant_id=? AND e.posting_date<=?
+                           FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                           WHERE l.tenant_id=? AND in_company(l.company_id) AND e.posting_date<=?
                            GROUP BY l.account) t ON t.account=g.code
                 WHERE g.tenant_id=?
                 ORDER BY g.code
@@ -163,12 +163,12 @@ public class AccountingQuery {
         String list = s.encode(codes); // a JSON array: imported codes may contain any character
         BigDecimal opening = f == null ? BigDecimal.ZERO : sum("""
                         SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l
-                        JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                        WHERE l.tenant_id=? AND l.account IN (SELECT jsonb_array_elements_text(?::jsonb)) AND e.posting_date<?""", a.tenant(), list, f);
+                        JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.account IN (SELECT jsonb_array_elements_text(?::jsonb)) AND e.posting_date<?""", a.tenant(), list, f);
         String range = """
                  FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=? AND l.account IN (SELECT jsonb_array_elements_text(?::jsonb))
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.account IN (SELECT jsonb_array_elements_text(?::jsonb))
                   AND (?::date IS NULL OR e.posting_date>=?::date)
                   AND (?::date IS NULL OR e.posting_date<=?::date)
                 """;
@@ -177,14 +177,14 @@ public class AccountingQuery {
         String after = """
                   AND (e.posting_date,e.created_at,e.id,l.id) >
                       (SELECT ce.posting_date,ce.created_at,ce.id,cl.id FROM journal_lines cl
-                       JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND ce.id=cl.entry_id
-                       WHERE cl.tenant_id=l.tenant_id AND cl.id=?)
+                       JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND in_company(ce.company_id) AND ce.id=cl.entry_id
+                       WHERE cl.tenant_id=l.tenant_id AND in_company(cl.company_id) AND cl.id=?)
                 """;
         var rows = s.list(
                 """
                 SELECT l.id,l.entry_id,l.account,l.debit,l.credit,l.memo,e.posting_date::text AS posting_date,e.reference,
                        e.description,e.source,e.actor,e.created_at,e.reverses_entry_id,
-                       (SELECT r.id FROM journal_entries r WHERE r.tenant_id=e.tenant_id AND r.reverses_entry_id=e.id) AS reversed_by_entry_id""" + range + (cursor == null ? "" : after) + " ORDER BY e.posting_date,e.created_at,e.id,l.id LIMIT ?",
+                       (SELECT r.id FROM journal_entries r WHERE r.tenant_id=e.tenant_id AND in_company(r.company_id) AND r.reverses_entry_id=e.id) AS reversed_by_entry_id""" + range + (cursor == null ? "" : after) + " ORDER BY e.posting_date,e.created_at,e.id,l.id LIMIT ?",
                 cursor == null ? concat(filter, limit + 1) : concat(filter, cursor, limit + 1));
         // The balance carried into this page: opening + every line of the range up to and including the cursor.
         BigDecimal carried = opening;
@@ -193,8 +193,8 @@ public class AccountingQuery {
                     carried.add(sum("SELECT COALESCE(SUM(l.debit-l.credit),0)" + range + """
                               AND (e.posting_date,e.created_at,e.id,l.id) <=
                                   (SELECT ce.posting_date,ce.created_at,ce.id,cl.id FROM journal_lines cl
-                                   JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND ce.id=cl.entry_id
-                                   WHERE cl.tenant_id=l.tenant_id AND cl.id=?)""", concat(filter, cursor)));
+                                   JOIN journal_entries ce ON ce.tenant_id=cl.tenant_id AND in_company(ce.company_id) AND ce.id=cl.entry_id
+                                   WHERE cl.tenant_id=l.tenant_id AND in_company(cl.company_id) AND cl.id=?)""", concat(filter, cursor)));
         boolean more = rows.size() > limit;
         var items = new ArrayList<Map<String, Object>>();
         BigDecimal running = carried;
@@ -241,7 +241,7 @@ public class AccountingQuery {
                        COALESCE(SUM(CASE WHEN ?::date IS NULL OR e.posting_date>=?::date THEN l.debit END),0) AS debit,
                        COALESCE(SUM(CASE WHEN ?::date IS NULL OR e.posting_date>=?::date THEN l.credit END),0) AS credit
                 FROM gl_accounts g
-                LEFT JOIN (journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id AND e.posting_date<=?)
+                LEFT JOIN (journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id AND e.posting_date<=?)
                        ON l.tenant_id=g.tenant_id AND l.account=g.code
                 WHERE g.tenant_id=?
                 GROUP BY g.id
@@ -286,7 +286,7 @@ public class AccountingQuery {
 
     private static final String JOURNAL_FROM = """
              FROM manual_journals j
-            WHERE j.tenant_id=?
+            WHERE j.tenant_id=? AND in_company(j.company_id)
               AND (?::text IS NULL OR j.status=ANY(string_to_array(?,',')))
               AND (?::text IS NULL OR j.number ILIKE ? OR j.narration ILIKE ?)
             """;
@@ -310,7 +310,7 @@ public class AccountingQuery {
                        (SELECT name FROM users u WHERE u.id=j.submitted_by) AS submitted_by_name,
                        (SELECT name FROM users u WHERE u.id=j.approved_by) AS approved_by_name""" + JOURNAL_FROM + """
                   AND (?::text IS NULL OR (j.created_at,j.id) <
-                       (SELECT c.created_at,c.id FROM manual_journals c WHERE c.tenant_id=j.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM manual_journals c WHERE c.tenant_id=j.tenant_id AND in_company(c.company_id) AND c.id=?))
                 ORDER BY j.created_at DESC,j.id DESC
                 LIMIT ?""", concat(filter, cursor, cursor, limit + 1));
         var decision = approvers(a);
@@ -327,8 +327,8 @@ public class AccountingQuery {
         out.put("total", s.db().queryForObject("SELECT COUNT(*)" + JOURNAL_FROM, Long.class, filter));
         var counts = new LinkedHashMap<String, Object>();
         for (var c : s.list(
-                "SELECT status,COUNT(*) AS n FROM manual_journals WHERE tenant_id=? GROUP BY status", a.tenant()))
-            counts.put(str(c, "status"), c.get("n"));
+                "SELECT status,COUNT(*) AS n FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) GROUP BY status",
+                a.tenant())) counts.put(str(c, "status"), c.get("n"));
         out.put("counts", counts);
         return out;
     }
@@ -345,17 +345,17 @@ public class AccountingQuery {
                        (SELECT name FROM users u WHERE u.id=j.returned_by) AS returned_by_name,
                        (SELECT name FROM users u WHERE u.id=j.cancelled_by) AS cancelled_by_name,
                        (SELECT name FROM users u WHERE u.id=j.reversed_by) AS reversed_by_name,
-                       (SELECT e.posting_date::text FROM journal_entries e WHERE e.tenant_id=j.tenant_id AND e.id=j.reversal_entry_id) AS reversal_date
-                FROM manual_journals j WHERE j.tenant_id=? AND j.id=?""", a.tenant(), id));
+                       (SELECT e.posting_date::text FROM journal_entries e WHERE e.tenant_id=j.tenant_id AND in_company(e.company_id) AND e.id=j.reversal_entry_id) AS reversal_date
+                FROM manual_journals j WHERE j.tenant_id=? AND in_company(j.company_id) AND j.id=?""", a.tenant(), id));
         j.put("lines", s.list("""
                 SELECT l.id,l.line_no,l.account,g.id AS account_id,g.name AS account_name,g.type AS account_type,
                        g.active AS account_active,g.postable AS account_postable,l.debit,l.credit,l.memo
                 FROM manual_journal_lines l
                 LEFT JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                WHERE l.tenant_id=? AND l.journal_id=? ORDER BY l.line_no""", a.tenant(), id));
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.journal_id=? ORDER BY l.line_no""", a.tenant(), id));
         j.put("activity", s.list("""
                 SELECT id,action,actor,detail,created_at FROM audit_events
-                WHERE tenant_id=? AND reference=? AND (action LIKE 'MANUAL_JOURNAL_%' OR action='JOURNAL_REVERSED')
+                WHERE tenant_id=? AND in_company(audit_events.company_id) AND reference=? AND (action LIKE 'MANUAL_JOURNAL_%' OR action='JOURNAL_REVERSED')
                 ORDER BY created_at,id LIMIT 100""", a.tenant(), j.get("number")));
         String state = str(j, "status");
         boolean finance = a.role().equals("ADMIN") || a.role().equals(FINANCE);
@@ -383,22 +383,22 @@ public class AccountingQuery {
         var e = new LinkedHashMap<String, Object>(s.one("""
                 SELECT e.id,e.reference,e.description,e.actor,e.created_at,e.posting_date::text AS posting_date,e.source,
                        e.reverses_entry_id,
-                       (SELECT o.reference FROM journal_entries o WHERE o.tenant_id=e.tenant_id AND o.id=e.reverses_entry_id) AS reverses_reference,
-                       (SELECT o.posting_date::text FROM journal_entries o WHERE o.tenant_id=e.tenant_id AND o.id=e.reverses_entry_id) AS reverses_posting_date,
+                       (SELECT o.reference FROM journal_entries o WHERE o.tenant_id=e.tenant_id AND in_company(o.company_id) AND o.id=e.reverses_entry_id) AS reverses_reference,
+                       (SELECT o.posting_date::text FROM journal_entries o WHERE o.tenant_id=e.tenant_id AND in_company(o.company_id) AND o.id=e.reverses_entry_id) AS reverses_posting_date,
                        r.id AS reversed_by_entry_id,r.posting_date::text AS reversed_on,
                        m.id AS manual_journal_id,m.number AS manual_journal_number
                 FROM journal_entries e
-                LEFT JOIN journal_entries r ON r.tenant_id=e.tenant_id AND r.reverses_entry_id=e.id
-                LEFT JOIN manual_journals m ON m.tenant_id=e.tenant_id AND (m.entry_id=e.id OR m.reversal_entry_id=e.id)
-                WHERE e.tenant_id=? AND e.id=?""", a.tenant(), id));
+                LEFT JOIN journal_entries r ON r.tenant_id=e.tenant_id AND in_company(r.company_id) AND r.reverses_entry_id=e.id
+                LEFT JOIN manual_journals m ON m.tenant_id=e.tenant_id AND in_company(m.company_id) AND (m.entry_id=e.id OR m.reversal_entry_id=e.id)
+                WHERE e.tenant_id=? AND in_company(e.company_id) AND e.id=?""", a.tenant(), id));
         e.put("lines", s.list("""
                 SELECT l.id,l.account,g.id AS account_id,g.name AS account_name,l.debit,l.credit,l.memo
                 FROM journal_lines l LEFT JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                WHERE l.tenant_id=? AND l.entry_id=? ORDER BY l.debit DESC,l.id""", a.tenant(), id));
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.entry_id=? ORDER BY l.debit DESC,l.id""", a.tenant(), id));
         e.put(
                 "total",
                 sum(
-                        "SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE tenant_id=? AND entry_id=?",
+                        "SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE tenant_id=? AND in_company(journal_lines.company_id) AND entry_id=?",
                         a.tenant(),
                         id));
         boolean finance = a.role().equals("ADMIN") || a.role().equals(FINANCE);

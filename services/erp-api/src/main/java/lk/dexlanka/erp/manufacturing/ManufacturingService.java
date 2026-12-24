@@ -46,7 +46,10 @@ public class ManufacturingService {
     }
 
     public Map<String, Object> order(Actor a, String id) {
-        return s.one("SELECT * FROM manufacturing_orders WHERE tenant_id=? AND id=?", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND id=?",
+                a.tenant(),
+                id);
     }
 
     @Transactional
@@ -78,7 +81,7 @@ public class ManufacturingService {
             var parent = parentOrder(a, c, str(b, "product_id"), demand != null);
             if (demand != null) {
                 var planned = s.db().queryForObject(
-                                "SELECT COALESCE(SUM(quantity-scrap_qty),0) FROM manufacturing_orders WHERE tenant_id=? AND sales_order_line_id=? AND status<>'CANCELLED'",
+                                "SELECT COALESCE(SUM(quantity-scrap_qty),0) FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND sales_order_line_id=? AND status<>'CANCELLED'",
                                 BigDecimal.class,
                                 a.tenant(),
                                 demand.get("id"));
@@ -162,15 +165,17 @@ public class ManufacturingService {
     private Map<String, Object> parentOrder(
             Actor a, ManufacturingCommands.Manufacture c, String product, boolean forSalesLine) {
         if (c.parentOrderId() == null || c.parentOrderId().isBlank()) return null;
-        var parent =
-                s.one("SELECT * FROM manufacturing_orders WHERE tenant_id=? AND id=?", a.tenant(), c.parentOrderId());
+        var parent = s.one(
+                "SELECT * FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND id=?",
+                a.tenant(),
+                c.parentOrderId());
         require(
                 Set.of("DRAFT", "APPROVED").contains(str(parent, "status")),
                 "Child orders can be added only to a draft or approved parent order");
         require(!forSalesLine, "A child order supplies its parent order; do not link it to a sales order line");
         require(
                 !s.list(
-                                "SELECT 1 FROM order_materials WHERE tenant_id=? AND order_id=? AND item_id=?",
+                                "SELECT 1 FROM order_materials WHERE tenant_id=? AND in_company(order_materials.company_id) AND order_id=? AND item_id=?",
                                 a.tenant(),
                                 c.parentOrderId(),
                                 product)
@@ -216,13 +221,13 @@ public class ManufacturingService {
                     a.allow("PLANNER", "WAREHOUSE");
                     require(state.equals("APPROVED"), "Approve the order before reserving materials");
                     for (var l : s.list(
-                            "SELECT * FROM order_materials WHERE tenant_id=? AND order_id=? ORDER BY item_id",
+                            "SELECT * FROM order_materials WHERE tenant_id=? AND in_company(order_materials.company_id) AND order_id=? ORDER BY item_id",
                             a.tenant(),
                             id)) {
                         BigDecimal remaining = dec(l.get("required_qty"));
                         for (var lot : s.list(
                                 // V70: lots on recall hold are never reserved.
-                                "SELECT l.id,b.quantity-b.reserved AS available FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id WHERE l.tenant_id=? AND l.item_id=? AND l.status='RELEASED' AND b.quantity>b.reserved AND "
+                                "SELECT l.id,b.quantity-b.reserved AS available FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND l.status='RELEASED' AND b.quantity>b.reserved AND "
                                         + RecallHolds.free("l") + " ORDER BY l.created_at,l.id FOR UPDATE OF b",
                                 a.tenant(),
                                 l.get("item_id"))) {
@@ -258,7 +263,7 @@ public class ManufacturingService {
                     require(!machine.get("status").equals("MAINTENANCE"), "Assigned machine is under maintenance");
                     BigDecimal cost = BigDecimal.ZERO;
                     for (var r : s.list(
-                            "SELECT r.*,l.unit_cost,l.status AS lot_status,l.number AS lot_number FROM reservations r JOIN lots l ON l.tenant_id=r.tenant_id AND l.id=r.lot_id WHERE r.tenant_id=? AND r.order_id=? AND r.status='RESERVED'",
+                            "SELECT r.*,l.unit_cost,l.status AS lot_status,l.number AS lot_number FROM reservations r JOIN lots l ON l.tenant_id=r.tenant_id AND in_company(l.company_id) AND l.id=r.lot_id WHERE r.tenant_id=? AND in_company(r.company_id) AND r.order_id=? AND r.status='RESERVED'",
                             a.tenant(),
                             id)) {
                         require(r.get("lot_status").equals("RELEASED"), "A reserved lot is held by quality control");
@@ -349,7 +354,7 @@ public class ManufacturingService {
                             Set.of("DRAFT", "APPROVED", "MATERIALS_RESERVED").contains(state),
                             "Issued production requires a controlled material-return procedure; cancellation is blocked");
                     for (var r : s.list(
-                            "SELECT * FROM reservations WHERE tenant_id=? AND order_id=? AND status='RESERVED'",
+                            "SELECT * FROM reservations WHERE tenant_id=? AND in_company(reservations.company_id) AND order_id=? AND status='RESERVED'",
                             a.tenant(),
                             id))
                         s.db().update(
@@ -469,7 +474,7 @@ public class ManufacturingService {
             String state = total.compareTo(remaining) == 0
                     ? (c.goodQty().signum() > 0
                                     || !s.list(
-                                                    "SELECT 1 FROM inspections i JOIN lots l ON l.tenant_id=i.tenant_id AND l.id=i.lot_id WHERE l.tenant_id=? AND l.source_id=? AND i.status<>'PASSED'",
+                                                    "SELECT 1 FROM inspections i JOIN lots l ON in_company(i.company_id) AND l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.id=i.lot_id WHERE l.tenant_id=? AND l.source_id=? AND i.status<>'PASSED'",
                                                     a.tenant(),
                                                     id)
                                             .isEmpty()
@@ -510,16 +515,19 @@ public class ManufacturingService {
         Map<String, Object> line;
         if (byLine) {
             line = s.one(
-                    "SELECT l.*,so.status AS order_status FROM sales_order_lines l JOIN sales_orders so ON so.tenant_id=l.tenant_id AND so.id=l.sales_order_id WHERE l.tenant_id=? AND l.id=?",
+                    "SELECT l.*,so.status AS order_status FROM sales_order_lines l JOIN sales_orders so ON so.tenant_id=l.tenant_id AND in_company(so.company_id) AND so.id=l.sales_order_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=?",
                     a.tenant(),
                     c.salesOrderLineId());
             require(
                     !byOrder || c.salesOrderId().equals(line.get("sales_order_id")),
                     "The sales order line belongs to a different sales order");
         } else {
-            s.one("SELECT id FROM sales_orders WHERE tenant_id=? AND id=?", a.tenant(), c.salesOrderId());
+            s.one(
+                    "SELECT id FROM sales_orders WHERE tenant_id=? AND in_company(sales_orders.company_id) AND id=?",
+                    a.tenant(),
+                    c.salesOrderId());
             var lines = s.list(
-                    "SELECT l.*,so.status AS order_status FROM sales_order_lines l JOIN sales_orders so ON so.tenant_id=l.tenant_id AND so.id=l.sales_order_id WHERE l.tenant_id=? AND l.sales_order_id=? AND l.product_id=? ORDER BY l.line_no",
+                    "SELECT l.*,so.status AS order_status FROM sales_order_lines l JOIN sales_orders so ON so.tenant_id=l.tenant_id AND in_company(so.company_id) AND so.id=l.sales_order_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.sales_order_id=? AND l.product_id=? ORDER BY l.line_no",
                     a.tenant(),
                     c.salesOrderId(),
                     product);

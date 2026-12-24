@@ -1,0 +1,47 @@
+/* MB-28a: the company switcher in the top bar (only for users with more than one company). */
+.company-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+.company-switcher select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.company-switcher select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .company-switcher {
+    max-width: 128px;
+    padding: 0 4px;
+  }
+
+  .company-switcher > svg {
+    display: none;
+  }
+}
+
+/* Inside the iOS toolbar capsule the switcher is one more borderless control. */
+:root[data-native][data-platform='ios'] .adaptive-workspace .topbar .company-switcher {
+  border: 0;
+  border-radius: 999px;
+}

@@ -16,14 +16,14 @@ import org.springframework.stereotype.Component;
 class ComplianceStateSections implements StateContributor {
     private static final Map<String, String> DATA = Map.of(
             "VAT_OUTPUT",
-                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND direction='OUTPUT' AND posting_date BETWEEN ? AND ? LIMIT 1",
+                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND direction='OUTPUT' AND posting_date BETWEEN ? AND ? LIMIT 1",
             "VAT_INPUT",
-                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND direction='INPUT' AND posting_date BETWEEN ? AND ? LIMIT 1",
+                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND direction='INPUT' AND posting_date BETWEEN ? AND ? LIMIT 1",
             "WHT",
-                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND direction='WITHHELD' AND posting_date BETWEEN ? AND ? LIMIT 1",
+                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND direction='WITHHELD' AND posting_date BETWEEN ? AND ? LIMIT 1",
             "LEVY", """
                     SELECT 1 FROM tax_lines l JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                    WHERE l.tenant_id=? AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction='OUTPUT' AND k.levy_code IS NOT NULL
                       AND l.posting_date BETWEEN ? AND ? LIMIT 1""");
     private static final Map<String, String> PATHS =
             Map.of("VAT_OUTPUT", "vat-output", "VAT_INPUT", "vat-input", "WHT", "wht", "LEVY", "levies");
@@ -70,7 +70,7 @@ class ComplianceStateSections implements StateContributor {
         for (String code : List.of("VAT_OUTPUT", "VAT_INPUT", "WHT", "LEVY")) {
             if (s.list(DATA.get(code), a.tenant(), start, end).isEmpty()) continue;
             boolean exported = !s.list(
-                            "SELECT 1 FROM tax_schedule_exports WHERE tenant_id=? AND schedule=? AND period_from<=? AND period_to>=? LIMIT 1",
+                            "SELECT 1 FROM tax_schedule_exports WHERE tenant_id=? AND in_company(tax_schedule_exports.company_id) AND schedule=? AND period_from<=? AND period_to>=? LIMIT 1",
                             a.tenant(),
                             code,
                             start,

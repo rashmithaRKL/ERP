@@ -61,10 +61,10 @@ class AssistantData {
                    COALESCE(SUM(b.quantity-b.reserved) FILTER (WHERE l.status='RELEASED'),0) AS available,
                    COUNT(l.id) FILTER (WHERE b.quantity>0) AS lots
             FROM items i
-            LEFT JOIN lots l ON l.tenant_id=i.tenant_id AND l.item_id=i.id
+            LEFT JOIN lots l ON l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.item_id=i.id
                  AND (?::text IS NULL OR l.warehouse_id=?)
                  AND COALESCE(l.warehouse_id = ANY(?::text[]), true)
-            LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+            LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
             WHERE i.tenant_id=? AND i.id = ANY(?::text[])
             GROUP BY i.id,i.sku,i.name,i.uom
             ORDER BY i.name""";
@@ -77,8 +77,8 @@ class AssistantData {
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                 LEFT JOIN LATERAL (
                     SELECT SUM(b.quantity) AS on_hand,SUM(b.reserved) AS reserved
-                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                    WHERE lt.tenant_id=l.tenant_id AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
+                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                    WHERE lt.tenant_id=l.tenant_id AND in_company(lt.company_id) AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
                       AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
                 WHERE l.tenant_id=? AND i.active AND i.purchasable AND i.lifecycle_status='ACTIVE'
                 UNION ALL
@@ -87,8 +87,8 @@ class AssistantData {
                 FROM items i
                 LEFT JOIN LATERAL (
                     SELECT SUM(b.quantity) AS on_hand,SUM(b.reserved) AS reserved
-                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                    WHERE lt.tenant_id=i.tenant_id AND lt.item_id=i.id AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
+                    FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                    WHERE lt.tenant_id=i.tenant_id AND in_company(lt.company_id) AND lt.item_id=i.id AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
                 WHERE i.tenant_id=? AND i.active AND i.purchasable AND i.lifecycle_status='ACTIVE'
                   AND item_type_is_stocked(i.type) AND (COALESCE(i.reorder_point,0)>0 OR i.reorder_level>0)
                   AND NOT EXISTS (SELECT 1 FROM item_stock_levels x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id)
@@ -354,9 +354,9 @@ class AssistantData {
         var rows = s.list("""
                 SELECT w.name,COALESCE(SUM(b.quantity),0) AS on_hand,
                        COALESCE(SUM(b.quantity-b.reserved) FILTER (WHERE l.status='RELEASED'),0) AS available
-                FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-                WHERE l.tenant_id=? AND l.item_id=? AND b.quantity>0 AND COALESCE(l.warehouse_id = ANY(?::text[]), true)
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND b.quantity>0 AND COALESCE(l.warehouse_id = ANY(?::text[]), true)
                 GROUP BY w.name ORDER BY SUM(b.quantity) DESC,w.name LIMIT 6""", a.tenant(), itemId, visible.warehouseIds());
         return rows.stream()
                 .map(r -> new Fact(
@@ -373,9 +373,9 @@ class AssistantData {
                 SELECT w.name,COUNT(DISTINCT l.item_id) AS items,COUNT(l.id) AS lots,
                        COALESCE(SUM(b.value_amount),0) AS value,
                        COUNT(l.id) FILTER (WHERE l.status='QUARANTINE') AS quarantine_lots
-                FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-                WHERE l.tenant_id=? AND b.quantity>0 AND (?::text IS NULL OR l.warehouse_id=?)
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND b.quantity>0 AND (?::text IS NULL OR l.warehouse_id=?)
                   AND COALESCE(l.warehouse_id = ANY(?::text[]), true)
                 GROUP BY w.name ORDER BY w.name""",
                 a.tenant(),
@@ -385,8 +385,8 @@ class AssistantData {
         long items = s.db().queryForObject(
                         """
                         SELECT COUNT(DISTINCT l.item_id) FROM lots l
-                        JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                        WHERE l.tenant_id=? AND b.quantity>0 AND (?::text IS NULL OR l.warehouse_id=?)
+                        JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND b.quantity>0 AND (?::text IS NULL OR l.warehouse_id=?)
                           AND COALESCE(l.warehouse_id = ANY(?::text[]), true)""",
                         Long.class,
                         a.tenant(),
@@ -688,7 +688,7 @@ class AssistantData {
             var r = s.one("""
                     SELECT COUNT(*) AS invoices,COALESCE(SUM(net_amount),0) AS net
                     FROM customer_invoices i
-                    WHERE i.tenant_id=? AND i.status NOT IN ('DRAFT','CANCELLED') AND i.invoice_date BETWEEN ? AND ?
+                    WHERE i.tenant_id=? AND in_company(i.company_id) AND i.status NOT IN ('DRAFT','CANCELLED') AND i.invoice_date BETWEEN ? AND ?
                       AND NOT EXISTS (SELECT 1 FROM pos_sales p WHERE p.tenant_id=i.tenant_id AND p.invoice_id=i.id)""", a.tenant(), period.from(), period.to());
             String net = Report.money(cur, r.get("net"));
             facts.add(new Fact("Invoiced sales (net of tax)", net + " from " + count(r.get("invoices")) + " invoices"));
@@ -709,7 +709,7 @@ class AssistantData {
         if (orders.open()) {
             var r = s.one("""
                     SELECT COUNT(*) AS orders,COALESCE(SUM(total),0) AS value FROM sales_orders
-                    WHERE tenant_id=? AND status NOT IN ('DRAFT','CANCELLED')
+                    WHERE tenant_id=? AND in_company(sales_orders.company_id) AND status NOT IN ('DRAFT','CANCELLED')
                       AND (created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?""", a.tenant(), period.from(), period.to());
             String value = Report.money(cur, r.get("value"));
             facts.add(new Fact("Sales orders taken", count(r.get("orders")) + " orders worth " + value));
@@ -736,7 +736,7 @@ class AssistantData {
         long total = ((Number) page.get("total")).longValue();
         LocalDate today = Store.today();
         var late = s.one(
-                "SELECT COUNT(*) AS n FROM sales_orders WHERE tenant_id=? AND status IN ('CONFIRMED','PARTIAL') AND due_date<?",
+                "SELECT COUNT(*) AS n FROM sales_orders WHERE tenant_id=? AND in_company(sales_orders.company_id) AND status IN ('CONFIRMED','PARTIAL') AND due_date<?",
                 a.tenant(),
                 today);
         String asOf = "as of " + today();
@@ -864,8 +864,8 @@ class AssistantData {
         if (orders.open()) {
             parts.add("""
                     SELECT l.product_id,l.base_quantity,l.line_total FROM sales_order_lines l
-                    JOIN sales_orders o ON o.tenant_id=l.tenant_id AND o.id=l.sales_order_id
-                    WHERE l.tenant_id=? AND o.status NOT IN ('DRAFT','CANCELLED')
+                    JOIN sales_orders o ON o.tenant_id=l.tenant_id AND in_company(o.company_id) AND o.id=l.sales_order_id
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND o.status NOT IN ('DRAFT','CANCELLED')
                       AND (o.created_at AT TIME ZONE 'Asia/Colombo')::date BETWEEN ? AND ?""");
             args.addAll(List.of(a.tenant(), period.from(), period.to()));
         }
@@ -1083,7 +1083,7 @@ class AssistantData {
         LocalDate today = Store.today();
         var items = list(((Map<?, ?>) floor).get("items"));
         long late = s.db().queryForObject("""
-                        SELECT COUNT(*) FROM manufacturing_orders WHERE tenant_id=? AND due_date<?
+                        SELECT COUNT(*) FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND due_date<?
                           AND status IN ('RELEASED','IN_PROGRESS','ON_HOLD','PARTIALLY_COMPLETED','QUALITY_REVIEW')""", Long.class, a.tenant(), today);
         String now = "as of " + today();
         var facts = new ArrayList<Fact>();

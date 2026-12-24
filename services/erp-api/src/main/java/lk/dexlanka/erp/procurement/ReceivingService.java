@@ -59,13 +59,16 @@ public class ReceivingService {
         return s.once(a, key, "receive:" + id, c, () -> {
             rules.header(a, id);
             var open = s.list(
-                    "SELECT id FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=? AND received<base_quantity ORDER BY line_no",
+                    "SELECT id FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND purchase_order_id=? AND received<base_quantity ORDER BY line_no",
                     a.tenant(),
                     id);
             require(!open.isEmpty(), "Receipt exceeds outstanding purchase quantity");
             require(open.size() == 1, "This purchase order has several open lines; receive it line by line");
             var lineId = str(open.getFirst(), "id");
-            var line = s.one("SELECT item_id FROM purchase_order_lines WHERE tenant_id=? AND id=?", a.tenant(), lineId);
+            var line = s.one(
+                    "SELECT item_id FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND id=?",
+                    a.tenant(),
+                    lineId);
             String base = str(
                     s.one("SELECT uom FROM items WHERE tenant_id=? AND id=?", a.tenant(), line.get("item_id")), "uom");
             var posted = post(
@@ -108,7 +111,7 @@ public class ReceivingService {
             var line = s.one("""
                     SELECT l.*,i.uom,i.sku,i.name AS item FROM purchase_order_lines l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    WHERE l.tenant_id=? AND l.purchase_order_id=? AND l.id=?
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.purchase_order_id=? AND l.id=?
                     FOR UPDATE OF l""", a.tenant(), id, r.lineId());
             String unit = r.unit() == null || r.unit().isBlank()
                     ? str(line, "unit")
