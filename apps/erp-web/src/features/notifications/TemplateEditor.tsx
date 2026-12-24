@@ -101,17 +101,18 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
   const [error, setError] = useState('');
   const [key, setKey] = useState(newRequestKey);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const draft = useDebounced({ subject, body }, 350);
+  const draftSubject = useDebounced(subject, 350);
+  const draftBody = useDebounced(body, 350);
   const preview = useQuery({
-    queryKey: [ADMIN, 'notification-preview', event.key, row.format, row.language, draft],
+    queryKey: [ADMIN, 'notification-preview', event.key, row.format, row.language, draftSubject, draftBody],
     queryFn: ({ signal }) =>
       request<Preview>(
         '/admin/notifications/preview',
-        { event: event.key, format: row.format, subject: email ? draft.subject : null, body: draft.body },
+        { event: event.key, format: row.format, subject: email ? draftSubject : null, body: draftBody },
         undefined,
         { signal, idempotencyKey: false },
       ),
-    enabled: draft.body.trim().length > 0,
+    enabled: draftBody.trim().length > 0,
   });
   const changed =
     subject !== (row.subject ?? '') || body !== row.body || whatsapp !== (row.whatsappTemplate ?? '');
