@@ -112,8 +112,9 @@ export async function labelPrices(items: Row[]): Promise<Record<string, string>>
         );
         const price = currentPrice(page.items, item);
         if (price !== null) prices[text(item.id)] = price;
-      } catch {
-        // No price-book access: the label prints without a price unless one is typed.
+      } catch (e) {
+        // No price-book access or no POS module: stop asking; labels print without a price unless one is typed.
+        if ([401, 403, 404].includes((e as RequestError).status ?? 0)) queue.length = 0;
       }
     }
   };
