@@ -31,8 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
  * with an expiry deadline.
  *
  * <p>Idempotent: skipped once any {@code demo-v115-} key exists, when the demo tenant, the V104 retail items, the
- * cashier's open session or the store-credit method is missing, or today's period is closed; runs in its own
- * transaction after the V84 till and V104 retail seeds.
+ * cashier's open session dated today (an earlier-day one needs recovery first) or the store-credit method is
+ * missing, or today's period is closed; runs in its own transaction after the V84 till and V104 retail seeds.
  */
 @Component
 @Order(DemoSeed.ORDER + 1060)
@@ -91,8 +91,8 @@ public class CakeDemoSeed implements ApplicationRunner {
         var sessions = s.list("""
                 SELECT x.id,x.register_id,r.warehouse_id FROM pos_sessions x
                 JOIN pos_registers r ON r.tenant_id=x.tenant_id AND r.id=x.register_id
-                WHERE x.tenant_id=? AND x.cashier_id=? AND x.status='OPEN' AND r.code='FRONT'
-                """, T, CASHIER.id());
+                WHERE x.tenant_id=? AND x.cashier_id=? AND x.status='OPEN' AND r.code='FRONT' AND x.business_date=?
+                """, T, CASHIER.id(), today);
         if (sessions.isEmpty()) return;
         if (s.list("SELECT 1 FROM pos_payment_methods WHERE tenant_id=? AND type='STORE_CREDIT' AND active", T)
                 .isEmpty()) return;
