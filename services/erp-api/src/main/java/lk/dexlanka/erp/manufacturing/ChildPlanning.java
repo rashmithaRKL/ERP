@@ -42,35 +42,35 @@ class ChildPlanning {
                     SELECT c.parent_order_id AS order_id,c.product_id AS item_id,
                            SUM(GREATEST(0,c.quantity-c.good_qty-c.scrap_qty)) AS remaining,COUNT(*) AS orders
                     FROM manufacturing_orders c
-                    WHERE c.tenant_id=? AND c.parent_order_id IS NOT NULL AND c.status<>'CANCELLED'
+                    WHERE c.tenant_id=? AND in_company(c.company_id) AND c.parent_order_id IS NOT NULL AND c.status<>'CANCELLED'
                     GROUP BY c.parent_order_id,c.product_id),
                 qc AS (
                     SELECT c.parent_order_id AS order_id,c.product_id AS item_id,SUM(b.quantity) AS in_qc
                     FROM manufacturing_orders c
-                    JOIN lots l ON l.tenant_id=c.tenant_id AND l.source_type='MANUFACTURING' AND l.source_id=c.id
-                    JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                    WHERE c.tenant_id=? AND c.parent_order_id IS NOT NULL AND l.status='QUARANTINE'
+                    JOIN lots l ON l.tenant_id=c.tenant_id AND in_company(l.company_id) AND l.source_type='MANUFACTURING' AND l.source_id=c.id
+                    JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                    WHERE c.tenant_id=? AND in_company(c.company_id) AND c.parent_order_id IS NOT NULL AND l.status='QUARANTINE'
                     GROUP BY c.parent_order_id,c.product_id)
                 SELECT om.item_id,om.required_qty,i.sku,i.name,i.uom,i.active,i.lead_time_days,
                        COALESCE((SELECT SUM(r.quantity) FROM reservations r
-                                 WHERE r.tenant_id=om.tenant_id AND r.order_id=om.order_id AND r.item_id=om.item_id
+                                 WHERE r.tenant_id=om.tenant_id AND in_company(r.company_id) AND r.order_id=om.order_id AND r.item_id=om.item_id
                                    AND r.status IN ('RESERVED','ISSUED')),0) AS reserved,
                        COALESCE((SELECT SUM(b.quantity-b.reserved) FROM lots l
-                                 JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                                 WHERE l.tenant_id=om.tenant_id AND l.item_id=om.item_id AND l.status='RELEASED'),0) AS available,
+                                 JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                                 WHERE l.tenant_id=om.tenant_id AND in_company(l.company_id) AND l.item_id=om.item_id AND l.status='RELEASED'),0) AS available,
                        COALESCE((SELECT SUM(GREATEST(0,e.required_qty-COALESCE(es.remaining,0)-COALESCE(eq.in_qc,0)))
                                  FROM order_materials e
-                                 JOIN manufacturing_orders eo ON eo.tenant_id=e.tenant_id AND eo.id=e.order_id
+                                 JOIN manufacturing_orders eo ON eo.tenant_id=e.tenant_id AND in_company(eo.company_id) AND eo.id=e.order_id
                                  LEFT JOIN supply es ON es.order_id=e.order_id AND es.item_id=e.item_id
                                  LEFT JOIN qc eq ON eq.order_id=e.order_id AND eq.item_id=e.item_id
-                                 WHERE e.tenant_id=om.tenant_id AND e.item_id=om.item_id AND e.order_id<>om.order_id
+                                 WHERE e.tenant_id=om.tenant_id AND in_company(e.company_id) AND e.item_id=om.item_id AND e.order_id<>om.order_id
                                    AND eo.status IN ('DRAFT','APPROVED')
                                    AND (eo.due_date,eo.created_at,eo.id)<(po.due_date,po.created_at,po.id)),0) AS earlier_demand,
                        COALESCE(sp.remaining,0) AS child_remaining,COALESCE(sp.orders,0) AS child_orders,
                        COALESCE(q.in_qc,0) AS child_in_qc,
                        bom.id AS bom_id,bom.revision AS bom_revision
                 FROM order_materials om
-                JOIN manufacturing_orders po ON po.tenant_id=om.tenant_id AND po.id=om.order_id
+                JOIN manufacturing_orders po ON po.tenant_id=om.tenant_id AND in_company(po.company_id) AND po.id=om.order_id
                 JOIN items i ON i.tenant_id=om.tenant_id AND i.id=om.item_id
                 LEFT JOIN supply sp ON sp.order_id=om.order_id AND sp.item_id=om.item_id
                 LEFT JOIN qc q ON q.order_id=om.order_id AND q.item_id=om.item_id
@@ -78,7 +78,7 @@ class ChildPlanning {
                     SELECT b.id,b.revision FROM boms b
                     WHERE b.tenant_id=om.tenant_id AND b.product_id=om.item_id AND b.status='APPROVED'
                     ORDER BY b.created_at DESC,b.revision DESC LIMIT 1) bom ON true
-                WHERE om.tenant_id=? AND om.order_id=? AND i.type='SEMI_FINISHED'
+                WHERE om.tenant_id=? AND in_company(om.company_id) AND om.order_id=? AND i.type='SEMI_FINISHED'
                 ORDER BY i.sku""", tenant, tenant, tenant, order.get("id"))) {
             BigDecimal required = dec(r.get("required_qty"));
             BigDecimal childSupply = dec(r.get("child_remaining")).add(dec(r.get("child_in_qc")));

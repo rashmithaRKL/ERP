@@ -76,7 +76,7 @@ public class WarehouseService {
                         str(w, "name")
                                 + " receives production output; it must stay an active finished-goods warehouse");
                 var stock = s.one(
-                        "SELECT COUNT(*) AS lots FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id WHERE l.tenant_id=? AND l.warehouse_id=? AND b.quantity>0",
+                        "SELECT COUNT(*) AS lots FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.warehouse_id=? AND b.quantity>0",
                         a.tenant(),
                         id);
                 require(
@@ -137,13 +137,13 @@ public class WarehouseService {
         return s.db().queryForObject(
                         """
                         SELECT (SELECT COUNT(*) FROM stock_adjustments d
-                                WHERE d.tenant_id=? AND d.status IN ('DRAFT','APPROVAL_REQUIRED')
+                                WHERE d.tenant_id=? AND in_company(d.company_id) AND d.status IN ('DRAFT','APPROVAL_REQUIRED')
                                   AND EXISTS (SELECT 1 FROM stock_adjustment_lines x
-                                              WHERE x.tenant_id=d.tenant_id AND x.adjustment_id=d.id AND x.warehouse_id=?))
+                                              WHERE x.tenant_id=d.tenant_id AND in_company(x.company_id) AND x.adjustment_id=d.id AND x.warehouse_id=?))
                              + (SELECT COUNT(*) FROM stock_transfers
-                                WHERE tenant_id=? AND status='DRAFT' AND (from_warehouse_id=? OR to_warehouse_id=?))
+                                WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND status='DRAFT' AND (from_warehouse_id=? OR to_warehouse_id=?))
                              + (SELECT COUNT(*) FROM stock_counts
-                                WHERE tenant_id=? AND status IN ('COUNTING','REVIEW') AND warehouse_id=?)""",
+                                WHERE tenant_id=? AND in_company(stock_counts.company_id) AND status IN ('COUNTING','REVIEW') AND warehouse_id=?)""",
                         Long.class,
                         a.tenant(),
                         warehouse,

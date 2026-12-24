@@ -174,8 +174,8 @@ public class ChartService {
                     "Deactivate the sub-accounts of " + code + " first");
             var open = s.list("""
                     SELECT DISTINCT j.number FROM manual_journal_lines l
-                    JOIN manual_journals j ON j.tenant_id=l.tenant_id AND j.id=l.journal_id
-                    WHERE l.tenant_id=? AND l.account=? AND j.status IN ('DRAFT','SUBMITTED')
+                    JOIN manual_journals j ON j.tenant_id=l.tenant_id AND in_company(j.company_id) AND j.id=l.journal_id
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.account=? AND j.status IN ('DRAFT','SUBMITTED')
                     ORDER BY j.number LIMIT 3""", a.tenant(), code);
             require(
                     open.isEmpty(),
@@ -244,10 +244,13 @@ public class ChartService {
 
     /** True when journal lines (posted) or manual journal lines (any status) name {@code code}. */
     private boolean used(Actor a, String code) {
-        return !s.list("SELECT 1 FROM journal_lines WHERE tenant_id=? AND account=? LIMIT 1", a.tenant(), code)
+        return !s.list(
+                                "SELECT 1 FROM journal_lines WHERE tenant_id=? AND in_company(journal_lines.company_id) AND account=? LIMIT 1",
+                                a.tenant(),
+                                code)
                         .isEmpty()
                 || !s.list(
-                                "SELECT 1 FROM manual_journal_lines WHERE tenant_id=? AND account=? LIMIT 1",
+                                "SELECT 1 FROM manual_journal_lines WHERE tenant_id=? AND in_company(manual_journal_lines.company_id) AND account=? LIMIT 1",
                                 a.tenant(),
                                 code)
                         .isEmpty();

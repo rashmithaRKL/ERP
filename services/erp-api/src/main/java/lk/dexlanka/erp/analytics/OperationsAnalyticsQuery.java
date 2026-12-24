@@ -27,22 +27,22 @@ public class OperationsAnalyticsQuery {
             events AS (
                 SELECT (o.created_at AT TIME ZONE 'Asia/Colombo')::date AS day,'sales' AS metric,count(*) AS amount
                 FROM scope s JOIN sales_orders o
-                  ON o.tenant_id=s.tenant_id AND o.created_at>=s.opens AND o.created_at<s.closes
+                  ON o.tenant_id=s.tenant_id AND in_company(o.company_id) AND o.created_at>=s.opens AND o.created_at<s.closes
                 GROUP BY 1
                 UNION ALL
                 SELECT (p.created_at AT TIME ZONE 'Asia/Colombo')::date,'production',count(*)
                 FROM scope s JOIN production_actuals p
-                  ON p.tenant_id=s.tenant_id AND p.created_at>=s.opens AND p.created_at<s.closes
+                  ON p.tenant_id=s.tenant_id AND in_company(p.company_id) AND p.created_at>=s.opens AND p.created_at<s.closes
                 GROUP BY 1
                 UNION ALL
                 SELECT (d.created_at AT TIME ZONE 'Asia/Colombo')::date,'delivery',count(*)
                 FROM scope s JOIN deliveries d
-                  ON d.tenant_id=s.tenant_id AND d.created_at>=s.opens AND d.created_at<s.closes
+                  ON d.tenant_id=s.tenant_id AND in_company(d.company_id) AND d.created_at>=s.opens AND d.created_at<s.closes
                 GROUP BY 1
                 UNION ALL
                 SELECT (i.inspected_at AT TIME ZONE 'Asia/Colombo')::date,i.status,count(*)
                 FROM scope s JOIN inspections i
-                  ON i.tenant_id=s.tenant_id AND i.inspected_at>=s.opens AND i.inspected_at<s.closes
+                  ON i.tenant_id=s.tenant_id AND in_company(i.company_id) AND i.inspected_at>=s.opens AND i.inspected_at<s.closes
                 WHERE i.status IN ('PASSED','FAILED')
                 GROUP BY 1,2
             )

@@ -169,19 +169,19 @@ final class DunningRules {
                        i.invoice_date,i.due_date,i.customer_reference,i.open_amount,
                        (CAST(? AS date)-i.due_date) AS days_overdue,
                        COALESCE((SELECT MAX(l.level_no) FROM dunning_letter_lines l
-                                 WHERE l.tenant_id=i.tenant_id AND l.invoice_id=i.id),0) AS sent_level,
+                                 WHERE l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.invoice_id=i.id),0) AS sent_level,
                        d.id AS dispute_id,d.note AS dispute_note,
                        b.id AS block_id,b.reason AS block_reason,b.until_date AS block_until,
-                       EXISTS (SELECT 1 FROM dunning_holds h WHERE h.tenant_id=i.tenant_id AND h.customer_id=i.customer_id
+                       EXISTS (SELECT 1 FROM dunning_holds h WHERE h.tenant_id=i.tenant_id AND in_company(h.company_id) AND h.customer_id=i.customer_id
                                  AND h.lifted_at IS NULL) AS on_hold
                 FROM customer_invoices i
                 JOIN partners p ON p.tenant_id=i.tenant_id AND p.id=i.customer_id
-                LEFT JOIN dunning_disputes d ON d.tenant_id=i.tenant_id AND d.invoice_id=i.id AND d.resolved_at IS NULL
+                LEFT JOIN dunning_disputes d ON d.tenant_id=i.tenant_id AND in_company(d.company_id) AND d.invoice_id=i.id AND d.resolved_at IS NULL
                 LEFT JOIN LATERAL (SELECT x.id,x.reason,x.until_date FROM dunning_blocks x
-                                   WHERE x.tenant_id=i.tenant_id AND x.customer_id=i.customer_id AND x.ended_at IS NULL
+                                   WHERE x.tenant_id=i.tenant_id AND in_company(x.company_id) AND x.customer_id=i.customer_id AND x.ended_at IS NULL
                                      AND x.until_date>=?
                                    ORDER BY x.until_date DESC,x.id LIMIT 1) b ON true
-                WHERE i.tenant_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
+                WHERE i.tenant_id=? AND in_company(i.company_id) AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
                   AND i.invoice_date<=? AND (CAST(? AS date)-i.due_date)>=?
                 ORDER BY p.name,p.id,i.due_date,i.number""", asOf, asOf, tenant, asOf, asOf, levels.getFirst().days());
         var byCustomer = new LinkedHashMap<String, List<Map<String, Object>>>();

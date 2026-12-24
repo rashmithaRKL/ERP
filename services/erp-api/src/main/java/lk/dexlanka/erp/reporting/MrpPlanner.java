@@ -135,9 +135,9 @@ class MrpPlanner {
                 SELECT om.item_id,om.required_qty,o.id AS order_id,o.number,o.status,o.due_date,o.product_id,
                        p.sku AS product_sku,p.name AS product
                 FROM order_materials om
-                JOIN manufacturing_orders o ON o.tenant_id=om.tenant_id AND o.id=om.order_id
+                JOIN manufacturing_orders o ON o.tenant_id=om.tenant_id AND in_company(o.company_id) AND o.id=om.order_id
                 JOIN items p ON p.tenant_id=o.tenant_id AND p.id=o.product_id
-                WHERE om.tenant_id=? AND o.status IN ('DRAFT','APPROVED')
+                WHERE om.tenant_id=? AND in_company(om.company_id) AND o.status IN ('DRAFT','APPROVED')
                 ORDER BY o.due_date,o.number""", tenant);
 
         var stock = new HashMap<String, Map<String, Object>>();
@@ -145,15 +145,15 @@ class MrpPlanner {
                 SELECT l.item_id,
                        SUM(CASE WHEN l.status='RELEASED' THEN b.quantity-b.reserved ELSE 0 END) AS available,
                        SUM(CASE WHEN l.status='QUARANTINE' THEN b.quantity ELSE 0 END) AS inspection
-                FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE l.tenant_id=? GROUP BY l.item_id""", tenant)) stock.put(str(r, "item_id"), r);
+                FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                WHERE l.tenant_id=? AND in_company(l.company_id) GROUP BY l.item_id""", tenant)) stock.put(str(r, "item_id"), r);
 
         var onOrder = new HashMap<String, BigDecimal>();
         var supplyOrders = new HashMap<String, List<String>>();
         for (var r : s.list("""
                 SELECT o.product_id,o.number,GREATEST(0,o.quantity-o.good_qty-o.scrap_qty) AS remaining
                 FROM manufacturing_orders o
-                WHERE o.tenant_id=? AND o.status NOT IN ('CANCELLED','CLOSED','COMPLETED')
+                WHERE o.tenant_id=? AND in_company(o.company_id) AND o.status NOT IN ('CANCELLED','CLOSED','COMPLETED')
                   AND o.quantity-o.good_qty-o.scrap_qty>0
                 ORDER BY o.due_date,o.number""", tenant)) {
             onOrder.merge(str(r, "product_id"), dec(r.get("remaining")), BigDecimal::add);

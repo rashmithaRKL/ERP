@@ -251,6 +251,13 @@ public class CatalogService {
         a.allow();
         return s.once(a, key, "organization", c, () -> {
             s.db().update("UPDATE tenants SET name=? WHERE id=?", c.name(), a.tenant());
+            // MB-28a: the primary company carries the workspace name.
+            s.db().update(
+                            "UPDATE companies SET name=left(?,160),updated_by=?,updated_at=now() WHERE tenant_id=? AND id=?",
+                            c.name(),
+                            a.id(),
+                            a.tenant(),
+                            a.tenant());
             sites.updateMetadata(a.tenant(), sites.primarySiteId(a.tenant()), c.factoryName(), c.location());
             s.audit(a, "ORGANIZATION_UPDATED", c.name(), c.factoryName());
             return Map.of("status", "UPDATED");

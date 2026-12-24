@@ -65,11 +65,11 @@ public class InventoryQuery {
                        COUNT(l.id) FILTER (WHERE b.quantity>0) AS lots,
                        COUNT(l.id) FILTER (WHERE b.quantity>0 AND l.status='QUARANTINE') AS quarantined_lots,
                        (SELECT COUNT(*) FROM stock_counts c
-                        WHERE c.tenant_id=w.tenant_id AND c.warehouse_id=w.id AND c.status IN ('COUNTING','REVIEW')) AS open_counts
+                        WHERE c.tenant_id=w.tenant_id AND in_company(c.company_id) AND c.warehouse_id=w.id AND c.status IN ('COUNTING','REVIEW')) AS open_counts
                 FROM warehouses w
                 JOIN factories f ON f.tenant_id=w.tenant_id AND f.id=w.factory_id
-                LEFT JOIN lots l ON l.tenant_id=w.tenant_id AND l.warehouse_id=w.id
-                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                LEFT JOIN lots l ON l.tenant_id=w.tenant_id AND in_company(l.company_id) AND l.warehouse_id=w.id
+                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 WHERE w.tenant_id=?
                   AND COALESCE(w.id = ANY(?::text[]), true)
                 GROUP BY w.id,f.name
@@ -112,8 +112,8 @@ public class InventoryQuery {
                        COALESCE(SUM(b.value_amount) FILTER (WHERE l.status='REJECTED'),0) AS rejected_value,
                        COALESCE(SUM(CASE WHEN b.quantity>0 THEN b.value_amount*b.reserved/b.quantity ELSE 0 END),0) AS reserved_value
                 FROM warehouses w
-                LEFT JOIN lots l ON l.tenant_id=w.tenant_id AND l.warehouse_id=w.id
-                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                LEFT JOIN lots l ON l.tenant_id=w.tenant_id AND in_company(l.company_id) AND l.warehouse_id=w.id
+                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 WHERE w.tenant_id=?
                 GROUP BY w.id
                 ORDER BY w.active DESC,w.name""", a.tenant());
@@ -122,8 +122,8 @@ public class InventoryQuery {
                        COALESCE(SUM(b.value_amount),0) AS value
                 FROM lots l
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE l.tenant_id=?
+                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                WHERE l.tenant_id=? AND in_company(l.company_id)
                 GROUP BY 1
                 ORDER BY 1""", a.tenant());
         BigDecimal total = warehouses.stream().map(w -> dec(w.get("value"))).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -143,12 +143,12 @@ public class InventoryQuery {
                        CASE WHEN NOT scope.restricted THEN l.source_id END AS source_id,
                        CASE WHEN scope.restricted AND l.source_type='TRANSFER'
                            THEN COALESCE((SELECT MIN(e.created_at) FROM stock_ledger e
-                                          WHERE e.tenant_id=l.tenant_id AND e.lot_id=l.id
+                                          WHERE e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.lot_id=l.id
                                             AND e.warehouse_id=l.warehouse_id AND e.reason='TRANSFER_IN'),
                                          'epoch'::timestamptz)
                            ELSE l.created_at END AS created_at
                 FROM lots l CROSS JOIN scope
-                WHERE l.tenant_id=? AND COALESCE(l.warehouse_id = ANY(scope.warehouses), true)
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND COALESCE(l.warehouse_id = ANY(scope.warehouses), true)
             )
             """;
 
@@ -161,14 +161,14 @@ public class InventoryQuery {
                    COALESCE(b.quantity,0)-COALESCE(b.reserved,0) AS available,COALESCE(b.value_amount,0) AS value_amount,
                    (l.status='QUARANTINE' AND l.source_type='PURCHASE') AS awaiting_inspection,
                    src.number AS source_lot,
-                   (SELECT c.number FROM stock_count_lines cl JOIN stock_counts c ON c.tenant_id=cl.tenant_id AND c.id=cl.count_id
-                    WHERE cl.tenant_id=l.tenant_id AND cl.lot_id=l.id AND cl.open
+                   (SELECT c.number FROM stock_count_lines cl JOIN stock_counts c ON c.tenant_id=cl.tenant_id AND in_company(c.company_id) AND c.id=cl.count_id
+                    WHERE cl.tenant_id=l.tenant_id AND in_company(cl.company_id) AND cl.lot_id=l.id AND cl.open
                       AND (NOT scope.restricted OR c.warehouse_id=l.warehouse_id) LIMIT 1) AS open_count
             FROM visible_lots l
             JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
             JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-            LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-            LEFT JOIN lots src ON l.source_type='TRANSFER' AND src.tenant_id=l.tenant_id AND src.id=l.source_id
+            LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+            LEFT JOIN lots src ON l.source_type='TRANSFER' AND src.tenant_id=l.tenant_id AND in_company(src.company_id) AND src.id=l.source_id
             CROSS JOIN scope
             """;
 
@@ -293,7 +293,7 @@ public class InventoryQuery {
                                CASE WHEN NOT ?::boolean THEN e.reference END AS reference,
                                e.reason,e.actor,e.created_at,e.uom
                         FROM stock_ledger e
-                        WHERE e.tenant_id=? AND e.lot_id=?
+                        WHERE e.tenant_id=? AND in_company(e.company_id) AND e.lot_id=?
                           AND COALESCE(e.warehouse_id = ANY(?::text[]), true)
                         ORDER BY e.created_at DESC,e.id DESC
                         LIMIT 100""", scope.restricted(), a.tenant(), id, scope.warehouseIds()),
@@ -302,14 +302,14 @@ public class InventoryQuery {
                         SELECT d.id,d.number,d.status,w.name AS warehouse,COALESCE(b.quantity,0) AS quantity
                         FROM lots d
                         JOIN warehouses w ON w.tenant_id=d.tenant_id AND w.id=d.warehouse_id
-                        LEFT JOIN stock_balances b ON b.tenant_id=d.tenant_id AND b.lot_id=d.id
-                        WHERE d.tenant_id=? AND d.source_type='TRANSFER' AND d.source_id=?
+                        LEFT JOIN stock_balances b ON b.tenant_id=d.tenant_id AND in_company(b.company_id) AND b.lot_id=d.id
+                        WHERE d.tenant_id=? AND in_company(d.company_id) AND d.source_type='TRANSFER' AND d.source_id=?
                         ORDER BY d.number""", a.tenant(), id),
                 "inspections",
                 scope.restricted()
                         ? List.of()
                         : s.list(
-                                "SELECT id,type,status,notes,inspected_by,inspected_at,created_at FROM inspections WHERE tenant_id=? AND lot_id=? ORDER BY created_at",
+                                "SELECT id,type,status,notes,inspected_by,inspected_at,created_at FROM inspections WHERE tenant_id=? AND in_company(inspections.company_id) AND lot_id=? ORDER BY created_at",
                                 a.tenant(),
                                 id));
     }
@@ -344,7 +344,7 @@ public class InventoryQuery {
                            CASE WHEN NOT scope.restricted THEN e.reference END AS reference,
                            e.reason,e.actor,e.created_at
                     FROM stock_ledger e CROSS JOIN scope
-                    WHERE e.tenant_id=? AND COALESCE(e.warehouse_id = ANY(scope.warehouses), true)
+                    WHERE e.tenant_id=? AND in_company(e.company_id) AND COALESCE(e.warehouse_id = ANY(scope.warehouses), true)
                 )
                 SELECT e.id,e.lot_id,e.item_id,e.warehouse_id,e.uom,e.delta,e.value_delta,e.unit_cost,e.reference,e.reason,
                        e.actor,e.created_at,i.name AS item,i.sku,l.number AS lot,w.name AS warehouse,w.code AS warehouse_code
@@ -400,14 +400,14 @@ public class InventoryQuery {
                    d.created_by,d.submitted_by,d.approved_by,d.cancelled_by,
                    cu.name AS created_by_name,su.name AS submitted_by_name,au.name AS approved_by_name,
                    xu.name AS cancelled_by_name,
-                   (SELECT COUNT(*) FROM stock_adjustment_lines x WHERE x.tenant_id=d.tenant_id AND x.adjustment_id=d.id) AS line_count,
+                   (SELECT COUNT(*) FROM stock_adjustment_lines x WHERE x.tenant_id=d.tenant_id AND in_company(x.company_id) AND x.adjustment_id=d.id) AS line_count,
                    c.id AS count_id,c.number AS count_number
             FROM stock_adjustments d
-            JOIN users cu ON cu.id=d.created_by
+            JOIN users cu ON in_company(d.company_id) AND cu.id=d.created_by
             LEFT JOIN users su ON su.id=d.submitted_by
             LEFT JOIN users au ON au.id=d.approved_by
             LEFT JOIN users xu ON xu.id=d.cancelled_by
-            LEFT JOIN stock_counts c ON c.tenant_id=d.tenant_id AND c.adjustment_id=d.id
+            LEFT JOIN stock_counts c ON c.tenant_id=d.tenant_id AND in_company(c.company_id) AND c.adjustment_id=d.id
             """;
 
     public Map<String, Object> adjustments(Actor a, String status, String reason, String q, int limit, String before) {
@@ -423,7 +423,7 @@ public class InventoryQuery {
                   AND (?::text IS NULL OR d.reason=?)
                   AND (?::text IS NULL OR d.number ILIKE ? OR d.notes ILIKE ? OR cu.name ILIKE ?)
                   AND (?::text IS NULL OR (d.created_at,d.id) <
-                       (SELECT p.created_at,p.id FROM stock_adjustments p WHERE p.tenant_id=d.tenant_id AND p.id=?))
+                       (SELECT p.created_at,p.id FROM stock_adjustments p WHERE p.tenant_id=d.tenant_id AND in_company(p.company_id) AND p.id=?))
                 ORDER BY d.created_at DESC,d.id DESC
                 LIMIT ?""", a.tenant(), st, st, r, r, like, like, like, like, cursor, cursor, limit + 1);
         return page(rows, limit);
@@ -441,16 +441,16 @@ public class InventoryQuery {
                         FROM stock_adjustment_lines x
                         JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
                         JOIN warehouses w ON w.tenant_id=x.tenant_id AND w.id=x.warehouse_id
-                        LEFT JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
-                        LEFT JOIN stock_balances b ON b.tenant_id=x.tenant_id AND b.lot_id=x.lot_id
-                        WHERE x.tenant_id=? AND x.adjustment_id=?
+                        LEFT JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
+                        LEFT JOIN stock_balances b ON b.tenant_id=x.tenant_id AND in_company(b.company_id) AND b.lot_id=x.lot_id
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.adjustment_id=?
                         ORDER BY x.line_no""", a.tenant(), id));
         result.put("ledger", s.list("""
                         SELECT e.id,e.delta,e.value_delta,e.uom,e.reason,e.created_at,l.number AS lot,w.name AS warehouse
                         FROM stock_ledger e
-                        JOIN lots l ON l.tenant_id=e.tenant_id AND l.id=e.lot_id
+                        JOIN lots l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.id=e.lot_id
                         JOIN warehouses w ON w.tenant_id=e.tenant_id AND w.id=e.warehouse_id
-                        WHERE e.tenant_id=? AND e.reference=? AND e.reason LIKE 'ADJUSTMENT\\_%'
+                        WHERE e.tenant_id=? AND in_company(e.company_id) AND e.reference=? AND e.reason LIKE 'ADJUSTMENT\\_%'
                         ORDER BY e.created_at,e.id""", a.tenant(), number));
         result.put("journal", journal(a, number, "Stock adjustment %"));
         result.put("events", events(a, number));
@@ -464,9 +464,9 @@ public class InventoryQuery {
                    t.from_warehouse_id,t.to_warehouse_id,fw.name AS from_warehouse,tw.name AS to_warehouse,
                    fw.code AS from_code,tw.code AS to_code,
                    t.created_by,cu.name AS created_by_name,pu.name AS posted_by_name,xu.name AS cancelled_by_name,
-                   (SELECT COUNT(*) FROM stock_transfer_lines x WHERE x.tenant_id=t.tenant_id AND x.transfer_id=t.id) AS line_count
+                   (SELECT COUNT(*) FROM stock_transfer_lines x WHERE x.tenant_id=t.tenant_id AND in_company(x.company_id) AND x.transfer_id=t.id) AS line_count
             FROM stock_transfers t
-            JOIN warehouses fw ON fw.tenant_id=t.tenant_id AND fw.id=t.from_warehouse_id
+            JOIN warehouses fw ON in_company(t.company_id) AND fw.tenant_id=t.tenant_id AND fw.id=t.from_warehouse_id
             JOIN warehouses tw ON tw.tenant_id=t.tenant_id AND tw.id=t.to_warehouse_id
             JOIN users cu ON cu.id=t.created_by
             LEFT JOIN users pu ON pu.id=t.posted_by
@@ -487,7 +487,7 @@ public class InventoryQuery {
                   AND (?::text IS NULL OR t.from_warehouse_id=? OR t.to_warehouse_id=?)
                   AND (?::text IS NULL OR t.number ILIKE ? OR t.notes ILIKE ? OR fw.name ILIKE ? OR tw.name ILIKE ?)
                   AND (?::text IS NULL OR (t.created_at,t.id) <
-                       (SELECT p.created_at,p.id FROM stock_transfers p WHERE p.tenant_id=t.tenant_id AND p.id=?))
+                       (SELECT p.created_at,p.id FROM stock_transfers p WHERE p.tenant_id=t.tenant_id AND in_company(p.company_id) AND p.id=?))
                 ORDER BY t.created_at DESC,t.id DESC
                 LIMIT ?""",
                 a.tenant(),
@@ -518,18 +518,18 @@ public class InventoryQuery {
                                dl.status AS destination_status,i.name AS item,i.sku,i.uom,sl.unit_cost,
                                COALESCE(b.quantity,0) AS on_hand,COALESCE(b.reserved,0) AS reserved
                         FROM stock_transfer_lines x
-                        JOIN lots sl ON sl.tenant_id=x.tenant_id AND sl.id=x.source_lot_id
+                        JOIN lots sl ON sl.tenant_id=x.tenant_id AND in_company(sl.company_id) AND sl.id=x.source_lot_id
                         JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
-                        LEFT JOIN lots dl ON dl.tenant_id=x.tenant_id AND dl.id=x.destination_lot_id
-                        LEFT JOIN stock_balances b ON b.tenant_id=x.tenant_id AND b.lot_id=x.source_lot_id
-                        WHERE x.tenant_id=? AND x.transfer_id=?
+                        LEFT JOIN lots dl ON dl.tenant_id=x.tenant_id AND in_company(dl.company_id) AND dl.id=x.destination_lot_id
+                        LEFT JOIN stock_balances b ON b.tenant_id=x.tenant_id AND in_company(b.company_id) AND b.lot_id=x.source_lot_id
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.transfer_id=?
                         ORDER BY x.line_no""", a.tenant(), id));
         result.put("ledger", s.list("""
                         SELECT e.id,e.delta,e.value_delta,e.uom,e.reason,e.created_at,l.number AS lot,w.name AS warehouse
                         FROM stock_ledger e
-                        JOIN lots l ON l.tenant_id=e.tenant_id AND l.id=e.lot_id
+                        JOIN lots l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.id=e.lot_id
                         JOIN warehouses w ON w.tenant_id=e.tenant_id AND w.id=e.warehouse_id
-                        WHERE e.tenant_id=? AND e.reference=? AND e.reason IN ('TRANSFER_OUT','TRANSFER_IN')
+                        WHERE e.tenant_id=? AND in_company(e.company_id) AND e.reference=? AND e.reason IN ('TRANSFER_OUT','TRANSFER_IN')
                         ORDER BY e.created_at,e.id""", a.tenant(), number));
         result.put("events", events(a, number));
         return result;
@@ -540,10 +540,10 @@ public class InventoryQuery {
     private static final String COUNT_SCOPE = SCOPE + """
             , visible_count_lines AS NOT MATERIALIZED (
                 SELECT x.* FROM stock_count_lines x
-                JOIN stock_counts c ON c.tenant_id=x.tenant_id AND c.id=x.count_id
-                JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                JOIN stock_counts c ON c.tenant_id=x.tenant_id AND in_company(c.company_id) AND c.id=x.count_id
+                JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
                 CROSS JOIN scope
-                WHERE x.tenant_id=? AND (NOT scope.restricted OR l.warehouse_id=c.warehouse_id)
+                WHERE x.tenant_id=? AND in_company(x.company_id) AND (NOT scope.restricted OR l.warehouse_id=c.warehouse_id)
             )
             """;
 
@@ -558,14 +558,14 @@ public class InventoryQuery {
                    (SELECT COUNT(*) FROM visible_count_lines x
                     WHERE x.tenant_id=c.tenant_id AND x.count_id=c.id AND x.counted_qty IS NOT NULL) AS counted_count
             FROM stock_counts c
-            JOIN warehouses w ON w.tenant_id=c.tenant_id AND w.id=c.warehouse_id
+            JOIN warehouses w ON in_company(c.company_id) AND w.tenant_id=c.tenant_id AND w.id=c.warehouse_id
             JOIN users cu ON cu.id=c.created_by
             LEFT JOIN users su ON su.id=c.submitted_by
             LEFT JOIN users pu ON pu.id=c.posted_by
             LEFT JOIN items i ON i.tenant_id=c.tenant_id AND i.id=c.item_id
             LEFT JOIN item_categories cat ON cat.tenant_id=c.tenant_id AND cat.id=c.category_id
             CROSS JOIN scope
-            LEFT JOIN stock_adjustments d ON NOT scope.restricted AND d.tenant_id=c.tenant_id AND d.id=c.adjustment_id
+            LEFT JOIN stock_adjustments d ON NOT scope.restricted AND d.tenant_id=c.tenant_id AND in_company(d.company_id) AND d.id=c.adjustment_id
             """;
 
     public Map<String, Object> counts(Actor a, String status, String warehouseId, String q, int limit, String before) {
@@ -583,7 +583,7 @@ public class InventoryQuery {
                   AND (?::text IS NULL OR c.warehouse_id=?)
                   AND (?::text IS NULL OR c.number ILIKE ? OR c.notes ILIKE ? OR w.name ILIKE ?)
                   AND (?::text IS NULL OR (c.created_at,c.id) <
-                       (SELECT p.created_at,p.id FROM stock_counts p WHERE p.tenant_id=c.tenant_id AND p.id=?
+                       (SELECT p.created_at,p.id FROM stock_counts p WHERE p.tenant_id=c.tenant_id AND in_company(p.company_id) AND p.id=?
                         AND COALESCE(p.warehouse_id = ANY(scope.warehouses), true)))
                 ORDER BY c.created_at DESC,c.id DESC
                 LIMIT ?""",
@@ -635,17 +635,17 @@ public class InventoryQuery {
                        COALESCE(b.quantity,0) AS quantity,COALESCE(b.reserved,0) AS reserved,
                        COALESCE(b.value_amount,0) AS value_amount,
                        EXISTS (SELECT 1 FROM stock_ledger e
-                               WHERE e.tenant_id=x.tenant_id AND e.lot_id=x.lot_id AND e.created_at>=c.created_at
+                               WHERE e.tenant_id=x.tenant_id AND in_company(e.company_id) AND e.lot_id=x.lot_id AND e.created_at>=c.created_at
                                  AND (NOT scope.restricted OR e.warehouse_id=c.warehouse_id)) AS activity,
                        (SELECT COALESCE(SUM(e.delta),0) FROM stock_ledger e
-                        WHERE e.tenant_id=x.tenant_id AND e.lot_id=x.lot_id AND x.counted_at IS NOT NULL
+                        WHERE e.tenant_id=x.tenant_id AND in_company(e.company_id) AND e.lot_id=x.lot_id AND x.counted_at IS NOT NULL
                           AND e.created_at<=x.counted_at) AS at_count
                 FROM visible_count_lines x
-                JOIN stock_counts c ON c.tenant_id=x.tenant_id AND c.id=x.count_id
-                JOIN lots l ON l.tenant_id=x.tenant_id AND l.id=x.lot_id
+                JOIN stock_counts c ON c.tenant_id=x.tenant_id AND in_company(c.company_id) AND c.id=x.count_id
+                JOIN lots l ON l.tenant_id=x.tenant_id AND in_company(l.company_id) AND l.id=x.lot_id
                 JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.item_id
                 LEFT JOIN users u ON u.id=x.counted_by
-                LEFT JOIN stock_balances b ON b.tenant_id=x.tenant_id AND b.lot_id=x.lot_id
+                LEFT JOIN stock_balances b ON b.tenant_id=x.tenant_id AND in_company(b.company_id) AND b.lot_id=x.lot_id
                 CROSS JOIN scope
                 WHERE x.tenant_id=? AND x.count_id=?
                 ORDER BY x.line_no""", scope.restricted(), scope.warehouseIds(), a.tenant(), a.tenant(), id);
@@ -732,7 +732,7 @@ public class InventoryQuery {
 
     private List<Map<String, Object>> events(Actor a, String reference) {
         return s.list(
-                "SELECT id,actor,action,detail,created_at FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id",
+                "SELECT id,actor,action,detail,created_at FROM audit_events WHERE tenant_id=? AND in_company(audit_events.company_id) AND reference=? ORDER BY created_at,id",
                 a.tenant(),
                 reference);
     }
@@ -743,8 +743,8 @@ public class InventoryQuery {
         return s.list("""
                 SELECT e.id AS entry_id,e.description,e.created_at,l.id,l.account,l.debit,l.credit
                 FROM journal_entries e
-                JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                WHERE e.tenant_id=? AND e.reference=? AND e.description LIKE ?
+                JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                WHERE e.tenant_id=? AND in_company(e.company_id) AND e.reference=? AND e.description LIKE ?
                 ORDER BY e.created_at,e.id,l.debit DESC""", a.tenant(), reference, description);
     }
 

@@ -431,6 +431,17 @@ export type SubscriptionSummary = SubscriptionEntitlements & {
   providerActions?: ProviderAction[];
 };
 
+/** MB-28a: a company (legal entity) of the workspace as `/api/auth/me` describes it. */
+export type Company = {
+  id: string;
+  code: string;
+  name: string;
+  legal_name?: string | null;
+  primary_company?: boolean;
+};
+/** MB-28a: one of the user's company memberships, with the role held there. */
+export type CompanyMembership = Company & { role: string };
+
 export type User = Account & {
   kind?: 'TENANT';
   role: string;
@@ -439,6 +450,9 @@ export type User = Account & {
   /** V110: the workspace's theme tokens that differ from the defaults (`{}` for today's look). */
   theme?: ThemeTokens;
   publicDemo?: boolean;
+  /** MB-28a: the company this session works in, and every active company the user is a member of. */
+  company?: Company;
+  companies?: CompanyMembership[];
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
   entitlements?: SubscriptionEntitlements;

@@ -42,14 +42,14 @@ public class PeriodService {
         var items = s.list("""
                 SELECT x.end_date::text AS id,x.end_date::text AS end_date,x.start_date::text AS start_date,x.closed,x.closed_at,x.reopened_at,x.reopen_reason,x.created_at,
                        cu.name AS closed_by,ru.name AS reopened_by,
-                       (SELECT COUNT(*) FROM journal_entries e WHERE e.tenant_id=x.tenant_id
+                       (SELECT COUNT(*) FROM journal_entries e WHERE e.tenant_id=x.tenant_id AND in_company(e.company_id)
                           AND e.posting_date<=x.end_date AND (x.start_date IS NULL OR e.posting_date>=x.start_date)) AS journal_entries,
                        (SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l
-                          JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                          WHERE l.tenant_id=x.tenant_id AND e.posting_date<=x.end_date
+                          JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                          WHERE l.tenant_id=x.tenant_id AND in_company(l.company_id) AND e.posting_date<=x.end_date
                             AND (x.start_date IS NULL OR e.posting_date>=x.start_date)) AS journal_total
                 FROM (SELECT p.*,lag(p.end_date) OVER (ORDER BY p.end_date)+1 AS start_date
-                      FROM financial_periods p WHERE p.tenant_id=?) x
+                      FROM financial_periods p WHERE p.tenant_id=? AND in_company(p.company_id)) x
                 LEFT JOIN users cu ON cu.id=x.closed_by
                 LEFT JOIN users ru ON ru.id=x.reopened_by
                 ORDER BY x.end_date DESC
@@ -62,7 +62,7 @@ public class PeriodService {
         result.put(
                 "postingBlocked",
                 !s.list(
-                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed=true AND end_date>=?",
+                                "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed=true AND end_date>=?",
                                 a.tenant(),
                                 today)
                         .isEmpty());
@@ -81,7 +81,7 @@ public class PeriodService {
                     latest == null || end.isAfter(LocalDate.parse(latest)),
                     "Periods close in order: choose an end date after " + latest + ", the latest closed period");
             var reopened = s.list(
-                    "SELECT end_date::text AS end_date FROM financial_periods WHERE tenant_id=? AND NOT closed AND end_date<? ORDER BY end_date LIMIT 1",
+                    "SELECT end_date::text AS end_date FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND NOT closed AND end_date<? ORDER BY end_date LIMIT 1",
                     a.tenant(),
                     end);
             require(
@@ -96,7 +96,7 @@ public class PeriodService {
             var outcome = gate == null ? PeriodCloseGuard.Outcome.CLEAN : gate.beforeClose(a, end);
             s.db().update("""
                             INSERT INTO financial_periods(tenant_id,end_date,closed,closed_by,closed_at) VALUES(?,?,true,?,now())
-                            ON CONFLICT (tenant_id,end_date) DO UPDATE SET closed=true,closed_by=EXCLUDED.closed_by,closed_at=now()""", a.tenant(), end, a.id());
+                            ON CONFLICT (tenant_id,company_id,end_date) DO UPDATE SET closed=true,closed_by=EXCLUDED.closed_by,closed_at=now()""", a.tenant(), end, a.id());
             s.audit(
                     a,
                     "PERIOD_CLOSED",
@@ -144,7 +144,7 @@ public class PeriodService {
 
     private String latestClosed(Actor a) {
         return s.db().queryForObject(
-                        "SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND closed",
+                        "SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed",
                         String.class,
                         a.tenant());
     }

@@ -225,6 +225,13 @@ const LABELS: Record<string, string> = {
   USER_REACTIVATED: 'User reactivated',
   USER_PASSWORD_RESET: 'Temporary password issued',
   PASSWORD_CHANGED: 'Password changed',
+  // Companies and memberships (MB-28a).
+  COMPANY_CREATED: 'Company created',
+  COMPANY_UPDATED: 'Company updated',
+  COMPANY_SWITCHED: 'Company switched',
+  MEMBERSHIP_GRANTED: 'Company membership granted',
+  MEMBERSHIP_CHANGED: 'Company membership changed',
+  MEMBERSHIP_REMOVED: 'Company membership removed',
   // Two-step sign-in (V17).
   MFA_ENABLED: 'Two-step sign-in turned on',
   MFA_DISABLED: 'Two-step sign-in turned off',

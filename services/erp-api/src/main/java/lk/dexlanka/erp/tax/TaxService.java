@@ -259,7 +259,7 @@ public class TaxService {
         require(r != null && !r.lines().isEmpty(), "Nothing to record");
         require(
                 s.list(
-                                "SELECT 1 FROM tax_lines WHERE tenant_id=? AND source_type=? AND source_id=? LIMIT 1",
+                                "SELECT 1 FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND source_type=? AND source_id=? LIMIT 1",
                                 a.tenant(),
                                 source.sourceType(),
                                 source.sourceId())
@@ -314,7 +314,8 @@ public class TaxService {
 
     /** The tenant's settings row, or the defaults when none was saved yet. */
     public Map<String, Object> settings(String tenant) {
-        var rows = s.list("SELECT * FROM tax_settings WHERE tenant_id=?", tenant);
+        var rows =
+                s.list("SELECT * FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id)", tenant);
         if (!rows.isEmpty()) return rows.getFirst();
         var defaults = new HashMap<String, Object>();
         defaults.put("tenant_id", tenant);

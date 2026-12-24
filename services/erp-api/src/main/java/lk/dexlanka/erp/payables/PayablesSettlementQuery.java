@@ -34,9 +34,9 @@ public class PayablesSettlementQuery {
             SELECT r.*,s.name AS supplier,p.number AS payment_number,n.number AS debit_note_number,
                    cu.name AS created_by_name,ru.name AS reversed_by_name
             FROM supplier_refunds r
-            JOIN partners s ON s.tenant_id=r.tenant_id AND s.id=r.supplier_id
-            LEFT JOIN supplier_payments p ON p.tenant_id=r.tenant_id AND p.id=r.payment_id
-            LEFT JOIN supplier_debit_notes n ON n.tenant_id=r.tenant_id AND n.id=r.debit_note_id
+            JOIN partners s ON in_company(r.company_id) AND s.tenant_id=r.tenant_id AND s.id=r.supplier_id
+            LEFT JOIN supplier_payments p ON p.tenant_id=r.tenant_id AND in_company(p.company_id) AND p.id=r.payment_id
+            LEFT JOIN supplier_debit_notes n ON n.tenant_id=r.tenant_id AND in_company(n.company_id) AND n.id=r.debit_note_id
             LEFT JOIN users cu ON cu.id=r.created_by
             LEFT JOIN users ru ON ru.id=r.reversed_by
             """;
@@ -46,9 +46,9 @@ public class PayablesSettlementQuery {
                    p.number AS payment_number,cu.name AS created_by_name,su.name AS submitted_by_name,
                    au.name AS approved_by_name,ru.name AS reversed_by_name
             FROM supplier_write_offs w
-            JOIN partners s ON s.tenant_id=w.tenant_id AND s.id=w.supplier_id
-            LEFT JOIN supplier_invoices si ON si.tenant_id=w.tenant_id AND si.id=w.invoice_id
-            LEFT JOIN supplier_payments p ON p.tenant_id=w.tenant_id AND p.id=w.payment_id
+            JOIN partners s ON in_company(w.company_id) AND s.tenant_id=w.tenant_id AND s.id=w.supplier_id
+            LEFT JOIN supplier_invoices si ON si.tenant_id=w.tenant_id AND in_company(si.company_id) AND si.id=w.invoice_id
+            LEFT JOIN supplier_payments p ON p.tenant_id=w.tenant_id AND in_company(p.company_id) AND p.id=w.payment_id
             LEFT JOIN users cu ON cu.id=w.created_by
             LEFT JOIN users su ON su.id=w.submitted_by
             LEFT JOIN users au ON au.id=w.approved_by
@@ -77,7 +77,7 @@ public class PayablesSettlementQuery {
                 SELECT COUNT(*) FILTER (WHERE status='POSTED') AS posted,
                        COUNT(*) FILTER (WHERE status='REVERSED') AS reversed,
                        COALESCE(SUM(amount) FILTER (WHERE status='POSTED'),0) AS posted_amount
-                FROM supplier_refunds WHERE tenant_id=?""", a.tenant()));
+                FROM supplier_refunds WHERE tenant_id=? AND in_company(supplier_refunds.company_id)""", a.tenant()));
         return out;
     }
 
@@ -90,13 +90,13 @@ public class PayablesSettlementQuery {
                 ? s.one("""
                         SELECT p.id,p.number,p.payment_date AS date,p.amount,p.advance_amount AS credit,p.status,
                                p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                                  WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id),0) AS open_amount
-                        FROM supplier_payments p WHERE p.tenant_id=? AND p.id=?""", t, r.get("payment_id"))
+                                  WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id),0) AS open_amount
+                        FROM supplier_payments p WHERE p.tenant_id=? AND in_company(p.company_id) AND p.id=?""", t, r.get("payment_id"))
                 : s.one("""
                         SELECT n.id,n.number,n.note_date AS date,n.total_amount AS amount,n.total_amount AS credit,n.kind AS status,
                                n.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                                  WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id),0) AS open_amount
-                        FROM supplier_debit_notes n WHERE n.tenant_id=? AND n.id=?""", t, r.get("debit_note_id"));
+                                  WHERE x.tenant_id=n.tenant_id AND in_company(x.company_id) AND x.debit_note_id=n.id),0) AS open_amount
+                        FROM supplier_debit_notes n WHERE n.tenant_id=? AND in_company(n.company_id) AND n.id=?""", t, r.get("debit_note_id"));
         var out = new LinkedHashMap<String, Object>();
         out.put("refund", r);
         out.put("source", source);
@@ -143,7 +143,7 @@ public class PayablesSettlementQuery {
                        OR n.number ILIKE ?)
                 """ + (paged ? """
                   AND (?::text IS NULL OR (r.created_at,r.id) <
-                       (SELECT c.created_at,c.id FROM supplier_refunds c WHERE c.tenant_id=r.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM supplier_refunds c WHERE c.tenant_id=r.tenant_id AND in_company(c.company_id) AND c.id=?))
                 """ : "") + " ORDER BY r.created_at DESC,r.id DESC LIMIT ?";
     }
 
@@ -190,7 +190,7 @@ public class PayablesSettlementQuery {
                        COUNT(*) FILTER (WHERE status='SUBMITTED') AS submitted,
                        COUNT(*) FILTER (WHERE status='SUBMITTED' AND ? AND created_by<>? AND updated_by<>? AND submitted_by<>?) AS mine,
                        COALESCE(SUM(amount) FILTER (WHERE status='POSTED'),0) AS posted_amount
-                FROM supplier_write_offs WHERE tenant_id=?""", approver, a.id(), a.id(), a.id(), a.tenant()));
+                FROM supplier_write_offs WHERE tenant_id=? AND in_company(supplier_write_offs.company_id)""", approver, a.id(), a.id(), a.id(), a.tenant()));
         return out;
     }
 
@@ -203,14 +203,14 @@ public class PayablesSettlementQuery {
                 ? s.one(
                         "SELECT si.id,si.number,si.supplier_reference AS reference,si.invoice_date AS date,si.due_date,si.total_amount AS amount,"
                                 + OPEN_SQL
-                                + " AS open_amount FROM supplier_invoices si WHERE si.tenant_id=? AND si.id=?",
+                                + " AS open_amount FROM supplier_invoices si WHERE si.tenant_id=? AND in_company(si.company_id) AND si.id=?",
                         t,
                         w.get("invoice_id"))
                 : s.one("""
                         SELECT p.id,p.number,p.reference,p.payment_date AS date,p.amount,p.advance_amount,
                                p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                                  WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id),0) AS open_amount
-                        FROM supplier_payments p WHERE p.tenant_id=? AND p.id=?""", t, w.get("payment_id"));
+                                  WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id),0) AS open_amount
+                        FROM supplier_payments p WHERE p.tenant_id=? AND in_company(p.company_id) AND p.id=?""", t, w.get("payment_id"));
         var decision = policies.approverDecision(t, ApprovalPolicyService.SUPPLIER_WRITE_OFF, str(w, "created_by"));
         boolean mayApprove = w.get("status").equals("SUBMITTED")
                 && decision.mayApprove(a)
@@ -263,7 +263,7 @@ public class PayablesSettlementQuery {
                        OR si.supplier_reference ILIKE ? OR p.number ILIKE ?)
                 """ + (paged ? """
                   AND (?::text IS NULL OR (w.created_at,w.id) <
-                       (SELECT c.created_at,c.id FROM supplier_write_offs c WHERE c.tenant_id=w.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM supplier_write_offs c WHERE c.tenant_id=w.tenant_id AND in_company(c.company_id) AND c.id=?))
                 """ : "") + " ORDER BY w.created_at DESC,w.id DESC LIMIT ?";
     }
 
@@ -316,8 +316,8 @@ public class PayablesSettlementQuery {
                          si.total_amount,""" + OPEN_SQL + " AS open_amount,(" + PENDING_SQL + """
                         ) AS pending_amount
                   FROM supplier_invoices si JOIN partners p ON p.tenant_id=si.tenant_id AND p.id=si.supplier_id
-                  WHERE si.tenant_id=? AND (?::text IS NULL OR si.supplier_id=?)
-                    AND NOT EXISTS (SELECT 1 FROM supplier_write_offs w WHERE w.tenant_id=si.tenant_id AND w.invoice_id=si.id
+                  WHERE si.tenant_id=? AND in_company(si.company_id) AND (?::text IS NULL OR si.supplier_id=?)
+                    AND NOT EXISTS (SELECT 1 FROM supplier_write_offs w WHERE w.tenant_id=si.tenant_id AND in_company(w.company_id) AND w.invoice_id=si.id
                                     AND w.status IN ('DRAFT','SUBMITTED'))) x
                 WHERE x.open_amount>0 AND x.open_amount<x.total_amount AND x.open_amount<=? AND x.pending_amount=0
                 ORDER BY x.due_date,x.number
@@ -352,15 +352,15 @@ public class PayablesSettlementQuery {
     private List<Map<String, Object>> entries(String t, String reference) {
         return s.list("""
                 SELECT e.id,e.reference,e.description,e.posting_date,e.created_at,
-                       (SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id) AS amount,
+                       (SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l WHERE l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id) AS amount,
                        (SELECT string_agg(l.account || CASE WHEN l.debit>0 THEN ' Dr ' || round(l.debit,2) ELSE ' Cr ' || round(l.credit,2) END, ' · ' ORDER BY l.debit DESC,l.account)
-                        FROM journal_lines l WHERE l.tenant_id=e.tenant_id AND l.entry_id=e.id) AS lines
-                FROM journal_entries e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id""", t, reference);
+                        FROM journal_lines l WHERE l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id) AS lines
+                FROM journal_entries e WHERE e.tenant_id=? AND in_company(e.company_id) AND e.reference=? ORDER BY e.created_at,e.id""", t, reference);
     }
 
     private List<Map<String, Object>> activity(String t, String reference) {
         return s.list(
-                "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND reference=? ORDER BY created_at,id LIMIT 100",
+                "SELECT id,tenant_id,actor,action,reference,detail,created_at FROM audit_events WHERE tenant_id=? AND in_company(audit_events.company_id) AND reference=? ORDER BY created_at,id LIMIT 100",
                 t,
                 reference);
     }

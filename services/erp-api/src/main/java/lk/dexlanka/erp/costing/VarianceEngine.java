@@ -74,9 +74,9 @@ class VarianceEngine {
                    COALESCE((o.started_at AT TIME ZONE 'Asia/Colombo')::date,(o.created_at AT TIME ZONE 'Asia/Colombo')::date) AS start_date,
                    x.last_output_at,(x.last_output_at AT TIME ZONE 'Asia/Colombo')::date AS completed_on
             FROM manufacturing_orders o
-            JOIN (SELECT order_id,MAX(created_at) AS last_output_at FROM production_actuals WHERE tenant_id=? GROUP BY order_id) x
+            JOIN (SELECT order_id,MAX(created_at) AS last_output_at FROM production_actuals WHERE tenant_id=? AND in_company(production_actuals.company_id) GROUP BY order_id) x
               ON x.order_id=o.id
-            JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
+            JOIN items i ON i.tenant_id=o.tenant_id AND in_company(o.company_id) AND i.id=o.product_id
             JOIN machines m ON m.tenant_id=o.tenant_id AND m.id=o.machine_id
             """;
 
@@ -130,7 +130,7 @@ class VarianceEngine {
         for (var r : s.list("""
                 SELECT l.reference,l.item_id,i.sku,i.name,i.uom,-SUM(l.delta) AS quantity,-SUM(l.value_delta) AS cost
                 FROM stock_ledger l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                WHERE l.tenant_id=? AND l.reason='MATERIAL_ISSUE' AND l.reference=ANY(string_to_array(?,','))
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.reason='MATERIAL_ISSUE' AND l.reference=ANY(string_to_array(?,','))
                 GROUP BY l.reference,l.item_id,i.sku,i.name,i.uom ORDER BY i.sku""", tenant, numbers))
             issues.computeIfAbsent(str(r, "reference"), k -> new ArrayList<>()).add(r);
 
@@ -138,9 +138,9 @@ class VarianceEngine {
         for (var r : s.list("""
                 SELECT l.order_id,op.seq,op.name,l.machine_id,m.code,l.activity,SUM(l.minutes) AS minutes
                 FROM mo_operation_time_logs l
-                JOIN mo_operations op ON op.tenant_id=l.tenant_id AND op.id=l.operation_id
+                JOIN mo_operations op ON op.tenant_id=l.tenant_id AND in_company(op.company_id) AND op.id=l.operation_id
                 JOIN machines m ON m.tenant_id=l.tenant_id AND m.id=l.machine_id
-                WHERE l.tenant_id=? AND l.order_id=ANY(string_to_array(?,',')) AND l.ended_at IS NOT NULL
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.order_id=ANY(string_to_array(?,',')) AND l.ended_at IS NOT NULL
                 GROUP BY l.order_id,op.seq,op.name,l.machine_id,m.code,l.activity ORDER BY op.seq""", tenant, ids))
             logs.computeIfAbsent(str(r, "order_id"), k -> new ArrayList<>()).add(r);
 

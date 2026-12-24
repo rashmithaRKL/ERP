@@ -115,7 +115,7 @@ class PosPickupService {
                        sale.number AS sale_number %s
                 FROM pos_pickup_orders p
                 JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
-                LEFT JOIN customer_receipts r ON r.tenant_id=p.tenant_id AND r.id=p.advance_receipt_id
+                LEFT JOIN customer_receipts r ON r.tenant_id=p.tenant_id AND in_company(r.company_id) AND r.id=p.advance_receipt_id
                 LEFT JOIN pos_sales sale ON sale.tenant_id=p.tenant_id AND sale.id=p.sale_id
                 WHERE p.tenant_id=? AND p.register_id=? AND p.cod_delivery_id IS NULL AND (NOT ? OR %s)
                   AND COALESCE(p.warehouse_id=ANY(?::text[]), true)
@@ -371,7 +371,7 @@ class PosPickupService {
                     receipt == null
                             ? null
                             : s.one(
-                                            "SELECT number FROM customer_receipts WHERE tenant_id=? AND id=?",
+                                            "SELECT number FROM customer_receipts WHERE tenant_id=? AND in_company(customer_receipts.company_id) AND id=?",
                                             a.tenant(),
                                             receipt)
                                     .get("number"));
@@ -499,7 +499,7 @@ class PosPickupService {
             BigDecimal left = e.getValue();
             for (var lot : s.list("""
                     SELECT pl.lot_id,pl.quantity FROM pos_pickup_lots pl
-                    JOIN lots l ON l.tenant_id=pl.tenant_id AND l.id=pl.lot_id
+                    JOIN lots l ON l.tenant_id=pl.tenant_id AND in_company(l.company_id) AND l.id=pl.lot_id
                     WHERE pl.tenant_id=? AND pl.pickup_id=? AND l.item_id=? ORDER BY pl.lot_id
                     """, a.tenant(), pickup.id(), e.getKey())) {
                 if (left.signum() == 0) break;

@@ -92,7 +92,9 @@ class SecurityConfig {
                             u.get("tenant_id").toString(),
                             u.get("email").toString(),
                             u.get("name").toString(),
-                            u.get("role").toString()),
+                            u.get("role").toString(),
+                            // MB-28a: a sign-in starts in the user's home company (its membership carries users.role).
+                            u.get("default_company_id").toString()),
                     u.get("password_hash").toString(),
                     ((Number) u.get("session_version")).intValue());
         };

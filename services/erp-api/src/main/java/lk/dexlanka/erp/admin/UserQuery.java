@@ -10,7 +10,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** ADMIN user directory: server-paged (keyset on {@code lower(name), id}), filtered by text, role and status. */
+/**
+ * ADMIN user directory: server-paged (keyset on {@code lower(name), id}), filtered by text, role and status. MB-28a: the
+ * accounts whose home company is the session company (all accounts in a single-company workspace).
+ */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class UserQuery {
@@ -37,22 +40,35 @@ public class UserQuery {
         String r = Queries.blankToNull(role);
         Boolean active = status == null || status.isBlank() ? null : status.equals("ACTIVE");
         String cursor = Queries.blankToNull(before);
-        var rows = s.list(COLUMNS + """
-                 WHERE u.tenant_id=?
+        var rows = s.list(
+                COLUMNS + """
+                 WHERE u.tenant_id=? AND u.default_company_id=?
                   AND (?::text IS NULL OR u.name ILIKE ? OR u.email ILIKE ?)
                   AND (?::text IS NULL OR u.role=?)
                   AND (?::boolean IS NULL OR u.active=?)
                   AND (?::text IS NULL OR (lower(u.name),u.id) >
                        (SELECT lower(c.name),c.id FROM users c WHERE c.tenant_id=u.tenant_id AND c.id=?))
                 ORDER BY lower(u.name),u.id
-                LIMIT ?""", a.tenant(), like, like, like, r, r, active, active, cursor, cursor, limit + 1);
+                LIMIT ?""",
+                a.tenant(),
+                Store.company(a),
+                like,
+                like,
+                like,
+                r,
+                r,
+                active,
+                active,
+                cursor,
+                cursor,
+                limit + 1);
         var result = new LinkedHashMap<>(Queries.page(rows, limit));
         result.put("summary", s.one("""
                         SELECT COUNT(*) AS total,COUNT(*) FILTER (WHERE active) AS active,
                                COUNT(*) FILTER (WHERE NOT active) AS inactive,
                                COUNT(*) FILTER (WHERE active AND role='ADMIN') AS admins,
                                COUNT(*) FILTER (WHERE active AND must_change_password) AS pending_password
-                        FROM users WHERE tenant_id=?""", a.tenant()));
+                        FROM users WHERE tenant_id=? AND default_company_id=?""", a.tenant(), Store.company(a)));
         return result;
     }
 }

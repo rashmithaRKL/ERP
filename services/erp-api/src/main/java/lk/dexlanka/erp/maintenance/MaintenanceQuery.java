@@ -119,7 +119,7 @@ public class MaintenanceQuery {
                        CASE WHEN p.kind='ISSUE' THEN p.quantity-COALESCE((SELECT SUM(r.quantity) FROM maintenance_part_movements r
                          WHERE r.tenant_id=p.tenant_id AND r.returns_id=p.id),0) END AS returnable
                 FROM maintenance_part_movements p
-                JOIN lots l ON l.tenant_id=p.tenant_id AND l.id=p.lot_id
+                JOIN lots l ON l.tenant_id=p.tenant_id AND in_company(l.company_id) AND l.id=p.lot_id
                 JOIN items i ON i.tenant_id=p.tenant_id AND i.id=p.item_id
                 LEFT JOIN users u ON u.id=p.created_by
                 WHERE p.tenant_id=? AND p.work_order_id=?
@@ -141,12 +141,12 @@ public class MaintenanceQuery {
                         ? List.of()
                         : s.list("""
                 SELECT l.id,e.description,l.account,l.debit,l.credit,e.created_at
-                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                WHERE e.tenant_id=? AND e.reference=?
+                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                WHERE e.tenant_id=? AND in_company(e.company_id) AND e.reference=?
                 ORDER BY e.created_at,e.id,l.debit DESC""", a.tenant(), order.get("number")));
         result.put("events", s.list("""
                 SELECT id,actor,action,reference,detail,created_at FROM audit_events
-                WHERE tenant_id=? AND reference=?
+                WHERE tenant_id=? AND in_company(audit_events.company_id) AND reference=?
                 ORDER BY created_at DESC,id DESC LIMIT 100""", a.tenant(), order.get("number")));
         return result;
     }
@@ -235,7 +235,7 @@ public class MaintenanceQuery {
                 ORDER BY created_at DESC,id DESC LIMIT 20""", a.tenant(), id));
         result.put("events", s.list("""
                 SELECT id,actor,action,reference,detail,created_at FROM audit_events
-                WHERE tenant_id=? AND reference=?
+                WHERE tenant_id=? AND in_company(audit_events.company_id) AND reference=?
                 ORDER BY created_at DESC,id DESC LIMIT 50""", a.tenant(), plan.get("number")));
         return result;
     }
@@ -262,7 +262,7 @@ public class MaintenanceQuery {
                    (SELECT n.number FROM downtime_events n WHERE n.tenant_id=d.tenant_id AND n.corrects_id=d.id) AS corrected_by
             FROM downtime_events d
             JOIN machines m ON m.tenant_id=d.tenant_id AND m.id=d.machine_id
-            LEFT JOIN manufacturing_orders mo ON mo.tenant_id=d.tenant_id AND mo.id=d.manufacturing_order_id
+            LEFT JOIN manufacturing_orders mo ON mo.tenant_id=d.tenant_id AND in_company(mo.company_id) AND mo.id=d.manufacturing_order_id
             LEFT JOIN maintenance_work_orders w ON w.tenant_id=d.tenant_id AND w.id=d.work_order_id
             LEFT JOIN downtime_events c ON c.tenant_id=d.tenant_id AND c.id=d.corrects_id
             LEFT JOIN users ru ON ru.id=d.reported_by
@@ -444,8 +444,8 @@ public class MaintenanceQuery {
                        COALESCE(SUM(b.quantity-b.reserved) FILTER (WHERE l.status='RELEASED'),0) AS available,
                        COALESCE(SUM(b.quantity),0) AS on_hand
                 FROM items i
-                LEFT JOIN lots l ON l.tenant_id=i.tenant_id AND l.item_id=i.id
-                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                LEFT JOIN lots l ON l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.item_id=i.id
+                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 WHERE i.tenant_id=? AND i.type='SPARE_PART' AND i.active
                 GROUP BY i.id
                 ORDER BY i.sku""", a.tenant()));

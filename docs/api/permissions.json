@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 765,
-    "permissions": 566,
+    "endpoints": 772,
+    "permissions": 571,
     "read": 60,
-    "action": 391,
+    "action": 396,
     "state": 48,
     "page": 26,
     "field": 4,
@@ -750,6 +750,28 @@
       "checks": [ {
         "kind": "admin-only",
         "at": "BackupMonitor#overview",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/companies",
+      "handler": "CompanyController#list",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "CompanyQuery#list",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/companies/{id}",
+      "handler": "CompanyController#detail",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "CompanyQuery#detail",
         "detail": "allow()"
       } ]
     }, {
@@ -4457,6 +4479,87 @@
       } ]
     } ]
   }, {
+    "id": "admin.companies.create",
+    "kind": "action",
+    "description": "POST /api/admin/companies",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/companies",
+      "handler": "CompanyController#create",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "CompanyService#create",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.companies.members.create",
+    "kind": "action",
+    "description": "POST /api/admin/companies/{id}/members",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/companies/{id}/members",
+      "handler": "CompanyController#grant",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "CompanyService#grant",
+        "detail": "allow()"
+      } ],
+      "roleLogic": [ "CompanyService#grant" ]
+    } ]
+  }, {
+    "id": "admin.companies.members.remove",
+    "kind": "action",
+    "description": "POST /api/admin/companies/{id}/members/{userId}/remove",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/companies/{id}/members/{userId}/remove",
+      "handler": "CompanyController#remove",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "CompanyService#remove",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.companies.update",
+    "kind": "action",
+    "description": "POST /api/admin/companies/{id}",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/companies/{id}",
+      "handler": "CompanyController#update",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "CompanyService#update",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
     "id": "admin.import_jobs.cancel",
     "kind": "action",
     "description": "POST /api/admin/import-jobs/{id}/cancel",
@@ -4894,6 +4997,22 @@
       "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
     } ]
   }, {
+    "id": "auth.company.create",
+    "kind": "action",
+    "description": "POST /api/auth/company",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/company",
+      "handler": "Controller#switchCompany",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+      "roleLogic": [ "CompanySwitch#switchCompany" ]
+    } ]
+  }, {
     "id": "auth.demo.create",
     "kind": "action",
     "description": "POST /api/auth/demo",
@@ -5004,7 +5123,8 @@
       "module": "CORE",
       "access": "workspace",
       "warehouseScoped": true,
-      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+      "roleLogic": [ "AuthController#changePassword" ]
     } ]
   }, {
     "id": "backdating.requests.approve",
@@ -13352,6 +13472,12 @@
     "unmappedRoutes": [ ],
     "actionsWithoutRoleCheck": [ {
       "method": "POST",
+      "path": "/api/auth/company",
+      "handler": "Controller#switchCompany",
+      "roleLogic": [ "CompanySwitch#switchCompany" ],
+      "reason": "Own session: switches to another company the caller is an active member of (404 otherwise); the role of that membership then applies (MB-28a CompanySwitch)"
+    }, {
+      "method": "POST",
       "path": "/api/auth/mfa/disable",
       "handler": "MfaController#disable",
       "roleLogic": [ "MfaService#disable" ],
@@ -13380,6 +13506,7 @@
       "method": "POST",
       "path": "/api/auth/password",
       "handler": "AuthController#changePassword",
+      "roleLogic": [ "AuthController#changePassword" ],
       "reason": "Own account: the caller's own password"
     }, {
       "method": "POST",

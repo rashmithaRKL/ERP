@@ -104,16 +104,19 @@ public class WithholdingService {
     @Transactional(propagation = Propagation.MANDATORY)
     public Withheld withhold(Actor a, String paymentId) {
         var p = s.one(
-                "SELECT p.*,s.name AS supplier_name FROM supplier_payments p JOIN partners s ON s.tenant_id=p.tenant_id AND s.id=p.supplier_id WHERE p.tenant_id=? AND p.id=?",
+                "SELECT p.*,s.name AS supplier_name FROM supplier_payments p JOIN partners s ON s.tenant_id=p.tenant_id AND s.id=p.supplier_id WHERE p.tenant_id=? AND in_company(p.company_id) AND p.id=?",
                 a.tenant(),
                 paymentId);
         require(
-                s.list("SELECT 1 FROM wht_certificates WHERE tenant_id=? AND payment_id=?", a.tenant(), paymentId)
+                s.list(
+                                "SELECT 1 FROM wht_certificates WHERE tenant_id=? AND in_company(wht_certificates.company_id) AND payment_id=?",
+                                a.tenant(),
+                                paymentId)
                         .isEmpty(),
                 "Tax was already withheld from payment " + p.get("number"));
         var allocations = new ArrayList<Allocation>();
         for (var l : s.list(
-                "SELECT line_no,invoice_id,amount FROM supplier_payment_lines WHERE tenant_id=? AND payment_id=? ORDER BY line_no",
+                "SELECT line_no,invoice_id,amount FROM supplier_payment_lines WHERE tenant_id=? AND in_company(supplier_payment_lines.company_id) AND payment_id=? ORDER BY line_no",
                 a.tenant(),
                 paymentId))
             allocations.add(
@@ -196,13 +199,13 @@ public class WithholdingService {
     @Transactional(propagation = Propagation.MANDATORY)
     public Withheld reverse(Actor a, String paymentId, LocalDate date, String reason) {
         var rows = s.list(
-                "SELECT * FROM wht_certificates WHERE tenant_id=? AND payment_id=? AND status='ISSUED' FOR UPDATE",
+                "SELECT * FROM wht_certificates WHERE tenant_id=? AND in_company(wht_certificates.company_id) AND payment_id=? AND status='ISSUED' FOR UPDATE",
                 a.tenant(),
                 paymentId);
         if (rows.isEmpty()) return Withheld.none();
         var cert = rows.getFirst();
         for (var l : s.list(
-                "SELECT * FROM tax_lines WHERE tenant_id=? AND source_type=? AND source_id=? ORDER BY line_no",
+                "SELECT * FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND source_type=? AND source_id=? ORDER BY line_no",
                 a.tenant(),
                 SOURCE,
                 paymentId))
@@ -322,7 +325,7 @@ public class WithholdingService {
         BigDecimal base = BigDecimal.ZERO;
         for (var l : allocations) {
             var invoice = s.one(
-                    "SELECT id,number,supplier_reference,supplier_id,amount,total_amount FROM supplier_invoices WHERE tenant_id=? AND id=?",
+                    "SELECT id,number,supplier_reference,supplier_id,amount,total_amount FROM supplier_invoices WHERE tenant_id=? AND in_company(supplier_invoices.company_id) AND id=?",
                     tenant,
                     l.invoiceId());
             require(
@@ -451,7 +454,7 @@ public class WithholdingService {
     private String nextNumber(Actor a, int year) {
         String prefix = "WHT-" + year + "-";
         Integer last = s.db().queryForObject(
-                        "SELECT COALESCE(MAX(substring(number from 10)::int),0) FROM wht_certificates WHERE tenant_id=? AND number LIKE ?",
+                        "SELECT COALESCE(MAX(substring(number from 10)::int),0) FROM wht_certificates WHERE tenant_id=? AND in_company(wht_certificates.company_id) AND number LIKE ?",
                         Integer.class,
                         a.tenant(),
                         prefix + "%");

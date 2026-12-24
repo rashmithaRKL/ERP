@@ -649,7 +649,10 @@ public class ItemService {
 
     /** True when stock has moved for the item (the ledger stores base units). */
     boolean moved(Actor a, String id) {
-        return !s.list("SELECT 1 FROM stock_ledger WHERE tenant_id=? AND item_id=? LIMIT 1", a.tenant(), id)
+        return !s.list(
+                        "SELECT 1 FROM stock_ledger WHERE tenant_id=? AND in_company(stock_ledger.company_id) AND item_id=? LIMIT 1",
+                        a.tenant(),
+                        id)
                 .isEmpty();
     }
 

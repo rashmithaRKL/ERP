@@ -153,8 +153,10 @@ public class UnitCodeService {
                 SELECT l.id,l.number,l.warehouse_id,COALESCE(b.quantity,0) AS on_hand,
                        (SELECT COUNT(*) FROM serial_units u
                         WHERE u.tenant_id=l.tenant_id AND u.lot_id=l.id AND u.status<>'SOLD') AS registered
-                FROM lots l LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                WHERE l.tenant_id=? AND l.item_id=? AND l.status<>'REJECTED' AND (?::text IS NULL OR l.warehouse_id=?)
+                FROM lots l
+                LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND l.status<>'REJECTED'
+                  AND (?::text IS NULL OR l.warehouse_id=?)
                   AND COALESCE(b.quantity,0)>0
                 ORDER BY (l.status<>'RELEASED'),l.expiry_date NULLS LAST,l.created_at,l.id
                 FOR UPDATE OF l""", a.tenant(), itemId, warehouse, warehouse)) {

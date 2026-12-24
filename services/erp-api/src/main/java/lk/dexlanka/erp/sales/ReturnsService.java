@@ -38,12 +38,12 @@ public class ReturnsService {
                     SELECT d.*,so.number AS order_number,sol.line_no,l.item_id,l.warehouse_id,w.kind AS warehouse_kind,
                            i.uom,i.sku
                     FROM deliveries d
-                    JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
-                    JOIN sales_order_lines sol ON sol.tenant_id=d.tenant_id AND sol.id=d.sales_order_line_id
-                    JOIN lots l ON l.tenant_id=d.tenant_id AND l.id=d.lot_id
+                    JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
+                    JOIN sales_order_lines sol ON sol.tenant_id=d.tenant_id AND in_company(sol.company_id) AND sol.id=d.sales_order_line_id
+                    JOIN lots l ON l.tenant_id=d.tenant_id AND in_company(l.company_id) AND l.id=d.lot_id
                     JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    WHERE d.tenant_id=? AND d.id=?
+                    WHERE d.tenant_id=? AND in_company(d.company_id) AND d.id=?
                     FOR UPDATE OF d""", a.tenant(), deliveryId);
             s.quantity(str(d, "uom"), c.quantity());
             BigDecimal shipped = dec(d.get("quantity"));
@@ -53,7 +53,7 @@ public class ReturnsService {
                     "Return exceeds the delivered quantity not yet returned ("
                             + returnable.stripTrailingZeros().toPlainString() + " " + d.get("uom") + ")");
             var prior = s.one(
-                    "SELECT COALESCE(SUM(cost_amount),0) AS cost,COALESCE(SUM(credit_amount),0) AS credit FROM customer_returns WHERE tenant_id=? AND delivery_id=?",
+                    "SELECT COALESCE(SUM(cost_amount),0) AS cost,COALESCE(SUM(credit_amount),0) AS credit FROM customer_returns WHERE tenant_id=? AND in_company(customer_returns.company_id) AND delivery_id=?",
                     a.tenant(),
                     deliveryId);
             // Returning the rest of a delivery reverses exactly what remains, so rounding never leaves a residual.

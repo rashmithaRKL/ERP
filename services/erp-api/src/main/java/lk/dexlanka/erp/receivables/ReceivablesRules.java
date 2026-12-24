@@ -131,7 +131,7 @@ final class ReceivablesRules {
     static String settle(
             Store s, Actor a, String invoiceId, BigDecimal paid, BigDecimal credited, BigDecimal writtenOff) {
         var inv = s.one(
-                "SELECT gross_amount,credited_amount,paid_amount,written_off_amount FROM customer_invoices WHERE tenant_id=? AND id=?",
+                "SELECT gross_amount,credited_amount,paid_amount,written_off_amount FROM customer_invoices WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND id=?",
                 a.tenant(),
                 invoiceId);
         BigDecimal newPaid = dec(inv.get("paid_amount")).add(paid);
@@ -191,7 +191,7 @@ final class ReceivablesRules {
     static List<Map<String, Object>> openInvoices(Store s, Actor a, String customerId, LocalDate date) {
         return s.list("""
                 SELECT id,number,invoice_date,due_date,open_amount FROM customer_invoices
-                WHERE tenant_id=? AND customer_id=? AND status IN ('POSTED','PARTLY_PAID') AND open_amount>0
+                WHERE tenant_id=? AND in_company(customer_invoices.company_id) AND customer_id=? AND status IN ('POSTED','PARTLY_PAID') AND open_amount>0
                   AND invoice_date<=?
                 ORDER BY due_date,invoice_date,number
                 FOR UPDATE""", a.tenant(), customerId, date);

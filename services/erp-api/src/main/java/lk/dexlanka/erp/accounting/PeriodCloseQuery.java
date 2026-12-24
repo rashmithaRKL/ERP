@@ -146,7 +146,7 @@ public class PeriodCloseQuery {
         a.allow(FINANCE);
         var info = s.one("""
                 SELECT CURRENT_DATE::text AS today,
-                       (SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND closed) AS latest_closed""", a.tenant());
+                       (SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed) AS latest_closed""", a.tenant());
         LocalDate today = LocalDate.parse(str(info, "today"));
         LocalDate latest = info.get("latest_closed") == null ? null : LocalDate.parse(str(info, "latest_closed"));
         var ends = new TreeMap<LocalDate, Map<String, Object>>();
@@ -154,7 +154,7 @@ public class PeriodCloseQuery {
                 SELECT x.end_date::text AS end_date,x.start_date::text AS start_date,x.closed,x.closed_at,x.reopened_at,
                        (SELECT name FROM users u WHERE u.id=x.closed_by) AS closed_by_name
                 FROM (SELECT p.*,lag(p.end_date) OVER (ORDER BY p.end_date)+1 AS start_date
-                      FROM financial_periods p WHERE p.tenant_id=?) x
+                      FROM financial_periods p WHERE p.tenant_id=? AND in_company(p.company_id)) x
                 ORDER BY x.end_date DESC
                 LIMIT 36""", a.tenant())) {
             var item = new LinkedHashMap<String, Object>();
@@ -174,7 +174,7 @@ public class PeriodCloseQuery {
             month = month.withDayOfMonth(month.lengthOfMonth());
         }
         for (var r : s.list(
-                "SELECT DISTINCT period_end::text AS end_date FROM period_close_signoffs WHERE tenant_id=? ORDER BY 1 DESC LIMIT 24",
+                "SELECT DISTINCT period_end::text AS end_date FROM period_close_signoffs WHERE tenant_id=? AND in_company(period_close_signoffs.company_id) ORDER BY 1 DESC LIMIT 24",
                 a.tenant())) {
             LocalDate end = LocalDate.parse(str(r, "end_date"));
             if (latest == null || end.isAfter(latest)) ends.putIfAbsent(end, open(end));
@@ -182,7 +182,7 @@ public class PeriodCloseQuery {
         var progress = new HashMap<String, Map<String, Object>>();
         for (var r : s.list("""
                 SELECT period_end::text AS end_date,COUNT(*) FILTER (WHERE done) AS done
-                FROM period_close_signoffs WHERE tenant_id=? GROUP BY period_end""", a.tenant())) progress.put(str(r, "end_date"), r);
+                FROM period_close_signoffs WHERE tenant_id=? AND in_company(period_close_signoffs.company_id) GROUP BY period_end""", a.tenant())) progress.put(str(r, "end_date"), r);
         long activeTasks = s.db().queryForObject(
                         "SELECT COUNT(*) FROM period_close_tasks WHERE tenant_id=? AND active", Long.class, a.tenant());
         var items = new ArrayList<Map<String, Object>>();
@@ -272,7 +272,7 @@ public class PeriodCloseQuery {
                 SELECT c.id,c.period_start::text AS period_start,c.period_end::text AS period_end,c.checks::text AS checks,
                        c.warnings,c.tasks_done,c.tasks_total,c.note,c.closed_at,u.name AS closed_by,c.override_id
                 FROM period_closings c LEFT JOIN users u ON u.id=c.closed_by
-                WHERE c.tenant_id=? AND c.period_end=? ORDER BY c.closed_at DESC LIMIT 1""", a.tenant(), cl.period().end());
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND c.period_end=? ORDER BY c.closed_at DESC LIMIT 1""", a.tenant(), cl.period().end());
         if (closings.isEmpty()) out.put("closing", null);
         else {
             var closing = new LinkedHashMap<String, Object>(closings.getFirst());
@@ -290,7 +290,7 @@ public class PeriodCloseQuery {
         return Map.of("items", s.list("""
                 SELECT t.id,t.label,t.description,t.required,t.position,t.active,t.created_at,t.updated_at,
                        (SELECT name FROM users u WHERE u.id=t.updated_by) AS updated_by_name,
-                       (SELECT COUNT(*) FROM period_close_signoffs o WHERE o.tenant_id=t.tenant_id AND o.task_id=t.id AND o.done) AS times_done
+                       (SELECT COUNT(*) FROM period_close_signoffs o WHERE o.tenant_id=t.tenant_id AND in_company(o.company_id) AND o.task_id=t.id AND o.done) AS times_done
                 FROM period_close_tasks t WHERE t.tenant_id=?
                 ORDER BY t.active DESC,t.position,t.label""", a.tenant()));
     }
@@ -300,15 +300,15 @@ public class PeriodCloseQuery {
     Period period(Actor a, LocalDate end) {
         var r = s.one("""
                 SELECT CURRENT_DATE::text AS today,
-                       (SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND closed) AS latest_closed,
-                       (SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND end_date<?) AS previous_end,
-                       (SELECT MIN(end_date)::text FROM financial_periods WHERE tenant_id=? AND NOT closed AND end_date<?) AS reopened_earlier,
-                       (SELECT MIN(end_date)::text FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?) AS covered_by""", a.tenant(), a.tenant(), end, a.tenant(), end, a.tenant(), end);
+                       (SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed) AS latest_closed,
+                       (SELECT MAX(end_date)::text FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND end_date<?) AS previous_end,
+                       (SELECT MIN(end_date)::text FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND NOT closed AND end_date<?) AS reopened_earlier,
+                       (SELECT MIN(end_date)::text FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?) AS covered_by""", a.tenant(), a.tenant(), end, a.tenant(), end, a.tenant(), end);
         var rows = s.list("""
                 SELECT p.closed,p.closed_at,p.reopened_at,p.reopen_reason,
                        (SELECT name FROM users u WHERE u.id=p.closed_by) AS closed_by_name,
                        (SELECT name FROM users u WHERE u.id=p.reopened_by) AS reopened_by_name
-                FROM financial_periods p WHERE p.tenant_id=? AND p.end_date=?""", a.tenant(), end);
+                FROM financial_periods p WHERE p.tenant_id=? AND in_company(p.company_id) AND p.end_date=?""", a.tenant(), end);
         var row = rows.isEmpty() ? null : rows.getFirst();
         LocalDate covered = optional(r.get("covered_by"));
         String status = covered != null ? "CLOSED" : row != null ? "REOPENED" : "OPEN";
@@ -659,13 +659,13 @@ public class PeriodCloseQuery {
                 SELECT COUNT(*) FILTER (WHERE x.net>0) AS n,COALESCE(SUM(x.net),0) AS amount FROM (
                   SELECT d.revenue_amount
                          - COALESCE((SELECT SUM(r.credit_amount) FROM customer_returns r
-                                     WHERE r.tenant_id=d.tenant_id AND r.delivery_id=d.id
+                                     WHERE r.tenant_id=d.tenant_id AND in_company(r.company_id) AND r.delivery_id=d.id
                                        AND (r.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0) AS net
-                  FROM deliveries d JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
-                  WHERE d.tenant_id=:t AND (d.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e
+                  FROM deliveries d JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
+                  WHERE d.tenant_id=:t AND in_company(d.company_id) AND (d.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e
                     AND NOT EXISTS (SELECT 1 FROM customer_invoice_lines l
-                                    JOIN customer_invoices i ON i.tenant_id=l.tenant_id AND i.id=l.invoice_id
-                                    WHERE l.tenant_id=d.tenant_id AND l.delivery_id=d.id AND NOT l.cancelled
+                                    JOIN customer_invoices i ON i.tenant_id=l.tenant_id AND in_company(i.company_id) AND i.id=l.invoice_id
+                                    WHERE l.tenant_id=d.tenant_id AND in_company(l.company_id) AND l.delivery_id=d.id AND NOT l.cancelled
                                       AND i.posted_at IS NOT NULL AND i.invoice_date<=:e)) x""", p);
         long delivered = ((Number) deliveries.get("n")).longValue();
         checks.add(check(
@@ -689,13 +689,13 @@ public class PeriodCloseQuery {
                 SELECT COUNT(*) FROM (
                   SELECT r.value_amount
                          - COALESCE((SELECT SUM(l.matched_amount) FROM supplier_invoice_lines l
-                                     JOIN supplier_invoices si ON si.tenant_id=l.tenant_id AND si.id=l.invoice_id
-                                     WHERE l.tenant_id=r.tenant_id AND l.receipt_id=r.id AND si.posting_date<=:e),0)
+                                     JOIN supplier_invoices si ON si.tenant_id=l.tenant_id AND in_company(si.company_id) AND si.id=l.invoice_id
+                                     WHERE l.tenant_id=r.tenant_id AND in_company(l.company_id) AND l.receipt_id=r.id AND si.posting_date<=:e),0)
                          - COALESCE((SELECT SUM(sr.clearing_amount) FROM supplier_returns sr
-                                     WHERE sr.tenant_id=r.tenant_id AND sr.receipt_id=r.id
+                                     WHERE sr.tenant_id=r.tenant_id AND in_company(sr.company_id) AND sr.receipt_id=r.id
                                        AND (sr.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0) AS open
-                  FROM receipts r JOIN lots lt ON lt.tenant_id=r.tenant_id AND lt.id=r.lot_id
-                  WHERE r.tenant_id=:t AND lt.status<>'REJECTED' AND (r.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e) x
+                  FROM receipts r JOIN lots lt ON lt.tenant_id=r.tenant_id AND in_company(lt.company_id) AND lt.id=r.lot_id
+                  WHERE r.tenant_id=:t AND in_company(r.company_id) AND lt.status<>'REJECTED' AND (r.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e) x
                 WHERE x.open>0.000001""", p, Long.class);
         checks.add(check(
                 "GRNI_OPEN",
@@ -717,13 +717,13 @@ public class PeriodCloseQuery {
                   SELECT r.amount
                          - CASE WHEN r.reversed_on IS NOT NULL AND r.reversed_on<=:e THEN r.amount ELSE 0 END
                          - COALESCE((SELECT SUM(x.amount) FROM customer_receipt_allocations x
-                                     WHERE x.tenant_id=r.tenant_id AND x.receipt_id=r.id AND x.allocated_on<=:e),0)
+                                     WHERE x.tenant_id=r.tenant_id AND in_company(x.company_id) AND x.receipt_id=r.id AND x.allocated_on<=:e),0)
                          - COALESCE((SELECT SUM(f.amount) FROM customer_refunds f
-                                     WHERE f.tenant_id=r.tenant_id AND f.receipt_id=r.id AND f.refund_date<=:e),0)
+                                     WHERE f.tenant_id=r.tenant_id AND in_company(f.company_id) AND f.receipt_id=r.id AND f.refund_date<=:e),0)
                          + COALESCE((SELECT SUM(f.amount) FROM customer_refunds f
-                                     WHERE f.tenant_id=r.tenant_id AND f.receipt_id=r.id AND f.status='REVERSED'
+                                     WHERE f.tenant_id=r.tenant_id AND in_company(f.company_id) AND f.receipt_id=r.id AND f.status='REVERSED'
                                        AND f.reversed_on<=:e),0) AS open
-                  FROM customer_receipts r WHERE r.tenant_id=:t AND r.receipt_date<=:e) x""", p);
+                  FROM customer_receipts r WHERE r.tenant_id=:t AND in_company(r.company_id) AND r.receipt_date<=:e) x""", p);
         long customers = ((Number) customer.get("n")).longValue();
         checks.add(check(
                 "CUSTOMER_ADVANCES",
@@ -744,10 +744,10 @@ public class PeriodCloseQuery {
         var supplier = named.queryForMap("""
                 SELECT COUNT(*) FILTER (WHERE x.open>0) AS n,COALESCE(SUM(x.open),0) AS amount FROM (
                   SELECT p.amount - COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                                              WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id
+                                              WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id
                                                 AND x.allocation_date<=:e),0) AS open
                   FROM supplier_payments p
-                  WHERE p.tenant_id=:t AND p.payment_date<=:e
+                  WHERE p.tenant_id=:t AND in_company(p.company_id) AND p.payment_date<=:e
                     AND (p.status='POSTED' OR (p.status='REVERSED' AND p.reversal_date>:e))) x""", p);
         long suppliers = ((Number) supplier.get("n")).longValue();
         checks.add(check(
@@ -775,7 +775,7 @@ public class PeriodCloseQuery {
                   SELECT g.code,COALESCE(SUM(l.debit-l.credit),0) AS balance
                   FROM gl_accounts g
                   LEFT JOIN (journal_lines l JOIN journal_entries e
-                             ON e.tenant_id=l.tenant_id AND e.id=l.entry_id AND e.posting_date<=:e)
+                             ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id AND e.posting_date<=:e)
                          ON l.tenant_id=g.tenant_id AND l.account=g.code
                   WHERE g.tenant_id=:t AND g.needs_review AND g.active
                   GROUP BY g.code) b
@@ -811,7 +811,7 @@ public class PeriodCloseQuery {
                        (SELECT name FROM users u WHERE u.id=o.done_by) AS done_by_name,
                        (SELECT name FROM users u WHERE u.id=o.updated_by) AS updated_by_name
                 FROM period_close_tasks t
-                LEFT JOIN period_close_signoffs o ON o.tenant_id=t.tenant_id AND o.task_id=t.id AND o.period_end=?
+                LEFT JOIN period_close_signoffs o ON o.tenant_id=t.tenant_id AND in_company(o.company_id) AND o.task_id=t.id AND o.period_end=?
                 WHERE t.tenant_id=? AND (t.active OR o.id IS NOT NULL)
                 ORDER BY t.position,t.label""", period.end(), a.tenant());
         var out = new ArrayList<Map<String, Object>>();

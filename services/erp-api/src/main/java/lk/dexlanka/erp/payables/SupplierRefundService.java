@@ -181,7 +181,9 @@ public class SupplierRefundService {
                             new Store.JournalLine(credit, money(amount), BigDecimal.ZERO, null),
                             new Store.JournalLine(str(r, "settlement_account"), BigDecimal.ZERO, money(amount), null)));
             var allocation = s.one(
-                    "SELECT * FROM payable_allocations WHERE tenant_id=? AND refund_id=? AND amount>0", a.tenant(), id);
+                    "SELECT * FROM payable_allocations WHERE tenant_id=? AND in_company(payable_allocations.company_id) AND refund_id=? AND amount>0",
+                    a.tenant(),
+                    id);
             s.db().update(
                             """
                             INSERT INTO payable_allocations(id,tenant_id,supplier_id,source_type,payment_id,debit_note_id,refund_id,
@@ -220,45 +222,57 @@ public class SupplierRefundService {
     BigDecimal debitBalance(Actor a, String supplierId) {
         return dec(s.one("""
                         SELECT COALESCE((SELECT SUM(n.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                                   WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id),0))
-                                FROM supplier_debit_notes n WHERE n.tenant_id=? AND n.supplier_id=?),0)
+                                   WHERE x.tenant_id=n.tenant_id AND in_company(x.company_id) AND x.debit_note_id=n.id),0))
+                                FROM supplier_debit_notes n WHERE n.tenant_id=? AND in_company(n.company_id) AND n.supplier_id=?),0)
                              - COALESCE((SELECT SUM(""" + PayablesRules.OPEN_SQL + """
-                                ) FROM supplier_invoices si WHERE si.tenant_id=? AND si.supplier_id=?),0) AS balance""", a.tenant(), supplierId, a.tenant(), supplierId)
+                                ) FROM supplier_invoices si WHERE si.tenant_id=? AND in_company(si.company_id) AND si.supplier_id=?),0) AS balance""", a.tenant(), supplierId, a.tenant(), supplierId)
                 .get("balance"));
     }
 
     private Map<String, Object> lockedPayment(Actor a, String id) {
-        s.one("SELECT id FROM supplier_payments WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        s.one(
+                "SELECT id FROM supplier_payments WHERE tenant_id=? AND in_company(supplier_payments.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
         return s.one("""
                 SELECT p.*,p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                    WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id),0) AS open_amount
-                FROM supplier_payments p WHERE p.tenant_id=? AND p.id=?""", a.tenant(), id);
+                    WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id),0) AS open_amount
+                FROM supplier_payments p WHERE p.tenant_id=? AND in_company(p.company_id) AND p.id=?""", a.tenant(), id);
     }
 
     private Map<String, Object> lockedNote(Actor a, String id) {
-        s.one("SELECT id FROM supplier_debit_notes WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        s.one(
+                "SELECT id FROM supplier_debit_notes WHERE tenant_id=? AND in_company(supplier_debit_notes.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
         return s.one("""
                 SELECT n.*,n.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x
-                    WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id),0) AS open_amount
-                FROM supplier_debit_notes n WHERE n.tenant_id=? AND n.id=?""", a.tenant(), id);
+                    WHERE x.tenant_id=n.tenant_id AND in_company(x.company_id) AND x.debit_note_id=n.id),0) AS open_amount
+                FROM supplier_debit_notes n WHERE n.tenant_id=? AND in_company(n.company_id) AND n.id=?""", a.tenant(), id);
     }
 
     private Map<String, Object> locked(Actor a, String id) {
-        s.one("SELECT id FROM supplier_refunds WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
-        return s.one("SELECT * FROM supplier_refunds WHERE tenant_id=? AND id=?", a.tenant(), id);
+        s.one(
+                "SELECT id FROM supplier_refunds WHERE tenant_id=? AND in_company(supplier_refunds.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
+        return s.one(
+                "SELECT * FROM supplier_refunds WHERE tenant_id=? AND in_company(supplier_refunds.company_id) AND id=?",
+                a.tenant(),
+                id);
     }
 
     private Map<String, Object> result(Actor a, String id) {
         var r = s.one("""
                 SELECT r.id,r.number,r.status,r.amount,r.source_type,
                        CASE WHEN r.source_type='ADVANCE'
-                            THEN p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x WHERE x.tenant_id=p.tenant_id AND x.payment_id=p.id),0)
-                            ELSE n.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x WHERE x.tenant_id=n.tenant_id AND x.debit_note_id=n.id),0)
+                            THEN p.amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x WHERE x.tenant_id=p.tenant_id AND in_company(x.company_id) AND x.payment_id=p.id),0)
+                            ELSE n.total_amount-COALESCE((SELECT SUM(x.amount) FROM payable_allocations x WHERE x.tenant_id=n.tenant_id AND in_company(x.company_id) AND x.debit_note_id=n.id),0)
                        END AS source_open
                 FROM supplier_refunds r
-                LEFT JOIN supplier_payments p ON p.tenant_id=r.tenant_id AND p.id=r.payment_id
-                LEFT JOIN supplier_debit_notes n ON n.tenant_id=r.tenant_id AND n.id=r.debit_note_id
-                WHERE r.tenant_id=? AND r.id=?""", a.tenant(), id);
+                LEFT JOIN supplier_payments p ON p.tenant_id=r.tenant_id AND in_company(p.company_id) AND p.id=r.payment_id
+                LEFT JOIN supplier_debit_notes n ON n.tenant_id=r.tenant_id AND in_company(n.company_id) AND n.id=r.debit_note_id
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?""", a.tenant(), id);
         var out = new LinkedHashMap<String, Object>();
         out.put("id", id);
         out.put("number", r.get("number"));

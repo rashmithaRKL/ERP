@@ -41,8 +41,8 @@ final class PosTransferReconciliation {
     static Line pending(NamedParameterJdbcTemplate named, MapSqlParameterSource p) {
         BigDecimal balance = dec(named.queryForObject("""
                 SELECT COALESCE(SUM(l.debit-l.credit),0)
-                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=:t AND l.account='POS_TRANSFER_CLEARING' AND e.posting_date<=:d""", p, BigDecimal.class));
+                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=:t AND in_company(l.company_id) AND l.account='POS_TRANSFER_CLEARING' AND e.posting_date<=:d""", p, BigDecimal.class));
         boolean used = !named.queryForList(
                         "SELECT 1 FROM pos_bank_transfers WHERE tenant_id=:t AND business_date<=:d LIMIT 1", p)
                 .isEmpty();

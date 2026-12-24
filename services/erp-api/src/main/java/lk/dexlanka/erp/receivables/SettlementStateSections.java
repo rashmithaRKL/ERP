@@ -47,19 +47,19 @@ class SettlementStateSections implements StateContributor {
                        COUNT(*) FILTER (WHERE w.status='SUBMITTED' AND ? AND w.created_by<>? AND w.updated_by<>?
                                           AND w.submitted_by<>?) AS write_offs_awaiting_my_approval,
                        COUNT(*) FILTER (WHERE w.status='DRAFT') AS write_off_drafts
-                FROM customer_write_offs w WHERE w.tenant_id=?""", approver, a.id(), a.id(), a.id(), a.tenant()));
+                FROM customer_write_offs w WHERE w.tenant_id=? AND in_company(w.company_id)""", approver, a.id(), a.id(), a.id(), a.tenant()));
         out.putAll(s.one("""
                 SELECT COUNT(*) AS refundable_advances,COALESCE(SUM(unallocated_amount),0) AS refundable_amount
-                FROM customer_receipts WHERE tenant_id=? AND status='POSTED' AND unallocated_amount>0 AND receipt_date<?""", a.tenant(), cutoff));
+                FROM customer_receipts WHERE tenant_id=? AND in_company(customer_receipts.company_id) AND status='POSTED' AND unallocated_amount>0 AND receipt_date<?""", a.tenant(), cutoff));
         out.put("refundable_after_days", REFUNDABLE_AFTER_DAYS);
         out.put("awaiting", approver ? s.list("""
                                 SELECT w.id,w.number,w.amount,w.write_off_date::text AS write_off_date,w.submitted_at,
                                        i.number AS invoice_number,p.name AS customer,
                                        (SELECT name FROM users u WHERE u.id=w.submitted_by) AS submitted_by_name
                                 FROM customer_write_offs w
-                                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND i.id=w.invoice_id
+                                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND in_company(i.company_id) AND i.id=w.invoice_id
                                 JOIN partners p ON p.tenant_id=w.tenant_id AND p.id=w.customer_id
-                                WHERE w.tenant_id=? AND w.status='SUBMITTED' AND w.created_by<>? AND w.updated_by<>?
+                                WHERE w.tenant_id=? AND in_company(w.company_id) AND w.status='SUBMITTED' AND w.created_by<>? AND w.updated_by<>?
                                   AND w.submitted_by<>?
                                 ORDER BY w.submitted_at,w.id
                                 LIMIT 5""", a.tenant(), a.id(), a.id(), a.id()) : List.of());
@@ -67,7 +67,7 @@ class SettlementStateSections implements StateContributor {
                         SELECT r.id,r.number,r.customer_id,p.name AS customer,r.receipt_date::text AS receipt_date,
                                r.unallocated_amount,?::date-r.receipt_date AS days_held
                         FROM customer_receipts r JOIN partners p ON p.tenant_id=r.tenant_id AND p.id=r.customer_id
-                        WHERE r.tenant_id=? AND r.status='POSTED' AND r.unallocated_amount>0 AND r.receipt_date<?
+                        WHERE r.tenant_id=? AND in_company(r.company_id) AND r.status='POSTED' AND r.unallocated_amount>0 AND r.receipt_date<?
                         ORDER BY r.receipt_date,r.number
                         LIMIT 5""", Store.today(), a.tenant(), cutoff));
         return out;

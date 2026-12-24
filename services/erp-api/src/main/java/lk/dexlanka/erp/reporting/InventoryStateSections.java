@@ -27,9 +27,9 @@ class InventoryStateSections implements StateContributor {
                 SELECT l.*,i.name AS item,i.sku,i.uom,b.quantity,b.reserved,b.value_amount,w.name AS warehouse
                 FROM lots l
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
+                JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                 JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
-                WHERE l.tenant_id=?
+                WHERE l.tenant_id=? AND in_company(l.company_id)
                 ORDER BY l.created_at DESC
                 LIMIT ?""", r.tenant(), limit);
     }

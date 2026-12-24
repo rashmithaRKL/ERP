@@ -125,7 +125,7 @@ public class PayablesDemoSeed implements ApplicationRunner {
         orders.approve(admin, po, "demo-v27-po-approve");
         String line = str(
                 s.one(
-                        "SELECT id FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=? AND line_no=1",
+                        "SELECT id FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND purchase_order_id=? AND line_no=1",
                         T,
                         po),
                 "id");
@@ -144,8 +144,12 @@ public class PayablesDemoSeed implements ApplicationRunner {
                 "demo-v27-receipt");
         @SuppressWarnings("unchecked")
         var receipt = ((List<Map<String, Object>>) received.get("receipts")).getFirst();
-        String inspection =
-                str(s.one("SELECT id FROM inspections WHERE tenant_id=? AND lot_id=?", T, receipt.get("lotId")), "id");
+        String inspection = str(
+                s.one(
+                        "SELECT id FROM inspections WHERE tenant_id=? AND in_company(inspections.company_id) AND lot_id=?",
+                        T,
+                        receipt.get("lotId")),
+                "id");
         quality.inspect(
                 DemoPersonas.QUALITY,
                 inspection,

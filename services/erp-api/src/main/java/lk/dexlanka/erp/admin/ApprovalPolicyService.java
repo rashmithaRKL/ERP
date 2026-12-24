@@ -187,7 +187,7 @@ public class ApprovalPolicyService {
         var fallback = defaults(documentType);
         var rows = s.list("""
                 SELECT p.*,u.name AS updated_by_name FROM approval_policies p LEFT JOIN users u ON u.id=p.updated_by
-                WHERE p.tenant_id=? AND p.document_type=?""", tenant, documentType);
+                WHERE p.tenant_id=? AND in_company(p.company_id) AND p.document_type=?""", tenant, documentType);
         if (rows.isEmpty()) return fallback;
         var r = rows.getFirst();
         return new Policy(
@@ -323,7 +323,7 @@ public class ApprovalPolicyService {
         s.db().update("""
                         INSERT INTO approval_policies(tenant_id,document_type,approval_required,amount_threshold,approver_roles,updated_by,updated_at)
                         VALUES(?,?,?,?,?,?,now())
-                        ON CONFLICT (tenant_id,document_type) DO UPDATE
+                        ON CONFLICT (tenant_id,company_id,document_type) DO UPDATE
                         SET approval_required=EXCLUDED.approval_required,amount_threshold=EXCLUDED.amount_threshold,
                             approver_roles=EXCLUDED.approver_roles,updated_by=EXCLUDED.updated_by,updated_at=now()""", a.tenant(), documentType, required, threshold, String.join(",", roles), a.id());
     }

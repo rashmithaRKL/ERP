@@ -28,6 +28,10 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Schedule read model (V13). ADMIN and PLANNER read every run; other roles read only the published run (its Gantt,
  * late orders, capacity load), the "next operations" of a work center and an order's projected completion.
+ *
+ * <p>MB-28a: a run schedules the whole plant (the work centers are shared by the companies of the tenant), but every
+ * order, operation and pin it shows belongs to the session company; another company's operations appear on the Gantt
+ * only as booked time ({@code COMPANY} blocks) and in the capacity load, and its orders answer 404.
  */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -144,10 +148,10 @@ public class ScheduleQuery {
                                e.minutes AS current_estimate,p.number AS parent_number,
                                (SELECT COUNT(*) FROM schedule_run_operations x WHERE x.tenant_id=ro.tenant_id AND x.run_id=ro.run_id AND x.order_id=ro.order_id) AS operations
                         FROM schedule_run_orders ro
-                        JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND o.id=ro.order_id
+                        JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND in_company(o.company_id) AND o.id=ro.order_id
                         JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
                         JOIN machines m ON m.tenant_id=o.tenant_id AND m.id=o.machine_id
-                        LEFT JOIN manufacturing_orders p ON p.tenant_id=o.tenant_id AND p.id=ro.parent_order_id
+                        LEFT JOIN manufacturing_orders p ON p.tenant_id=o.tenant_id AND in_company(p.company_id) AND p.id=ro.parent_order_id
                         LEFT JOIN schedule_estimates e ON e.tenant_id=ro.tenant_id AND e.order_id=ro.order_id
                         WHERE ro.tenant_id=? AND ro.run_id=?
                         ORDER BY ro.sequence""", a.tenant(), id));
@@ -158,7 +162,7 @@ public class ScheduleQuery {
                         JOIN schedule_pins p ON p.tenant_id=x.tenant_id AND p.id=x.pin_id
                         JOIN machines m ON m.tenant_id=x.tenant_id AND m.id=x.machine_id
                         JOIN machines pm ON pm.tenant_id=p.tenant_id AND pm.id=p.machine_id
-                        JOIN manufacturing_orders o ON o.tenant_id=x.tenant_id AND o.id=x.order_id
+                        JOIN manufacturing_orders o ON o.tenant_id=x.tenant_id AND in_company(o.company_id) AND o.id=x.order_id
                         WHERE x.tenant_id=? AND x.run_id=? AND x.pin_id IS NOT NULL
                         ORDER BY p.start_at,x.id""", a.tenant(), id));
         return out;
@@ -191,11 +195,11 @@ public class ScheduleQuery {
                        o.number AS order_number,o.status AS order_status,o.priority,o.due_date,i.name AS product,i.sku,
                        COALESCE(op.status,o.status) AS current_status,ro.late AS order_late,ro.projected_end
                 FROM schedule_run_operations x
-                JOIN manufacturing_orders o ON o.tenant_id=x.tenant_id AND o.id=x.order_id
+                JOIN manufacturing_orders o ON o.tenant_id=x.tenant_id AND in_company(o.company_id) AND o.id=x.order_id
                 JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
                 JOIN machines pm ON pm.tenant_id=x.tenant_id AND pm.id=x.planned_machine_id
                 JOIN schedule_run_orders ro ON ro.tenant_id=x.tenant_id AND ro.run_id=x.run_id AND ro.order_id=x.order_id
-                LEFT JOIN mo_operations op ON op.tenant_id=x.tenant_id AND op.id=x.operation_id
+                LEFT JOIN mo_operations op ON op.tenant_id=x.tenant_id AND in_company(op.company_id) AND op.id=x.operation_id
                 WHERE x.tenant_id=? AND x.run_id=? AND x.end_at>=? AND x.start_at<?
                 ORDER BY x.machine_id,x.start_at,x.id""", a.tenant(), id, windowStart, windowEnd)) {
             var row = new LinkedHashMap<String, Object>(bar);
@@ -209,6 +213,16 @@ public class ScheduleQuery {
                 id,
                 windowStart,
                 windowEnd))
+            blocks.computeIfAbsent(str(b, "machine_id"), k -> new ArrayList<>()).add(b);
+        // MB-28a: work centers are shared by the companies of the tenant; another company's operations show as booked
+        // time without their order.
+        for (var b : s.list("""
+                SELECT x.id,x.machine_id,'COMPANY' AS kind,'Other company' AS reference,
+                       'Booked by another company' AS label,x.start_at,x.end_at,false AS assumed_end
+                FROM schedule_run_operations x
+                JOIN manufacturing_orders o ON o.tenant_id=x.tenant_id AND NOT in_company(o.company_id) AND o.id=x.order_id
+                WHERE x.tenant_id=? AND x.run_id=? AND x.end_at>? AND x.start_at<?
+                ORDER BY x.machine_id,x.start_at,x.id""", a.tenant(), id, windowStart, windowEnd))
             blocks.computeIfAbsent(str(b, "machine_id"), k -> new ArrayList<>()).add(b);
         var rows = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < machines.size(); i++) {
@@ -281,7 +295,7 @@ public class ScheduleQuery {
                 SELECT ro.order_id,ro.priority,ro.due_date,ro.due_end,ro.projected_start,ro.projected_end,ro.status,ro.lateness_minutes,
                        ro.warnings,ro.order_status,o.number,o.status AS current_status,o.quantity,i.name AS product,i.sku,i.uom
                 FROM schedule_run_orders ro
-                JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND o.id=ro.order_id
+                JOIN manufacturing_orders o ON o.tenant_id=ro.tenant_id AND in_company(o.company_id) AND o.id=ro.order_id
                 JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
                 WHERE ro.tenant_id=? AND ro.run_id=? AND ro.late
                 ORDER BY ro.lateness_minutes DESC,ro.sequence""", a.tenant(), id);
@@ -412,7 +426,7 @@ public class ScheduleQuery {
                        a.late,b.late AS base_late,a.lateness_minutes,b.lateness_minutes AS base_lateness_minutes,
                        COALESCE(a.sequence,b.sequence+100000) AS sort
                 FROM a FULL OUTER JOIN b ON b.order_id=a.order_id
-                JOIN manufacturing_orders o ON o.tenant_id=? AND o.id=COALESCE(a.order_id,b.order_id)
+                JOIN manufacturing_orders o ON o.tenant_id=? AND in_company(o.company_id) AND o.id=COALESCE(a.order_id,b.order_id)
                 JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
                 ORDER BY sort,o.number""", a.tenant(), id, a.tenant(), baseId, a.tenant())) {
             var row = new LinkedHashMap<String, Object>(r);
@@ -449,7 +463,7 @@ public class ScheduleQuery {
                        a.machine_id,ma.code AS machine_code,a.start_at,a.end_at,
                        b.machine_id AS base_machine_id,mb.code AS base_machine_code,b.start_at AS base_start_at,b.end_at AS base_end_at
                 FROM a FULL OUTER JOIN b ON b.order_id=a.order_id AND COALESCE(b.operation_id,'')=COALESCE(a.operation_id,'')
-                JOIN manufacturing_orders o ON o.tenant_id=? AND o.id=COALESCE(a.order_id,b.order_id)
+                JOIN manufacturing_orders o ON o.tenant_id=? AND in_company(o.company_id) AND o.id=COALESCE(a.order_id,b.order_id)
                 LEFT JOIN machines ma ON ma.tenant_id=o.tenant_id AND ma.id=a.machine_id
                 LEFT JOIN machines mb ON mb.tenant_id=o.tenant_id AND mb.id=b.machine_id
                 ORDER BY COALESCE(a.start_at,b.start_at),o.number,COALESCE(a.seq,b.seq)""", a.tenant(), id, a.tenant(), baseId, a.tenant())) {
@@ -505,9 +519,9 @@ public class ScheduleQuery {
                                        o.number AS order_number,o.priority,o.due_date,i.name AS product,i.sku,
                                        COALESCE(op.status,o.status) AS current_status
                                 FROM schedule_run_operations x
-                                JOIN manufacturing_orders o ON o.tenant_id=x.tenant_id AND o.id=x.order_id
+                                JOIN manufacturing_orders o ON o.tenant_id=x.tenant_id AND in_company(o.company_id) AND o.id=x.order_id
                                 JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
-                                LEFT JOIN mo_operations op ON op.tenant_id=x.tenant_id AND op.id=x.operation_id
+                                LEFT JOIN mo_operations op ON op.tenant_id=x.tenant_id AND in_company(op.company_id) AND op.id=x.operation_id
                                 WHERE x.tenant_id=? AND x.run_id=? AND x.machine_id=? AND x.end_at>=now()
                                   AND COALESCE(op.status,'OPEN') NOT IN ('DONE','CANCELLED')
                                   AND o.status NOT IN ('QUALITY_REVIEW','COMPLETED','CLOSED','CANCELLED')
@@ -521,7 +535,10 @@ public class ScheduleQuery {
      * projected start/end, lateness and its operations) and, for planners, in the newest draft ({@code draft}).
      */
     public Map<String, Object> order(Actor a, String orderId) {
-        s.one("SELECT id FROM manufacturing_orders WHERE tenant_id=? AND id=?", a.tenant(), orderId);
+        s.one(
+                "SELECT o.id FROM manufacturing_orders o WHERE o.tenant_id=? AND in_company(o.company_id) AND o.id=?",
+                a.tenant(),
+                orderId);
         var out = new LinkedHashMap<String, Object>();
         out.put("published", projection(a.tenant(), orderId, "PUBLISHED"));
         if (planner(a)) out.put("draft", projection(a.tenant(), orderId, "DRAFT"));
@@ -552,8 +569,8 @@ public class ScheduleQuery {
                         SELECT p.id,p.order_id,p.operation_id,p.machine_id,p.start_at,p.reason,p.created_at,u.name AS created_by_name,
                                o.number AS order_number,op.seq,op.name AS operation,op.status AS operation_status,m.code AS machine_code
                         FROM schedule_pins p
-                        JOIN manufacturing_orders o ON o.tenant_id=p.tenant_id AND o.id=p.order_id
-                        LEFT JOIN mo_operations op ON op.tenant_id=p.tenant_id AND op.id=p.operation_id
+                        JOIN manufacturing_orders o ON o.tenant_id=p.tenant_id AND in_company(o.company_id) AND o.id=p.order_id
+                        LEFT JOIN mo_operations op ON op.tenant_id=p.tenant_id AND in_company(op.company_id) AND op.id=p.operation_id
                         JOIN machines m ON m.tenant_id=p.tenant_id AND m.id=p.machine_id
                         LEFT JOIN users u ON u.id=p.created_by
                         WHERE p.tenant_id=? AND p.removed_at IS NULL

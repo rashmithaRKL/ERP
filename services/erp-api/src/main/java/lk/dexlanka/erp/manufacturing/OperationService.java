@@ -180,7 +180,7 @@ public class OperationService {
                     "Only an operation in setup can switch to run");
             var order = mo.order(a, str(op, "order_id"));
             var open = s.one(
-                    "SELECT skill_override_reason FROM mo_operation_time_logs WHERE tenant_id=? AND operation_id=? AND ended_at IS NULL",
+                    "SELECT skill_override_reason FROM mo_operation_time_logs WHERE tenant_id=? AND in_company(mo_operation_time_logs.company_id) AND operation_id=? AND ended_at IS NULL",
                     a.tenant(),
                     id);
             planner.closeLog(a.tenant(), id, "SWITCHED");
@@ -234,7 +234,7 @@ public class OperationService {
             s.db().update("""
                             UPDATE mo_operations SET status='READY',ready_at=now(),updated_at=now()
                             WHERE tenant_id=? AND order_id=? AND status='PENDING'
-                              AND seq=(SELECT MIN(seq) FROM mo_operations WHERE tenant_id=? AND order_id=? AND status='PENDING')""", a.tenant(), order.get("id"), a.tenant(), order.get("id"));
+                              AND seq=(SELECT MIN(seq) FROM mo_operations WHERE tenant_id=? AND in_company(mo_operations.company_id) AND order_id=? AND status='PENDING')""", a.tenant(), order.get("id"), a.tenant(), order.get("id"));
             planner.idleIfFree(
                     a,
                     str(op, "machine_id"),
@@ -254,7 +254,10 @@ public class OperationService {
     // ------------------------------------------------------------------ rules
 
     private Map<String, Object> operation(Actor a, String id) {
-        return s.one("SELECT * FROM mo_operations WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM mo_operations WHERE tenant_id=? AND in_company(mo_operations.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     private static void runnable(Map<String, Object> order) {
@@ -289,8 +292,10 @@ public class OperationService {
         require(
                 !"MAINTENANCE".equals(machine.get("status")),
                 "Work center " + str(machine, "code") + " is under maintenance");
+        // MB-28a: work centers are shared by the companies of the tenant, so an operation of any company occupies one;
+        // another company's order is not named.
         var busy = s.list("""
-                SELECT o.number,op.seq,op.name FROM mo_operation_time_logs l
+                SELECT o.number,op.seq,op.name,in_company(o.company_id) AS own FROM mo_operation_time_logs l
                 JOIN mo_operations op ON op.tenant_id=l.tenant_id AND op.id=l.operation_id
                 JOIN manufacturing_orders o ON o.tenant_id=op.tenant_id AND o.id=op.order_id
                 WHERE l.tenant_id=? AND l.machine_id=? AND l.ended_at IS NULL""", a.tenant(), machineId);
@@ -298,9 +303,13 @@ public class OperationService {
                 busy.isEmpty(),
                 busy.isEmpty()
                         ? ""
-                        : "Work center " + str(machine, "code") + " is running " + str(busy.getFirst(), "number")
-                                + " operation " + busy.getFirst().get("seq") + " ("
-                                + str(busy.getFirst(), "name") + "); pause or finish it first");
+                        : !Boolean.TRUE.equals(busy.getFirst().get("own"))
+                                ? "Work center " + str(machine, "code")
+                                        + " is running an operation of another company; wait until it is paused or finished"
+                                : "Work center " + str(machine, "code") + " is running "
+                                        + str(busy.getFirst(), "number") + " operation "
+                                        + busy.getFirst().get("seq") + " (" + str(busy.getFirst(), "name")
+                                        + "); pause or finish it first");
         return machine;
     }
 
@@ -326,7 +335,7 @@ public class OperationService {
 
     private boolean logged(Actor a, String operation, String activity) {
         return !s.list(
-                        "SELECT 1 FROM mo_operation_time_logs WHERE tenant_id=? AND operation_id=? AND activity=? LIMIT 1",
+                        "SELECT 1 FROM mo_operation_time_logs WHERE tenant_id=? AND in_company(mo_operation_time_logs.company_id) AND operation_id=? AND activity=? LIMIT 1",
                         a.tenant(),
                         operation,
                         activity)
@@ -335,7 +344,7 @@ public class OperationService {
 
     private String lastActivity(Actor a, String operation) {
         var last = s.list(
-                "SELECT activity FROM mo_operation_time_logs WHERE tenant_id=? AND operation_id=? ORDER BY started_at DESC,id DESC LIMIT 1",
+                "SELECT activity FROM mo_operation_time_logs WHERE tenant_id=? AND in_company(mo_operation_time_logs.company_id) AND operation_id=? ORDER BY started_at DESC,id DESC LIMIT 1",
                 a.tenant(),
                 operation);
         return last.isEmpty() ? "RUN" : str(last.getFirst(), "activity");
@@ -367,7 +376,7 @@ public class OperationService {
         s.quantity(uom, c.scrapQty());
         require(c.scrapQty().signum() == 0 || !blank(c.notes()), "Provide a reason for scrap");
         var previous = s.list(
-                "SELECT seq,good_qty FROM mo_operations WHERE tenant_id=? AND order_id=? AND seq<? AND status<>'CANCELLED' ORDER BY seq DESC LIMIT 1",
+                "SELECT seq,good_qty FROM mo_operations WHERE tenant_id=? AND in_company(mo_operations.company_id) AND order_id=? AND seq<? AND status<>'CANCELLED' ORDER BY seq DESC LIMIT 1",
                 a.tenant(),
                 op.get("order_id"),
                 op.get("seq"));
@@ -420,7 +429,7 @@ public class OperationService {
 
     private Map<String, Object> result(Actor a, String id) {
         var row = s.one(
-                "SELECT op.*,o.number AS order_number,o.status AS order_status,m.code AS machine_code,m.status AS machine_status FROM mo_operations op JOIN manufacturing_orders o ON o.tenant_id=op.tenant_id AND o.id=op.order_id JOIN machines m ON m.tenant_id=op.tenant_id AND m.id=op.machine_id WHERE op.tenant_id=? AND op.id=?",
+                "SELECT op.*,o.number AS order_number,o.status AS order_status,m.code AS machine_code,m.status AS machine_status FROM mo_operations op JOIN manufacturing_orders o ON o.tenant_id=op.tenant_id AND in_company(o.company_id) AND o.id=op.order_id JOIN machines m ON m.tenant_id=op.tenant_id AND m.id=op.machine_id WHERE op.tenant_id=? AND in_company(op.company_id) AND op.id=?",
                 a.tenant(),
                 id);
         return new LinkedHashMap<>(row);

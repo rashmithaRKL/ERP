@@ -104,7 +104,7 @@ public class DailyReconciliationQuery {
 
     /** True for an entry {@code e} that posts against opening equity: an opening balance, which no document owns. */
     private static final String OPENING = """
-            EXISTS (SELECT 1 FROM journal_lines o WHERE o.tenant_id=e.tenant_id AND o.entry_id=e.id
+            EXISTS (SELECT 1 FROM journal_lines o WHERE o.tenant_id=e.tenant_id AND in_company(o.company_id) AND o.entry_id=e.id
                     AND o.account='OPENING_EQUITY')""";
 
     /** A register's sales and returns of the day (shifts of register {@code :r} with business date {@code :d}). */
@@ -393,9 +393,9 @@ public class DailyReconciliationQuery {
             for (var r : named.queryForList("WITH docs AS (" + POS_DOCUMENTS + """
                     )
                     SELECT l.account,g.type,COALESCE(SUM(l.debit-l.credit),0) AS amount
-                    FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
+                    FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
                     LEFT JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                    WHERE e.tenant_id=:t AND e.posting_date=:d AND e.id IN (SELECT entry_id FROM docs)
+                    WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date=:d AND e.id IN (SELECT entry_id FROM docs)
                     GROUP BY l.account,g.type""", p)) {
                 byAccount.merge(str(r, "account"), dec(r.get("amount")), BigDecimal::add);
                 if ("INCOME".equals(r.get("type"))) income.add(str(r, "account"));
@@ -403,7 +403,7 @@ public class DailyReconciliationQuery {
             var taxAccounts = new TreeSet<>(named.queryForList("""
                     SELECT output_account_code FROM tax_codes WHERE tenant_id=:t
                     UNION SELECT account_code FROM tax_lines
-                    WHERE tenant_id=:t AND posting_date=:d AND direction='OUTPUT' AND source_type IN ('POS_SALE','POS_RETURN')""", p, String.class));
+                    WHERE tenant_id=:t AND in_company(tax_lines.company_id) AND posting_date=:d AND direction='OUTPUT' AND source_type IN ('POS_SALE','POS_RETURN')""", p, String.class));
             taxAccounts.removeAll(income);
 
             var revenue = posLine("POS_REVENUE", "Sales less returns: revenue (net of tax)", register);
@@ -494,7 +494,7 @@ public class DailyReconciliationQuery {
             cost.source = dec(named.queryForObject("WITH docs AS (" + POS_DOCUMENTS + """
                     )
                     SELECT COALESCE(SUM(-l.value_delta),0) FROM docs
-                    JOIN stock_ledger l ON l.tenant_id=:t AND l.reference=docs.number
+                    JOIN stock_ledger l ON l.tenant_id=:t AND in_company(l.company_id) AND l.reference=docs.number
                      AND l.reason=CASE WHEN docs.type='POS_SALE' THEN 'POS_SALE' ELSE 'POS_RETURN' END""", p, BigDecimal.class));
             cost.accounts.addAll(INVENTORY);
             for (String account : INVENTORY)
@@ -522,8 +522,8 @@ public class DailyReconciliationQuery {
             }
             line.ledger = dec(named.queryForObject("""
                     SELECT COALESCE(SUM(l.debit-l.credit),0)
-                    FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                    WHERE e.tenant_id=:t AND e.posting_date=:d AND l.account='POS_CASH' AND e.id IN (
+                    FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                    WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date=:d AND l.account='POS_CASH' AND e.id IN (
                         SELECT x.open_entry_id FROM pos_sessions x
                         WHERE x.tenant_id=:t AND x.register_id=:r AND x.business_date=:d
                         UNION SELECT m.entry_id FROM pos_cash_movements m
@@ -538,12 +538,12 @@ public class DailyReconciliationQuery {
                         + DRAWER + " AS drawer,"
                         + """
                         (SELECT COALESCE(SUM(l.credit-l.debit),0) FROM journal_entries e
-                         JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                         WHERE e.tenant_id=x.tenant_id AND e.id=x.close_entry_id AND e.posting_date=:d
+                         JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                         WHERE e.tenant_id=x.tenant_id AND in_company(e.company_id) AND e.id=x.close_entry_id AND e.posting_date=:d
                            AND l.account='POS_CASH') AS cleared,
                         (SELECT COALESCE(SUM(l.credit-l.debit),0) FROM journal_entries e
-                         JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                         WHERE e.tenant_id=x.tenant_id AND e.id=x.close_entry_id AND e.posting_date=:d
+                         JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                         WHERE e.tenant_id=x.tenant_id AND in_company(e.company_id) AND e.id=x.close_entry_id AND e.posting_date=:d
                            AND l.account='CASH_OVER_SHORT') AS over_short
                         FROM pos_sessions x
                         WHERE x.tenant_id=:t AND x.register_id=:r AND x.status='CLOSED'
@@ -625,8 +625,8 @@ public class DailyReconciliationQuery {
                 p);
         BigDecimal balance = dec(named.queryForObject("""
                 SELECT COALESCE(SUM(l.debit-l.credit),0)
-                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=:t AND l.account='POS_CASH' AND e.posting_date<=:d""", p, BigDecimal.class));
+                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=:t AND in_company(l.company_id) AND l.account='POS_CASH' AND e.posting_date<=:d""", p, BigDecimal.class));
         boolean used = !named.queryForList(
                         "SELECT 1 FROM pos_sessions WHERE tenant_id=:t AND business_date<=:d LIMIT 1", p)
                 .isEmpty();
@@ -656,30 +656,30 @@ public class DailyReconciliationQuery {
      */
     private static final String CASH_DOCUMENTS = """
             SELECT r.settlement_account AS account,'CUSTOMER_RECEIPT' AS type,r.number,r.entry_id,r.amount,r.id AS document_id
-            FROM customer_receipts r WHERE r.tenant_id=:t AND r.receipt_date=:d
+            FROM customer_receipts r WHERE r.tenant_id=:t AND in_company(r.company_id) AND r.receipt_date=:d
             UNION ALL
             SELECT r.settlement_account,'CUSTOMER_RECEIPT_REVERSAL',r.number,r.reversal_entry_id,-r.amount,r.id
-            FROM customer_receipts r WHERE r.tenant_id=:t AND r.status='REVERSED' AND r.reversed_on=:d
+            FROM customer_receipts r WHERE r.tenant_id=:t AND in_company(r.company_id) AND r.status='REVERSED' AND r.reversed_on=:d
             UNION ALL
             SELECT f.settlement_account,'CUSTOMER_REFUND',f.number,f.entry_id,-f.amount,f.id
-            FROM customer_refunds f WHERE f.tenant_id=:t AND f.refund_date=:d
+            FROM customer_refunds f WHERE f.tenant_id=:t AND in_company(f.company_id) AND f.refund_date=:d
             UNION ALL
             SELECT f.settlement_account,'CUSTOMER_REFUND_REVERSAL',f.number,f.reversal_entry_id,f.amount,f.id
-            FROM customer_refunds f WHERE f.tenant_id=:t AND f.status='REVERSED' AND f.reversed_on=:d
+            FROM customer_refunds f WHERE f.tenant_id=:t AND in_company(f.company_id) AND f.status='REVERSED' AND f.reversed_on=:d
             UNION ALL
             SELECT p.settlement_account,'SUPPLIER_PAYMENT',p.number,p.entry_id,-(p.amount-COALESCE(w.tax,0)),p.id
-            FROM supplier_payments p LEFT JOIN wht_certificates w ON w.tenant_id=p.tenant_id AND w.payment_id=p.id
-            WHERE p.tenant_id=:t AND p.status IN ('POSTED','REVERSED') AND p.payment_date=:d
+            FROM supplier_payments p LEFT JOIN wht_certificates w ON w.tenant_id=p.tenant_id AND in_company(w.company_id) AND w.payment_id=p.id
+            WHERE p.tenant_id=:t AND in_company(p.company_id) AND p.status IN ('POSTED','REVERSED') AND p.payment_date=:d
             UNION ALL
             SELECT p.settlement_account,'SUPPLIER_PAYMENT_REVERSAL',p.number,p.reversal_entry_id,p.amount-COALESCE(w.tax,0),p.id
-            FROM supplier_payments p LEFT JOIN wht_certificates w ON w.tenant_id=p.tenant_id AND w.payment_id=p.id
-            WHERE p.tenant_id=:t AND p.status='REVERSED' AND p.reversal_date=:d
+            FROM supplier_payments p LEFT JOIN wht_certificates w ON w.tenant_id=p.tenant_id AND in_company(w.company_id) AND w.payment_id=p.id
+            WHERE p.tenant_id=:t AND in_company(p.company_id) AND p.status='REVERSED' AND p.reversal_date=:d
             UNION ALL
             SELECT f.settlement_account,'SUPPLIER_REFUND',f.number,f.entry_id,f.amount,f.id
-            FROM supplier_refunds f WHERE f.tenant_id=:t AND f.refund_date=:d
+            FROM supplier_refunds f WHERE f.tenant_id=:t AND in_company(f.company_id) AND f.refund_date=:d
             UNION ALL
             SELECT f.settlement_account,'SUPPLIER_REFUND_REVERSAL',f.number,f.reversal_entry_id,-f.amount,f.id
-            FROM supplier_refunds f WHERE f.tenant_id=:t AND f.status='REVERSED' AND f.reversal_date=:d
+            FROM supplier_refunds f WHERE f.tenant_id=:t AND in_company(f.company_id) AND f.status='REVERSED' AND f.reversal_date=:d
             UNION ALL
             SELECT x.float_source,'POS_FLOAT',x.number,x.open_entry_id,-x.opening_float,x.id
             FROM pos_sessions x WHERE x.tenant_id=:t AND x.business_date=:d AND x.opening_float>0
@@ -743,8 +743,8 @@ public class DailyReconciliationQuery {
                 """
                 SELECT l.account,e.source='SYSTEM' AND NOT %s AS system,
                        COALESCE(SUM(l.debit-l.credit),0) AS amount,COUNT(DISTINCT e.id) AS entries
-                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                WHERE e.tenant_id=:t AND e.posting_date=:d AND l.account IN (:accounts)
+                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date=:d AND l.account IN (:accounts)
                 GROUP BY 1,2""".formatted(OPENING), new MapSqlParameterSource(p.getValues()).addValue("accounts", watched))) {
             String account = str(r, "account");
             if (Boolean.TRUE.equals(r.get("system"))) {
@@ -760,8 +760,8 @@ public class DailyReconciliationQuery {
         for (var e : named.queryForList(
                 """
                 SELECT DISTINCT l.account,e.id,e.reference
-                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                WHERE e.tenant_id=:t AND e.posting_date=:d AND e.source='SYSTEM' AND l.account IN (:accounts)
+                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date=:d AND e.source='SYSTEM' AND l.account IN (:accounts)
                   AND NOT %s
                 ORDER BY 1,3""".formatted(OPENING),
                 new MapSqlParameterSource(p.getValues()).addValue("accounts", accounts.keySet()))) {
@@ -815,14 +815,14 @@ public class DailyReconciliationQuery {
                 "SELECT code,type FROM gl_accounts WHERE tenant_id=:t AND code IN ("
                         + "SELECT output_account_code FROM tax_codes WHERE tenant_id=:t"
                         + " UNION SELECT input_account_code FROM tax_codes WHERE tenant_id=:t"
-                        + " UNION SELECT account_code FROM tax_lines WHERE tenant_id=:t AND posting_date=:d)",
+                        + " UNION SELECT account_code FROM tax_lines WHERE tenant_id=:t AND in_company(tax_lines.company_id) AND posting_date=:d)",
                 p)) types.put(str(r, "code"), str(r, "type"));
         if (types.isEmpty()) return List.of();
         // The register in credit terms (output and withheld tax credit their account, input tax debits it).
         for (var r : named.queryForList("""
                 SELECT account_code,source_type,source_id,source_number,
                        COALESCE(SUM(CASE WHEN direction='INPUT' THEN -tax ELSE tax END),0) AS credit
-                FROM tax_lines WHERE tenant_id=:t AND posting_date=:d
+                FROM tax_lines WHERE tenant_id=:t AND in_company(tax_lines.company_id) AND posting_date=:d
                 GROUP BY 1,2,3,4 ORDER BY 1,4""", p)) {
             String account = str(r, "account_code");
             var line = lines.computeIfAbsent(account, a -> taxLine(a, types.get(a)));
@@ -835,8 +835,8 @@ public class DailyReconciliationQuery {
                 """
                 SELECT l.account,e.source='SYSTEM' AS system,COALESCE(SUM(l.credit-l.debit),0) AS credit,
                        COUNT(DISTINCT e.id) AS entries
-                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                WHERE e.tenant_id=:t AND e.posting_date=:d AND l.account IN (:accounts)
+                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date=:d AND l.account IN (:accounts)
                 GROUP BY 1,2""", new MapSqlParameterSource(p.getValues()).addValue("accounts", types.keySet()))) {
             String account = str(r, "account");
             if (Boolean.TRUE.equals(r.get("system"))) {
@@ -853,13 +853,13 @@ public class DailyReconciliationQuery {
             for (var e : named.queryForList(
                     """
                     SELECT DISTINCT l.account,e.id,e.reference
-                    FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                    WHERE e.tenant_id=:t AND e.posting_date=:d AND e.source='SYSTEM' AND l.account IN (:accounts)
+                    FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                    WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date=:d AND e.source='SYSTEM' AND l.account IN (:accounts)
                       AND NOT EXISTS (
                           SELECT 1 FROM tax_lines t
                           LEFT JOIN supplier_invoices i ON t.source_type='SUPPLIER_INVOICE'
-                            AND i.tenant_id=t.tenant_id AND i.id=t.source_id
-                          WHERE t.tenant_id=e.tenant_id AND t.posting_date=e.posting_date
+                            AND i.tenant_id=t.tenant_id AND in_company(i.company_id) AND i.id=t.source_id
+                          WHERE t.tenant_id=e.tenant_id AND in_company(t.company_id) AND t.posting_date=e.posting_date
                             AND t.account_code=l.account AND COALESCE(i.supplier_reference,t.source_number)=e.reference)
                     ORDER BY 1,3""", new MapSqlParameterSource(p.getValues()).addValue("accounts", lines.keySet()))) {
                 lines.get(str(e, "account"))
@@ -897,13 +897,13 @@ public class DailyReconciliationQuery {
                 "SELECT code,type FROM gl_accounts WHERE tenant_id=:t AND code IN ("
                         + "SELECT output_account_code FROM tax_codes WHERE tenant_id=:t"
                         + " UNION SELECT input_account_code FROM tax_codes WHERE tenant_id=:t"
-                        + " UNION SELECT DISTINCT account_code FROM tax_lines WHERE tenant_id=:t AND posting_date<=:d)",
+                        + " UNION SELECT DISTINCT account_code FROM tax_lines WHERE tenant_id=:t AND in_company(tax_lines.company_id) AND posting_date<=:d)",
                 p)) types.put(str(r, "code"), str(r, "type"));
         if (types.isEmpty()) return List.of();
         var register = new HashMap<String, BigDecimal>();
         for (var r : named.queryForList("""
                 SELECT account_code,COALESCE(SUM(CASE WHEN direction='INPUT' THEN -tax ELSE tax END),0) AS credit
-                FROM tax_lines WHERE tenant_id=:t AND posting_date<=:d GROUP BY 1""", p)) register.put(str(r, "account_code"), dec(r.get("credit")));
+                FROM tax_lines WHERE tenant_id=:t AND in_company(tax_lines.company_id) AND posting_date<=:d GROUP BY 1""", p)) register.put(str(r, "account_code"), dec(r.get("credit")));
         var system = new HashMap<String, BigDecimal>();
         var manual = new HashMap<String, BigDecimal>();
         var manualCount = new HashMap<String, Long>();
@@ -911,8 +911,8 @@ public class DailyReconciliationQuery {
                 """
                 SELECT l.account,e.source='SYSTEM' AS system,COALESCE(SUM(l.credit-l.debit),0) AS credit,
                        COUNT(DISTINCT e.id) AS entries
-                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                WHERE e.tenant_id=:t AND e.posting_date<=:d AND l.account IN (:accounts)
+                FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date<=:d AND l.account IN (:accounts)
                 GROUP BY 1,2""", new MapSqlParameterSource(p.getValues()).addValue("accounts", types.keySet()))) {
             String account = str(r, "account");
             if (Boolean.TRUE.equals(r.get("system"))) system.merge(account, dec(r.get("credit")), BigDecimal::add);
@@ -951,13 +951,13 @@ public class DailyReconciliationQuery {
                 for (var e :
                         named.queryForList("""
                         SELECT DISTINCT e.id,e.reference,e.posting_date
-                        FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
-                        WHERE e.tenant_id=:t AND e.posting_date<=:d AND e.source='SYSTEM' AND l.account=:account
+                        FROM journal_entries e JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
+                        WHERE e.tenant_id=:t AND in_company(e.company_id) AND e.posting_date<=:d AND e.source='SYSTEM' AND l.account=:account
                           AND NOT EXISTS (
                               SELECT 1 FROM tax_lines t
                               LEFT JOIN supplier_invoices i ON t.source_type='SUPPLIER_INVOICE'
-                                AND i.tenant_id=t.tenant_id AND i.id=t.source_id
-                              WHERE t.tenant_id=e.tenant_id AND t.posting_date=e.posting_date
+                                AND i.tenant_id=t.tenant_id AND in_company(i.company_id) AND i.id=t.source_id
+                              WHERE t.tenant_id=e.tenant_id AND in_company(t.company_id) AND t.posting_date=e.posting_date
                                 AND t.account_code=l.account AND COALESCE(i.supplier_reference,t.source_number)=e.reference)
                         ORDER BY e.posting_date DESC,e.reference""", new MapSqlParameterSource(p.getValues()).addValue("account", account)))
                     line.reference(

@@ -206,7 +206,7 @@ public class StatutoryService {
                             : "Component " + k.get("name") + " is already levy " + levy);
             require(
                     s.list(
-                                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND component_id=? LIMIT 1",
+                                    "SELECT 1 FROM tax_lines WHERE tenant_id=? AND in_company(tax_lines.company_id) AND component_id=? LIMIT 1",
                                     a.tenant(),
                                     componentId)
                             .isEmpty(),

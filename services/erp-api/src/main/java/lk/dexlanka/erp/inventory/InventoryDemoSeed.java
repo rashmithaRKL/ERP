@@ -97,7 +97,7 @@ class InventoryDemoSeed implements ApplicationRunner {
 
         // Cycle count in progress in the packaging store, one lot already counted.
         var countable = s.list(
-                "SELECT 1 FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id WHERE l.tenant_id=? AND l.warehouse_id=? AND b.quantity>0",
+                "SELECT 1 FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.warehouse_id=? AND b.quantity>0",
                 TENANT,
                 store);
         if (!countable.isEmpty()) {
@@ -109,7 +109,7 @@ class InventoryDemoSeed implements ApplicationRunner {
                             "demo-v5-count"),
                     "id");
             var first = s.list(
-                    "SELECT id,snapshot_qty FROM stock_count_lines WHERE tenant_id=? AND count_id=? ORDER BY line_no LIMIT 1",
+                    "SELECT id,snapshot_qty FROM stock_count_lines WHERE tenant_id=? AND in_company(stock_count_lines.company_id) AND count_id=? ORDER BY line_no LIMIT 1",
                     TENANT,
                     count);
             if (!first.isEmpty())
@@ -151,7 +151,11 @@ class InventoryDemoSeed implements ApplicationRunner {
     }
 
     private Map<String, Object> movableLot(String lot, String warehouse) {
-        var rows = s.list("SELECT 1 FROM lots WHERE tenant_id=? AND id=? AND warehouse_id=?", TENANT, lot, warehouse);
+        var rows = s.list(
+                "SELECT 1 FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=? AND warehouse_id=?",
+                TENANT,
+                lot,
+                warehouse);
         return rows.isEmpty() ? null : rules.lot(DemoPersonas.WAREHOUSE, lot);
     }
 }

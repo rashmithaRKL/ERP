@@ -45,19 +45,19 @@ public class TaxQuery {
         String t = a.tenant();
         var codes = s.list("""
                 SELECT c.*,
-                       EXISTS (SELECT 1 FROM tax_lines l WHERE l.tenant_id=c.tenant_id AND l.tax_code_id=c.id) AS used,
+                       EXISTS (SELECT 1 FROM tax_lines l WHERE l.tenant_id=c.tenant_id AND in_company(l.company_id) AND l.tax_code_id=c.id) AS used,
                        (SELECT COUNT(*) FROM items i WHERE i.tenant_id=c.tenant_id
                           AND (i.sales_tax_code_id=c.id OR i.purchase_tax_code_id=c.id)) AS item_count,
                        (SELECT COUNT(*) FROM partners p WHERE p.tenant_id=c.tenant_id
                           AND (p.sales_tax_code_id=c.id OR p.purchase_tax_code_id=c.id)) AS partner_count
                 FROM tax_codes c WHERE c.tenant_id=? ORDER BY c.active DESC,c.code""", t);
         var components = s.list("""
-                SELECT c.*,EXISTS (SELECT 1 FROM tax_lines l WHERE l.tenant_id=c.tenant_id AND l.component_id=c.id) AS used
+                SELECT c.*,EXISTS (SELECT 1 FROM tax_lines l WHERE l.tenant_id=c.tenant_id AND in_company(l.company_id) AND l.component_id=c.id) AS used
                 FROM tax_components c WHERE c.tenant_id=? ORDER BY c.tax_code_id,c.seq""", t);
         LocalDate today = TaxService.today();
         var versions = s.list("""
                 SELECT v.id,v.component_id,v.effective_from,v.effective_to,v.rate,v.note,v.created_at,
-                       EXISTS (SELECT 1 FROM tax_lines l WHERE l.tenant_id=v.tenant_id AND l.rate_version_id=v.id) AS used,
+                       EXISTS (SELECT 1 FROM tax_lines l WHERE l.tenant_id=v.tenant_id AND in_company(l.company_id) AND l.rate_version_id=v.id) AS used,
                        (v.effective_from<=? AND (v.effective_to IS NULL OR v.effective_to>=?)) AS current
                 FROM tax_rate_periods v WHERE v.tenant_id=? ORDER BY v.component_id,v.effective_from DESC""", today, today, t);
         var byComponent = new LinkedHashMap<Object, List<Map<String, Object>>>();
@@ -185,11 +185,11 @@ public class TaxQuery {
      */
     public Map<String, Object> salesEstimate(Actor a, String id, String date) {
         var order = s.one(
-                "SELECT id,number,customer_id,total,status FROM sales_orders WHERE tenant_id=? AND id=?",
+                "SELECT id,number,customer_id,total,status FROM sales_orders WHERE tenant_id=? AND in_company(sales_orders.company_id) AND id=?",
                 a.tenant(),
                 id);
         var lines = s.list(
-                "SELECT line_no,product_id,quantity,unit_price,discount_pct FROM sales_order_lines WHERE tenant_id=? AND sales_order_id=? ORDER BY line_no",
+                "SELECT line_no,product_id,quantity,unit_price,discount_pct FROM sales_order_lines WHERE tenant_id=? AND in_company(sales_order_lines.company_id) AND sales_order_id=? ORDER BY line_no",
                 a.tenant(),
                 id);
         var inputs = new ArrayList<TaxService.LineInput>();
@@ -207,11 +207,11 @@ public class TaxQuery {
     /** Estimated tax of a purchase order's lines (INPUT); see {@link #salesEstimate}. */
     public Map<String, Object> purchaseEstimate(Actor a, String id, String date) {
         var order = s.one(
-                "SELECT id,number,supplier_id,total,status FROM purchase_orders WHERE tenant_id=? AND id=?",
+                "SELECT id,number,supplier_id,total,status FROM purchase_orders WHERE tenant_id=? AND in_company(purchase_orders.company_id) AND id=?",
                 a.tenant(),
                 id);
         var lines = s.list(
-                "SELECT line_no,item_id,quantity,unit_cost FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=? ORDER BY line_no",
+                "SELECT line_no,item_id,quantity,unit_cost FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND purchase_order_id=? ORDER BY line_no",
                 a.tenant(),
                 id);
         var inputs = new ArrayList<TaxService.LineInput>();
@@ -300,7 +300,7 @@ public class TaxQuery {
     private static final String REGISTER = """
             SELECT l.*,c.code,c.name AS code_name,k.name AS component,p.name AS partner,p.tax_id AS partner_tax_id
             FROM tax_lines l
-            JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
+            JOIN tax_codes c ON in_company(l.company_id) AND c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
             LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
             LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id""";
 
@@ -316,7 +316,7 @@ public class TaxQuery {
         args.add(limit + 1);
         var rows = s.list(REGISTER + w.sql() + """
                  AND (?::text IS NULL OR (l.posting_date,l.id) <
-                      (SELECT x.posting_date,x.id FROM tax_lines x WHERE x.tenant_id=l.tenant_id AND x.id=?))
+                      (SELECT x.posting_date,x.id FROM tax_lines x WHERE x.tenant_id=l.tenant_id AND in_company(x.company_id) AND x.id=?))
                 ORDER BY l.posting_date DESC,l.id DESC LIMIT ?""", args.toArray());
         boolean more = rows.size() > limit;
         var items = more ? rows.subList(0, limit) : rows;
@@ -326,7 +326,7 @@ public class TaxQuery {
                        COALESCE(SUM(l.tax) FILTER (WHERE l.direction='OUTPUT'),0) AS output_tax,
                        COALESCE(SUM(l.tax) FILTER (WHERE l.direction='INPUT'),0) AS input_tax,
                        COALESCE(SUM(l.tax) FILTER (WHERE l.direction='WITHHELD'),0) AS withheld_tax
-                FROM tax_lines l LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id""" + w.sql(), w.args().toArray());
+                FROM (SELECT * FROM tax_lines x WHERE in_company(x.company_id)) l LEFT JOIN partners p ON p.tenant_id=l.tenant_id AND p.id=l.partner_id""" + w.sql(), w.args().toArray());
         var out = new LinkedHashMap<String, Object>();
         out.put("items", items);
         out.put("next", more ? items.getLast().get("id") : "");
@@ -357,7 +357,7 @@ public class TaxQuery {
                 FROM tax_lines l
                 JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
                 LEFT JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                WHERE l.tenant_id=? AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
                 GROUP BY c.id,c.code,c.name,c.kind
                 ORDER BY c.code""", a.tenant(), start, end);
         var components = s.list("""
@@ -366,7 +366,7 @@ public class TaxQuery {
                 FROM tax_lines l
                 JOIN tax_codes c ON c.tenant_id=l.tenant_id AND c.id=l.tax_code_id
                 JOIN tax_components k ON k.tenant_id=l.tenant_id AND k.id=l.component_id
-                WHERE l.tenant_id=? AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.direction IN ('OUTPUT','INPUT') AND l.posting_date BETWEEN ? AND ?
                 GROUP BY c.code,k.seq,k.name,k.levy_code,l.rate,l.direction
                 ORDER BY c.code,k.seq,l.direction DESC,l.rate""", a.tenant(), start, end);
         var totals = new LinkedHashMap<String, Object>();

@@ -28,9 +28,9 @@ class ManufacturingStateSections implements StateContributor {
                 FROM manufacturing_orders o
                 JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
                 JOIN machines m ON m.tenant_id=o.tenant_id AND m.id=o.machine_id
-                LEFT JOIN sales_orders so ON so.tenant_id=o.tenant_id AND so.id=o.sales_order_id
+                LEFT JOIN sales_orders so ON so.tenant_id=o.tenant_id AND in_company(so.company_id) AND so.id=o.sales_order_id
                 LEFT JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-                WHERE o.tenant_id=?
+                WHERE o.tenant_id=? AND in_company(o.company_id)
                 ORDER BY o.created_at DESC,o.number
                 LIMIT ?""", r.tenant(), limit);
     }

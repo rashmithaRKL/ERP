@@ -308,7 +308,7 @@ public class ScheduleService {
             String label;
             if (operationId != null) {
                 var op = s.one(
-                        "SELECT op.*,o.number FROM mo_operations op JOIN manufacturing_orders o ON o.tenant_id=op.tenant_id AND o.id=op.order_id WHERE op.tenant_id=? AND op.id=?",
+                        "SELECT op.*,o.number FROM mo_operations op JOIN manufacturing_orders o ON o.tenant_id=op.tenant_id AND in_company(o.company_id) AND o.id=op.order_id WHERE op.tenant_id=? AND in_company(op.company_id) AND op.id=?",
                         a.tenant(),
                         operationId);
                 orderId = str(op, "order_id");
@@ -322,7 +322,7 @@ public class ScheduleService {
             } else {
                 require(!blank(c.orderId()), "Choose the operation or the order to pin");
                 var order = s.one(
-                        "SELECT o.*,e.minutes AS estimate,EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND x.order_id=o.id) AS routed FROM manufacturing_orders o LEFT JOIN schedule_estimates e ON e.tenant_id=o.tenant_id AND e.order_id=o.id WHERE o.tenant_id=? AND o.id=?",
+                        "SELECT o.*,e.minutes AS estimate,EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND in_company(x.company_id) AND x.order_id=o.id) AS routed FROM manufacturing_orders o LEFT JOIN schedule_estimates e ON e.tenant_id=o.tenant_id AND e.order_id=o.id WHERE o.tenant_id=? AND in_company(o.company_id) AND o.id=?",
                         a.tenant(),
                         c.orderId());
                 require(!Boolean.TRUE.equals(order.get("routed")), "Pin one of the order's operations");
@@ -428,7 +428,7 @@ public class ScheduleService {
         a.allow("PLANNER");
         return s.once(a, key, "schedule-unpin:" + id, c, () -> {
             var pin = s.one(
-                    "SELECT p.*,o.number,op.seq,m.code FROM schedule_pins p JOIN manufacturing_orders o ON o.tenant_id=p.tenant_id AND o.id=p.order_id LEFT JOIN mo_operations op ON op.tenant_id=p.tenant_id AND op.id=p.operation_id JOIN machines m ON m.tenant_id=p.tenant_id AND m.id=p.machine_id WHERE p.tenant_id=? AND p.id=?",
+                    "SELECT p.*,o.number,op.seq,m.code FROM schedule_pins p JOIN manufacturing_orders o ON o.tenant_id=p.tenant_id AND in_company(o.company_id) AND o.id=p.order_id LEFT JOIN mo_operations op ON op.tenant_id=p.tenant_id AND in_company(op.company_id) AND op.id=p.operation_id JOIN machines m ON m.tenant_id=p.tenant_id AND m.id=p.machine_id WHERE p.tenant_id=? AND p.id=?",
                     a.tenant(),
                     id);
             require(pin.get("removed_at") == null, "This pin was already removed");
@@ -471,7 +471,7 @@ public class ScheduleService {
         a.allow("PLANNER");
         return s.once(a, key, "schedule-estimate:" + c.orderId(), c, () -> {
             var order = s.one(
-                    "SELECT o.*,EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND x.order_id=o.id) AS routed FROM manufacturing_orders o WHERE o.tenant_id=? AND o.id=?",
+                    "SELECT o.*,EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND in_company(x.company_id) AND x.order_id=o.id) AS routed FROM manufacturing_orders o WHERE o.tenant_id=? AND in_company(o.company_id) AND o.id=?",
                     a.tenant(),
                     c.orderId());
             require(
@@ -514,8 +514,10 @@ public class ScheduleService {
     public Map<String, Object> removeEstimate(Actor a, String orderId, String key) {
         a.allow("PLANNER");
         return s.once(a, key, "schedule-estimate-remove:" + orderId, Map.of(), () -> {
-            var order =
-                    s.one("SELECT id,number FROM manufacturing_orders WHERE tenant_id=? AND id=?", a.tenant(), orderId);
+            var order = s.one(
+                    "SELECT id,number FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND id=?",
+                    a.tenant(),
+                    orderId);
             require(
                     s.db().update(
                                             "DELETE FROM schedule_estimates WHERE tenant_id=? AND order_id=?",

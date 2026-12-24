@@ -42,7 +42,7 @@ final class AccountingRules {
     /** Debits minus credits of every posted line of {@code code} (its balance, debit positive). */
     static BigDecimal balance(Store s, String tenant, String code) {
         return dec(s.db().queryForObject(
-                        "SELECT COALESCE(SUM(debit-credit),0) FROM journal_lines WHERE tenant_id=? AND account=?",
+                        "SELECT COALESCE(SUM(debit-credit),0) FROM journal_lines WHERE tenant_id=? AND in_company(journal_lines.company_id) AND account=?",
                         BigDecimal.class,
                         tenant,
                         code));

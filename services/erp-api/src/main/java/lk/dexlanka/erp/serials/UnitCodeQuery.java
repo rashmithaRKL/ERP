@@ -26,7 +26,7 @@ public class UnitCodeQuery {
                    ps.cashier_id AS receipt_cashier_id
             FROM serial_units u
             LEFT JOIN warehouses w ON w.tenant_id=u.tenant_id AND w.id=u.warehouse_id
-            LEFT JOIN lots l ON l.tenant_id=u.tenant_id AND l.id=u.lot_id
+            LEFT JOIN lots l ON l.tenant_id=u.tenant_id AND in_company(l.company_id) AND l.id=u.lot_id
             LEFT JOIN serial_unit_labels lb ON lb.tenant_id=u.tenant_id AND lb.unit_id=u.id
             LEFT JOIN serial_sales ss ON ss.tenant_id=u.tenant_id AND ss.unit_id=u.id AND ss.ended_at IS NULL
             LEFT JOIN pos_sales ps ON ps.tenant_id=ss.tenant_id AND ps.id=ss.pos_sale_id
@@ -101,8 +101,9 @@ public class UnitCodeQuery {
                 FROM (SELECT l.warehouse_id,FLOOR(COALESCE(b.quantity,0)) AS on_hand,
                              (SELECT COUNT(*) FROM serial_units u
                               WHERE u.tenant_id=l.tenant_id AND u.lot_id=l.id AND u.status<>'SOLD') AS registered
-                      FROM lots l LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                      WHERE l.tenant_id=? AND l.item_id=? AND l.status<>'REJECTED') x
+                      FROM lots l
+                      LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                      WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND l.status<>'REJECTED') x
                 JOIN warehouses w ON w.tenant_id=? AND w.id=x.warehouse_id
                 GROUP BY x.warehouse_id,w.name
                 HAVING SUM(x.on_hand)>0

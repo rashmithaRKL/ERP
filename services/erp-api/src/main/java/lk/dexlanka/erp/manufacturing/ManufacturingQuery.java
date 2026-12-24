@@ -49,15 +49,15 @@ public class ManufacturingQuery {
              FROM manufacturing_orders o
             JOIN items i ON i.tenant_id=o.tenant_id AND i.id=o.product_id
             JOIN machines m ON m.tenant_id=o.tenant_id AND m.id=o.machine_id
-            LEFT JOIN sales_orders so ON so.tenant_id=o.tenant_id AND so.id=o.sales_order_id
+            LEFT JOIN sales_orders so ON so.tenant_id=o.tenant_id AND in_company(so.company_id) AND so.id=o.sales_order_id
             LEFT JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-            LEFT JOIN manufacturing_orders po ON po.tenant_id=o.tenant_id AND po.id=o.parent_order_id
-            WHERE o.tenant_id=?
+            LEFT JOIN manufacturing_orders po ON po.tenant_id=o.tenant_id AND in_company(po.company_id) AND po.id=o.parent_order_id
+            WHERE o.tenant_id=? AND in_company(o.company_id)
               AND (?::text IS NULL OR o.status=ANY(string_to_array(?,',')))
               AND (?::text IS NULL OR o.number ILIKE ? OR i.name ILIKE ? OR i.sku ILIKE ? OR m.code ILIKE ?
                    OR p.name ILIKE ?)
               AND (?::text IS NULL OR (?::text = 'routed') =
-                   EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND x.order_id=o.id))
+                   EXISTS (SELECT 1 FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND in_company(x.company_id) AND x.order_id=o.id))
             """;
 
     private final Store s;
@@ -94,11 +94,11 @@ public class ManufacturingQuery {
         Object[] filter = {a.tenant(), statuses, statuses, like, like, like, like, like, like, routed, routed};
         var rows = s.list(
                 "SELECT o.*,i.name AS product,i.sku,i.uom,m.code AS machine,p.name AS customer,po.number AS parent_number"
-                        + ",(SELECT COUNT(*) FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND x.order_id=o.id) AS operation_count"
+                        + ",(SELECT COUNT(*) FROM mo_operations x WHERE x.tenant_id=o.tenant_id AND in_company(x.company_id) AND x.order_id=o.id) AS operation_count"
                         + FROM
                         + """
                   AND (?::text IS NULL OR (o.created_at,o.id) <
-                       (SELECT c.created_at,c.id FROM manufacturing_orders c WHERE c.tenant_id=o.tenant_id AND c.id=?))
+                       (SELECT c.created_at,c.id FROM manufacturing_orders c WHERE c.tenant_id=o.tenant_id AND in_company(c.company_id) AND c.id=?))
                 ORDER BY o.created_at DESC,o.id DESC
                 LIMIT ?""",
                 concat(filter, cursor, cursor, limit + 1));
@@ -108,8 +108,8 @@ public class ManufacturingQuery {
         var counts = new LinkedHashMap<String, Object>();
         for (String st : STATUSES) counts.put(st, 0L);
         for (var r : s.list(
-                "SELECT status,COUNT(*) AS n FROM manufacturing_orders WHERE tenant_id=? GROUP BY status", a.tenant()))
-            counts.put((String) r.get("status"), r.get("n"));
+                "SELECT status,COUNT(*) AS n FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) GROUP BY status",
+                a.tenant())) counts.put((String) r.get("status"), r.get("n"));
         var out = new LinkedHashMap<String, Object>();
         out.put("items", items);
         out.put("next", more ? items.getLast().get("id") : "");

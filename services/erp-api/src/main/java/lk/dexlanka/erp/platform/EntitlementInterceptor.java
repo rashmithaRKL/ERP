@@ -44,7 +44,9 @@ class EntitlementInterceptor implements HandlerInterceptor {
             "/api/telemetry/preview",
             "/api/receivables/invoices/preview",
             // V80: validates a bank statement without storing anything (the import itself stays a refused mutation).
-            "/api/banking/accounts/{id}/imports/preview");
+            "/api/banking/accounts/{id}/imports/preview",
+            // MB-28a: switching the session's company changes no business data.
+            "/api/auth/company");
 
     private final Entitlements entitlements;
     private final ModuleCatalog catalog;

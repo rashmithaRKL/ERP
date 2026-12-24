@@ -21,6 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
  * themselves or reset their own password (they use the self-service change). Deactivation and resets increment {@code
  * users.session_version}, which ends the user's existing sessions on their next request ({@code platform.SessionGuard});
  * a role or name change takes effect on the user's next request without signing them out.
+ *
+ * <p>MB-28a: an administrator manages the accounts whose home company is the session company ({@code
+ * users.default_company_id}; the role edited here is the role of that home membership). Another company's account
+ * answers 404, so an administrator of one company cannot take over an account of another.
  */
 @Service
 public class UserAdminService {
@@ -184,8 +188,13 @@ public class UserAdminService {
 
     // ------------------------------------------------------------------ helpers
 
+    /** MB-28a: an account of the session company (its home company); 404 for another company's account. */
     private Map<String, Object> user(Actor a, String id) {
-        return s.one("SELECT * FROM users WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM users WHERE tenant_id=? AND id=? AND default_company_id=? FOR UPDATE",
+                a.tenant(),
+                id,
+                Store.company(a));
     }
 
     private void requireAnotherAdmin(Actor a, String id, String verb) {

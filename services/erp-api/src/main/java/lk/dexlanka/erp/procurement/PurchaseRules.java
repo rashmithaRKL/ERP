@@ -38,11 +38,17 @@ class PurchaseRules {
 
     /** The order header, locked for the rest of the command (404 when it is not ours). */
     Map<String, Object> locked(Actor a, String id) {
-        return s.one("SELECT * FROM purchase_orders WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM purchase_orders WHERE tenant_id=? AND in_company(purchase_orders.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                id);
     }
 
     Map<String, Object> header(Actor a, String id) {
-        return s.one("SELECT * FROM purchase_orders WHERE tenant_id=? AND id=?", a.tenant(), id);
+        return s.one(
+                "SELECT * FROM purchase_orders WHERE tenant_id=? AND in_company(purchase_orders.company_id) AND id=?",
+                a.tenant(),
+                id);
     }
 
     /** An active supplier of this tenant (404 when unknown, 409 when it is a customer or inactive). */
@@ -75,7 +81,7 @@ class PurchaseRules {
         require(po.get("supplier_id") != null, "Choose a supplier before the order is " + action);
         activeSupplier(a, str(po, "supplier_id"));
         var lines = s.list(
-                "SELECT l.line_no,i.sku,i.active FROM purchase_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id WHERE l.tenant_id=? AND l.purchase_order_id=? ORDER BY l.line_no",
+                "SELECT l.line_no,i.sku,i.active FROM purchase_order_lines l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id WHERE l.tenant_id=? AND in_company(l.company_id) AND l.purchase_order_id=? ORDER BY l.line_no",
                 a.tenant(),
                 po.get("id"));
         require(!lines.isEmpty(), "Add at least one line before the order is " + action);
@@ -89,7 +95,7 @@ class PurchaseRules {
     /** Net base quantity received (QC rejections excluded) over all lines of an order. */
     BigDecimal received(Actor a, String id) {
         return s.db().queryForObject(
-                        "SELECT COALESCE(SUM(received),0) FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?",
+                        "SELECT COALESCE(SUM(received),0) FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND purchase_order_id=?",
                         BigDecimal.class,
                         a.tenant(),
                         id);
@@ -105,7 +111,7 @@ class PurchaseRules {
                         SET status=CASE WHEN t.complete THEN 'RECEIVED' WHEN t.started THEN 'PARTIAL' ELSE 'APPROVED' END,
                             updated_at=now()
                         FROM (SELECT bool_and(received>=base_quantity) AS complete,bool_or(received>0) AS started
-                              FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?) t
+                              FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND purchase_order_id=?) t
                         WHERE po.tenant_id=? AND po.id=? AND po.status IN ('APPROVED','PARTIAL','RECEIVED')""", a.tenant(), id, a.tenant(), id);
         return str(header(a, id), "status");
     }
@@ -115,7 +121,7 @@ class PurchaseRules {
         s.db().update("""
                         UPDATE purchase_orders po SET total=t.total
                         FROM (SELECT COALESCE(SUM(line_total),0) AS total
-                              FROM purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?) t
+                              FROM purchase_order_lines WHERE tenant_id=? AND in_company(purchase_order_lines.company_id) AND purchase_order_id=?) t
                         WHERE po.tenant_id=? AND po.id=?""", a.tenant(), id, a.tenant(), id);
     }
 
@@ -129,6 +135,7 @@ class PurchaseRules {
         throw new IllegalStateException("Could not allocate a unique document number");
     }
 
+    /** Lot numbers are unique in the tenant (database constraint), across its companies (MB-28a). */
     boolean lotNumberTaken(Actor a, String number) {
         return !s.list("SELECT 1 FROM lots WHERE tenant_id=? AND number=?", a.tenant(), number)
                 .isEmpty();

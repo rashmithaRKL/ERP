@@ -302,7 +302,7 @@ public class PosTransferService {
                     p);
             String ledgerLine = str(
                     s.one(
-                            "SELECT id FROM journal_lines WHERE tenant_id=? AND entry_id=? AND account=? AND debit>0",
+                            "SELECT id FROM journal_lines WHERE tenant_id=? AND in_company(journal_lines.company_id) AND entry_id=? AND account=? AND debit>0",
                             a.tenant(),
                             entry,
                             bankCode),

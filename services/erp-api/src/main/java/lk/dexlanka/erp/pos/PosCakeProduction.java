@@ -35,7 +35,7 @@ class PosCakeProduction {
     private static final String COLLECTIONS =
             "FROM pos_pickup_collections pc WHERE pc.tenant_id=p.tenant_id AND pc.pickup_id=p.id";
     private static final String ADVANCE_RECEIPT =
-            "FROM customer_receipts ar WHERE ar.tenant_id=p.tenant_id AND ar.id=p.advance_receipt_id";
+            "FROM customer_receipts ar WHERE ar.tenant_id=p.tenant_id AND in_company(ar.company_id) AND ar.id=p.advance_receipt_id";
     private static final String ADVANCE_REMAINING =
             "COALESCE((SELECT ar.unallocated_amount " + ADVANCE_RECEIPT + "),0)";
     /** Open bookings: the booked value of the uncollected units less the deposit still held; closed ones owe nothing. */
@@ -76,7 +76,7 @@ class PosCakeProduction {
             FROM pos_pickup_orders p
             JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
             JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
-            LEFT JOIN customer_receipts receipt ON receipt.tenant_id=p.tenant_id AND receipt.id=p.advance_receipt_id
+            LEFT JOIN customer_receipts receipt ON receipt.tenant_id=p.tenant_id AND in_company(receipt.company_id) AND receipt.id=p.advance_receipt_id
             LEFT JOIN pos_sales sale ON sale.tenant_id=p.tenant_id AND sale.id=p.sale_id
             WHERE p.tenant_id=?
               AND COALESCE(p.warehouse_id=ANY(?::text[]), true)

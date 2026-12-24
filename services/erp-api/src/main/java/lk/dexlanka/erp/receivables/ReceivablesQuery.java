@@ -74,7 +74,7 @@ public class ReceivablesQuery {
                        COUNT(*) FILTER (WHERE i.status='CANCELLED') AS cancelled,
                        COALESCE(SUM(i.open_amount) FILTER (WHERE i.status IN ('POSTED','PARTLY_PAID')),0) AS open_amount,
                        COALESCE(SUM(i.open_amount) FILTER (WHERE i.status IN ('POSTED','PARTLY_PAID') AND i.due_date<?),0) AS overdue_amount
-                FROM customer_invoices i JOIN partners p ON p.tenant_id=i.tenant_id AND p.id=i.customer_id
+                FROM customer_invoices i JOIN partners p ON in_company(i.company_id) AND p.tenant_id=i.tenant_id AND p.id=i.customer_id
                 """ + where, concat(List.of(today, today), args));
         switch (tab) {
             case "draft" -> where.append(" AND i.status='DRAFT'");
@@ -96,7 +96,7 @@ public class ReceivablesQuery {
                        i.gross_amount,i.credited_amount,i.paid_amount,i.open_amount,i.line_count,i.created_at,i.posted_at,
                        CASE WHEN i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0 AND i.due_date<?
                             THEN ?::date-i.due_date ELSE 0 END AS days_overdue
-                FROM customer_invoices i JOIN partners p ON p.tenant_id=i.tenant_id AND p.id=i.customer_id
+                FROM customer_invoices i JOIN partners p ON in_company(i.company_id) AND p.tenant_id=i.tenant_id AND p.id=i.customer_id
                 """ + where + " ORDER BY i.created_at DESC,i.id DESC LIMIT ?", concat(List.of(today, today), args));
         return page(rows, limit, counts);
     }
@@ -123,7 +123,7 @@ public class ReceivablesQuery {
                 LEFT JOIN users uu ON uu.id=i.updated_by
                 LEFT JOIN users pu ON pu.id=i.posted_by
                 LEFT JOIN users xu ON xu.id=i.cancelled_by
-                WHERE i.tenant_id=? AND i.id=?""", today, today, t, id);
+                WHERE i.tenant_id=? AND in_company(i.company_id) AND i.id=?""", today, today, t, id);
         var lines = s.list("""
                 SELECT l.id,l.line_no,l.kind,l.delivery_id,l.sales_order_id,l.sales_order_line_id,l.item_id,l.description,
                        l.quantity,l.unit,l.factor,l.unit_price,l.discount_pct,l.amount,l.net_amount,l.tax_amount,
@@ -132,15 +132,15 @@ public class ReceivablesQuery {
                        so.number AS sales_order_number,sol.line_no AS order_line_no,it.sku,it.name AS product,it.uom,
                        tc.code AS tax_code,tc.name AS tax_code_name,ga.name AS income_account_name,
                        COALESCE((SELECT SUM(c.net_amount) FROM customer_credit_note_lines c
-                                 WHERE c.tenant_id=l.tenant_id AND c.invoice_line_id=l.id),0) AS credited_net
+                                 WHERE c.tenant_id=l.tenant_id AND in_company(c.company_id) AND c.invoice_line_id=l.id),0) AS credited_net
                 FROM customer_invoice_lines l
-                LEFT JOIN deliveries d ON d.tenant_id=l.tenant_id AND d.id=l.delivery_id
-                LEFT JOIN sales_orders so ON so.tenant_id=l.tenant_id AND so.id=l.sales_order_id
-                LEFT JOIN sales_order_lines sol ON sol.tenant_id=l.tenant_id AND sol.id=l.sales_order_line_id
+                LEFT JOIN deliveries d ON d.tenant_id=l.tenant_id AND in_company(d.company_id) AND d.id=l.delivery_id
+                LEFT JOIN sales_orders so ON so.tenant_id=l.tenant_id AND in_company(so.company_id) AND so.id=l.sales_order_id
+                LEFT JOIN sales_order_lines sol ON sol.tenant_id=l.tenant_id AND in_company(sol.company_id) AND sol.id=l.sales_order_line_id
                 LEFT JOIN items it ON it.tenant_id=l.tenant_id AND it.id=l.item_id
                 LEFT JOIN tax_codes tc ON tc.tenant_id=l.tenant_id AND tc.id=l.applied_tax_code_id
                 LEFT JOIN gl_accounts ga ON ga.tenant_id=l.tenant_id AND ga.code=l.income_account
-                WHERE l.tenant_id=? AND l.invoice_id=?
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.invoice_id=?
                 ORDER BY l.line_no""", t, id);
         // Posted (V100): the customer, items and tax codes as they were when the invoice posted.
         var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_INVOICE, id);
@@ -174,33 +174,33 @@ public class ReceivablesQuery {
                         SELECT c.id,c.number,c.kind,c.credit_date::text AS credit_date,c.reason,c.net_amount,c.tax_amount,
                                c.gross_amount,c.created_at,r.number AS return_number,u.name AS created_by_name
                         FROM customer_credit_notes c
-                        LEFT JOIN customer_returns r ON r.tenant_id=c.tenant_id AND r.id=c.return_id
+                        LEFT JOIN customer_returns r ON r.tenant_id=c.tenant_id AND in_company(r.company_id) AND r.id=c.return_id
                         LEFT JOIN users u ON u.id=c.created_by
-                        WHERE c.tenant_id=? AND c.invoice_id=?
+                        WHERE c.tenant_id=? AND in_company(c.company_id) AND c.invoice_id=?
                         ORDER BY c.created_at,c.id""", t, id));
         out.put("allocations", s.list("""
                         SELECT x.id,x.kind,x.amount,x.allocated_on::text AS allocated_on,x.created_at,x.receipt_id,
                                r.number AS receipt_number,r.method,r.status AS receipt_status,r.reference AS receipt_reference
                         FROM customer_receipt_allocations x
-                        JOIN customer_receipts r ON r.tenant_id=x.tenant_id AND r.id=x.receipt_id
-                        WHERE x.tenant_id=? AND x.invoice_id=?
+                        JOIN customer_receipts r ON r.tenant_id=x.tenant_id AND in_company(r.company_id) AND r.id=x.receipt_id
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.invoice_id=?
                         ORDER BY x.allocated_on,x.created_at,x.id""", t, id));
         out.put("returns", draft ? List.of() : s.list("""
                                 SELECT r.id,r.number,r.quantity,r.credit_amount,r.reason,r.created_at,
                                        l.id AS invoice_line_id,l.line_no,l.description,it.uom
                                 FROM customer_returns r
-                                JOIN customer_invoice_lines l ON l.tenant_id=r.tenant_id AND l.delivery_id=r.delivery_id
+                                JOIN customer_invoice_lines l ON l.tenant_id=r.tenant_id AND in_company(l.company_id) AND l.delivery_id=r.delivery_id
                                                               AND l.invoice_id=? AND NOT l.cancelled
                                 LEFT JOIN items it ON it.tenant_id=l.tenant_id AND it.id=l.item_id
-                                WHERE r.tenant_id=? AND NOT (r.id = ANY(l.netted_returns))
+                                WHERE r.tenant_id=? AND in_company(r.company_id) AND NOT (r.id = ANY(l.netted_returns))
                                   AND NOT EXISTS (SELECT 1 FROM customer_credit_notes c
-                                                  WHERE c.tenant_id=r.tenant_id AND c.return_id=r.id)
+                                                  WHERE c.tenant_id=r.tenant_id AND in_company(c.company_id) AND c.return_id=r.id)
                                 ORDER BY r.created_at,r.id""", id, t));
         out.put("journal", entryLines(a, (String) inv.get("entry_id")));
         out.put("activity", s.list("""
                         SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e
-                        WHERE e.tenant_id=? AND (e.reference=? OR e.reference IN
-                              (SELECT c.number FROM customer_credit_notes c WHERE c.tenant_id=? AND c.invoice_id=?))
+                        WHERE e.tenant_id=? AND in_company(e.company_id) AND (e.reference=? OR e.reference IN
+                              (SELECT c.number FROM customer_credit_notes c WHERE c.tenant_id=? AND in_company(c.company_id) AND c.invoice_id=?))
                         ORDER BY e.created_at,e.id
                         LIMIT 200""", t, inv.get("number"), t, id));
         out.put("snapshot", snapshot);
@@ -219,15 +219,15 @@ public class ReceivablesQuery {
         String customer = ReceivablesRules.blankToNull(customerId);
         String base = """
                 FROM deliveries d
-                JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
+                JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
                 JOIN partners p ON p.tenant_id=so.tenant_id AND p.id=so.customer_id
-                JOIN sales_order_lines sol ON sol.tenant_id=d.tenant_id AND sol.id=d.sales_order_line_id
+                JOIN sales_order_lines sol ON sol.tenant_id=d.tenant_id AND in_company(sol.company_id) AND sol.id=d.sales_order_line_id
                 JOIN items i ON i.tenant_id=sol.tenant_id AND i.id=sol.product_id
                 LEFT JOIN LATERAL (SELECT COALESCE(SUM(r.credit_amount),0) AS credit FROM customer_returns r
-                                   WHERE r.tenant_id=d.tenant_id AND r.delivery_id=d.id) rt ON true
-                WHERE d.tenant_id=? AND d.quantity>d.returned
+                                   WHERE r.tenant_id=d.tenant_id AND in_company(r.company_id) AND r.delivery_id=d.id) rt ON true
+                WHERE d.tenant_id=? AND in_company(d.company_id) AND d.quantity>d.returned
                   AND NOT EXISTS (SELECT 1 FROM customer_invoice_lines l
-                                  WHERE l.tenant_id=d.tenant_id AND l.delivery_id=d.id AND NOT l.cancelled
+                                  WHERE l.tenant_id=d.tenant_id AND in_company(l.company_id) AND l.delivery_id=d.id AND NOT l.cancelled
                                     AND l.invoice_id<>?)
                 """;
         String other = invoiceId == null ? "" : invoiceId;
@@ -273,13 +273,13 @@ public class ReceivablesQuery {
                                i.gross_amount,i.credited_amount,i.paid_amount,i.open_amount,i.customer_reference,
                                CASE WHEN i.due_date<? THEN ?::date-i.due_date ELSE 0 END AS days_overdue
                         FROM customer_invoices i
-                        WHERE i.tenant_id=? AND i.customer_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
+                        WHERE i.tenant_id=? AND in_company(i.company_id) AND i.customer_id=? AND i.status IN ('POSTED','PARTLY_PAID') AND i.open_amount>0
                         ORDER BY i.due_date,i.invoice_date,i.number""", today, today, a.tenant(), customerId));
         out.put("receipts", s.list("""
                         SELECT r.id,r.number,r.receipt_date::text AS receipt_date,r.amount,r.allocated_amount,
                                r.unallocated_amount,r.method,r.reference,r.settlement_account,r.refunded_amount
                         FROM customer_receipts r
-                        WHERE r.tenant_id=? AND r.customer_id=? AND r.status='POSTED' AND r.unallocated_amount>0
+                        WHERE r.tenant_id=? AND in_company(r.company_id) AND r.customer_id=? AND r.status='POSTED' AND r.unallocated_amount>0
                         ORDER BY r.receipt_date,r.number""", a.tenant(), customerId));
         return out;
     }
@@ -298,8 +298,8 @@ public class ReceivablesQuery {
                 SELECT COUNT(*) AS all,COUNT(*) FILTER (WHERE c.kind='ALLOWANCE') AS allowance,
                        COUNT(*) FILTER (WHERE c.kind='RETURN') AS return,COALESCE(SUM(c.gross_amount),0) AS gross_amount
                 FROM customer_credit_notes c
-                JOIN partners p ON p.tenant_id=c.tenant_id AND p.id=c.customer_id
-                JOIN customer_invoices inv ON inv.tenant_id=c.tenant_id AND inv.id=c.invoice_id
+                JOIN partners p ON in_company(c.company_id) AND p.tenant_id=c.tenant_id AND p.id=c.customer_id
+                JOIN customer_invoices inv ON inv.tenant_id=c.tenant_id AND in_company(inv.company_id) AND inv.id=c.invoice_id
                 """ + where, args.toArray());
         if (!tab.equals("all")) {
             where.append(" AND c.kind=?");
@@ -312,9 +312,9 @@ public class ReceivablesQuery {
                        c.gross_amount,c.created_at,c.invoice_id,inv.number AS invoice_number,c.customer_id,p.name AS customer,
                        r.number AS return_number
                 FROM customer_credit_notes c
-                JOIN partners p ON p.tenant_id=c.tenant_id AND p.id=c.customer_id
-                JOIN customer_invoices inv ON inv.tenant_id=c.tenant_id AND inv.id=c.invoice_id
-                LEFT JOIN customer_returns r ON r.tenant_id=c.tenant_id AND r.id=c.return_id
+                JOIN partners p ON in_company(c.company_id) AND p.tenant_id=c.tenant_id AND p.id=c.customer_id
+                JOIN customer_invoices inv ON inv.tenant_id=c.tenant_id AND in_company(inv.company_id) AND inv.id=c.invoice_id
+                LEFT JOIN customer_returns r ON r.tenant_id=c.tenant_id AND in_company(r.company_id) AND r.id=c.return_id
                 """ + where + " ORDER BY c.created_at DESC,c.id DESC LIMIT ?", args.toArray());
         return page(rows, limit, counts);
     }
@@ -328,17 +328,17 @@ public class ReceivablesQuery {
                        r.number AS return_number,r.quantity AS return_quantity,r.credit_amount AS return_credit,
                        u.name AS created_by_name
                 FROM customer_credit_notes c
-                JOIN customer_invoices inv ON inv.tenant_id=c.tenant_id AND inv.id=c.invoice_id
+                JOIN customer_invoices inv ON inv.tenant_id=c.tenant_id AND in_company(inv.company_id) AND inv.id=c.invoice_id
                 JOIN partners p ON p.tenant_id=c.tenant_id AND p.id=c.customer_id
-                LEFT JOIN customer_returns r ON r.tenant_id=c.tenant_id AND r.id=c.return_id
+                LEFT JOIN customer_returns r ON r.tenant_id=c.tenant_id AND in_company(r.company_id) AND r.id=c.return_id
                 LEFT JOIN users u ON u.id=c.created_by
-                WHERE c.tenant_id=? AND c.id=?""", t, id);
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND c.id=?""", t, id);
         var lines = s.list("""
                 SELECT n.*,l.line_no AS invoice_line_no,l.description AS invoice_line,tc.code AS tax_code
                 FROM customer_credit_note_lines n
-                JOIN customer_invoice_lines l ON l.tenant_id=n.tenant_id AND l.id=n.invoice_line_id
+                JOIN customer_invoice_lines l ON l.tenant_id=n.tenant_id AND in_company(l.company_id) AND l.id=n.invoice_line_id
                 LEFT JOIN tax_codes tc ON tc.tenant_id=n.tenant_id AND tc.id=n.tax_code_id
-                WHERE n.tenant_id=? AND n.credit_note_id=?
+                WHERE n.tenant_id=? AND in_company(n.company_id) AND n.credit_note_id=?
                 ORDER BY n.line_no""", t, id);
         var taxes = taxes(a, CreditNoteService.SOURCE_TYPE, id);
         var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_CREDIT_NOTE, id);
@@ -369,7 +369,7 @@ public class ReceivablesQuery {
                        COUNT(*) FILTER (WHERE r.status='POSTED') AS posted,
                        COUNT(*) FILTER (WHERE r.status='REVERSED') AS reversed,
                        COALESCE(SUM(r.unallocated_amount) FILTER (WHERE r.status='POSTED'),0) AS unallocated_amount
-                FROM customer_receipts r JOIN partners p ON p.tenant_id=r.tenant_id AND p.id=r.customer_id
+                FROM customer_receipts r JOIN partners p ON in_company(r.company_id) AND p.tenant_id=r.tenant_id AND p.id=r.customer_id
                 """ + where, args.toArray());
         switch (tab) {
             case "unallocated" -> where.append(" AND r.status='POSTED' AND r.unallocated_amount>0");
@@ -383,7 +383,7 @@ public class ReceivablesQuery {
                 SELECT r.id,r.number,r.status,r.customer_id,p.name AS customer,r.receipt_date::text AS receipt_date,r.amount,
                        r.method,r.settlement_account,r.reference,r.allocated_amount,r.unallocated_amount,
                        r.reversed_on::text AS reversed_on,r.created_at
-                FROM customer_receipts r JOIN partners p ON p.tenant_id=r.tenant_id AND p.id=r.customer_id
+                FROM customer_receipts r JOIN partners p ON in_company(r.company_id) AND p.tenant_id=r.tenant_id AND p.id=r.customer_id
                 """ + where + " ORDER BY r.created_at DESC,r.id DESC LIMIT ?", args.toArray());
         return page(rows, limit, counts);
     }
@@ -399,7 +399,7 @@ public class ReceivablesQuery {
                 LEFT JOIN gl_accounts g ON g.tenant_id=r.tenant_id AND g.code=r.settlement_account
                 LEFT JOIN users u ON u.id=r.created_by
                 LEFT JOIN users v ON v.id=r.reversed_by
-                WHERE r.tenant_id=? AND r.id=?""", t, id);
+                WHERE r.tenant_id=? AND in_company(r.company_id) AND r.id=?""", t, id);
         var snapshot = DocumentSnapshots.find(s, t, DocumentSnapshots.CUSTOMER_RECEIPT, id);
         DocumentSnapshots.overlay(r, snapshot, Map.of("customer", "party_name"));
         var out = new LinkedHashMap<String, Object>();
@@ -409,13 +409,13 @@ public class ReceivablesQuery {
                                i.number AS invoice_number,i.due_date::text AS due_date,i.status AS invoice_status,
                                i.open_amount AS invoice_open_amount
                         FROM customer_receipt_allocations x
-                        JOIN customer_invoices i ON i.tenant_id=x.tenant_id AND i.id=x.invoice_id
-                        WHERE x.tenant_id=? AND x.receipt_id=?
+                        JOIN customer_invoices i ON i.tenant_id=x.tenant_id AND in_company(i.company_id) AND i.id=x.invoice_id
+                        WHERE x.tenant_id=? AND in_company(x.company_id) AND x.receipt_id=?
                         ORDER BY x.allocated_on,x.created_at,x.id""", t, id));
         var entries = new ArrayList<Map<String, Object>>();
         entries.addAll(entryLines(a, (String) r.get("entry_id")));
         for (var e : s.list(
-                "SELECT DISTINCT x.entry_id FROM customer_receipt_allocations x WHERE x.tenant_id=? AND x.receipt_id=? AND x.kind='ADVANCE' AND x.entry_id IS NOT NULL",
+                "SELECT DISTINCT x.entry_id FROM customer_receipt_allocations x WHERE x.tenant_id=? AND in_company(x.company_id) AND x.receipt_id=? AND x.kind='ADVANCE' AND x.entry_id IS NOT NULL",
                 t,
                 id)) entries.addAll(entryLines(a, str(e, "entry_id")));
         entries.addAll(entryLines(a, (String) r.get("reversal_entry_id")));
@@ -423,7 +423,7 @@ public class ReceivablesQuery {
         out.put(
                 "activity",
                 s.list(
-                        "SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
+                        "SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e WHERE e.tenant_id=? AND in_company(e.company_id) AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
                         t,
                         r.get("number")));
         out.put("snapshot", snapshot);
@@ -440,7 +440,7 @@ public class ReceivablesQuery {
                 FROM tax_lines tl
                 JOIN tax_codes tc ON tc.tenant_id=tl.tenant_id AND tc.id=tl.tax_code_id
                 LEFT JOIN tax_components co ON co.tenant_id=tl.tenant_id AND co.id=tl.component_id
-                WHERE tl.tenant_id=? AND tl.source_type=? AND tl.source_id=?
+                WHERE tl.tenant_id=? AND in_company(tl.company_id) AND tl.source_type=? AND tl.source_id=?
                 GROUP BY tl.tax_code_id,tc.code,tc.name,tl.kind,tl.component_seq,co.name,tl.rate,tl.account_code
                 ORDER BY tc.code,tl.component_seq""", a.tenant(), type, id);
     }
@@ -452,9 +452,9 @@ public class ReceivablesQuery {
                 SELECT e.id AS entry_id,e.reference,e.description,e.posting_date::text AS posting_date,l.account,
                        g.name AS account_name,l.debit,l.credit
                 FROM journal_entries e
-                JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
+                JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
                 LEFT JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                WHERE e.tenant_id=? AND e.id=?
+                WHERE e.tenant_id=? AND in_company(e.company_id) AND e.id=?
                 ORDER BY l.debit DESC,l.account""", a.tenant(), entryId);
     }
 

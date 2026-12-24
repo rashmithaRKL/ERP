@@ -90,26 +90,32 @@ public class YearEndDemoSeed implements ApplicationRunner {
         int month = FiscalCalendar.startMonth(s, tenant);
         var year = FiscalCalendar.containing(Store.today(), month).previous();
         if (!s.list(
-                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?",
+                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
                         tenant,
                         year.start())
                 .isEmpty()) {
             log.info("Year-end demo data (V79) skipped: a period of fiscal year {} is already closed", year.label());
             return;
         }
-        if (!s.list("SELECT 1 FROM journal_entries WHERE tenant_id=? AND posting_date<? LIMIT 1", tenant, year.start())
+        if (!s.list(
+                        "SELECT 1 FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND posting_date<? LIMIT 1",
+                        tenant,
+                        year.start())
                 .isEmpty()) {
             log.info("Year-end demo data (V79) skipped: postings exist before fiscal year {}", year.label());
             return;
         }
-        if (!s.list("SELECT 1 FROM fiscal_years WHERE tenant_id=? AND start_date=?", tenant, year.start())
+        if (!s.list(
+                        "SELECT 1 FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND start_date=?",
+                        tenant,
+                        year.start())
                 .isEmpty()) return;
         // Another seed's draft dated in that year (the V28 accrual when the demo starts in the year's first month)
         // would block the close: leave the year open rather than touch it.
         if (!s.list("""
-                        SELECT 1 FROM manual_journals WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND posting_date BETWEEN ? AND ?
+                        SELECT 1 FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND status IN ('DRAFT','SUBMITTED') AND posting_date BETWEEN ? AND ?
                         UNION ALL
-                        SELECT 1 FROM supplier_payments WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND payment_date BETWEEN ? AND ?
+                        SELECT 1 FROM supplier_payments WHERE tenant_id=? AND in_company(supplier_payments.company_id) AND status IN ('DRAFT','SUBMITTED') AND payment_date BETWEEN ? AND ?
                         LIMIT 1""", tenant, year.start(), year.end(), tenant, year.start(), year.end())
                 .isEmpty()) {
             log.info("Year-end demo data (V79) skipped: drafts are dated in fiscal year {}", year.label());
@@ -248,7 +254,10 @@ public class YearEndDemoSeed implements ApplicationRunner {
                 "id");
         journals.submit(FINANCE, id, "demo-v49-journal-" + key + "-submit");
         String status = str(
-                s.one("SELECT status FROM manual_journals WHERE tenant_id=? AND id=?", DemoPersonas.TENANT, id),
+                s.one(
+                        "SELECT status FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND id=?",
+                        DemoPersonas.TENANT,
+                        id),
                 "status");
         if ("SUBMITTED".equals(status)) journals.approve(ADMIN, id, "demo-v49-journal-" + key + "-approve");
     }

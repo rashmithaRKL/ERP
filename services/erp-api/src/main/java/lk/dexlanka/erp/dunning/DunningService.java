@@ -278,7 +278,7 @@ public class DunningService {
             require(!until.isBefore(Store.today()), "A dunning block must last until today or later");
             require(
                     s.list(
-                                    "SELECT 1 FROM dunning_blocks WHERE tenant_id=? AND customer_id=? AND ended_at IS NULL AND until_date>=?",
+                                    "SELECT 1 FROM dunning_blocks WHERE tenant_id=? AND in_company(dunning_blocks.company_id) AND customer_id=? AND ended_at IS NULL AND until_date>=?",
                                     a.tenant(),
                                     c.customerId(),
                                     Store.today())
@@ -310,7 +310,7 @@ public class DunningService {
             var b = s.one("""
                     SELECT b.*,p.name AS customer FROM dunning_blocks b
                     JOIN partners p ON p.tenant_id=b.tenant_id AND p.id=b.customer_id
-                    WHERE b.tenant_id=? AND b.id=? FOR UPDATE OF b""", a.tenant(), id);
+                    WHERE b.tenant_id=? AND in_company(b.company_id) AND b.id=? FOR UPDATE OF b""", a.tenant(), id);
             require(b.get("ended_at") == null, "This dunning block has already ended");
             s.db().update(
                             "UPDATE dunning_blocks SET ended_at=now(),ended_by=?,end_reason=? WHERE tenant_id=? AND id=?",
@@ -333,11 +333,11 @@ public class DunningService {
             var inv = s.one("""
                     SELECT i.id,i.number,i.customer_id,i.posted_at,p.name AS customer FROM customer_invoices i
                     JOIN partners p ON p.tenant_id=i.tenant_id AND p.id=i.customer_id
-                    WHERE i.tenant_id=? AND i.id=?""", a.tenant(), c.invoiceId());
+                    WHERE i.tenant_id=? AND in_company(i.company_id) AND i.id=?""", a.tenant(), c.invoiceId());
             require(inv.get("posted_at") != null, "Only posted invoices can be disputed");
             require(
                     s.list(
-                                    "SELECT 1 FROM dunning_disputes WHERE tenant_id=? AND invoice_id=? AND resolved_at IS NULL",
+                                    "SELECT 1 FROM dunning_disputes WHERE tenant_id=? AND in_company(dunning_disputes.company_id) AND invoice_id=? AND resolved_at IS NULL",
                                     a.tenant(),
                                     c.invoiceId())
                             .isEmpty(),
@@ -367,8 +367,8 @@ public class DunningService {
         return s.once(a, key, "dunning-dispute-resolve:" + id, c, () -> {
             var d = s.one("""
                     SELECT d.*,i.number FROM dunning_disputes d
-                    JOIN customer_invoices i ON i.tenant_id=d.tenant_id AND i.id=d.invoice_id
-                    WHERE d.tenant_id=? AND d.id=? FOR UPDATE OF d""", a.tenant(), id);
+                    JOIN customer_invoices i ON i.tenant_id=d.tenant_id AND in_company(i.company_id) AND i.id=d.invoice_id
+                    WHERE d.tenant_id=? AND in_company(d.company_id) AND d.id=? FOR UPDATE OF d""", a.tenant(), id);
             require(d.get("resolved_at") == null, "This dispute is already resolved");
             s.db().update(
                             "UPDATE dunning_disputes SET resolved_at=now(),resolved_by=?,resolution=? WHERE tenant_id=? AND id=?",
@@ -391,7 +391,7 @@ public class DunningService {
             var h = s.one("""
                     SELECT h.*,p.name AS customer FROM dunning_holds h
                     JOIN partners p ON p.tenant_id=h.tenant_id AND p.id=h.customer_id
-                    WHERE h.tenant_id=? AND h.id=? FOR UPDATE OF h""", a.tenant(), id);
+                    WHERE h.tenant_id=? AND in_company(h.company_id) AND h.id=? FOR UPDATE OF h""", a.tenant(), id);
             require(h.get("lifted_at") == null, "This credit hold has already been lifted");
             s.db().update(
                             "UPDATE dunning_holds SET lifted_at=now(),lifted_by=?,lift_reason=? WHERE tenant_id=? AND id=?",

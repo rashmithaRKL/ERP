@@ -128,7 +128,7 @@ public class PeriodCloseService {
             var period = query.period(a, e);
             require(!period.closed(), "The period ending " + e + " is closed; its checklist can no longer change");
             var existing = s.list(
-                    "SELECT * FROM period_close_signoffs WHERE tenant_id=? AND period_end=? AND task_id=? FOR UPDATE",
+                    "SELECT * FROM period_close_signoffs WHERE tenant_id=? AND in_company(period_close_signoffs.company_id) AND period_end=? AND task_id=? FOR UPDATE",
                     a.tenant(),
                     e,
                     taskId);
@@ -217,7 +217,7 @@ public class PeriodCloseService {
                             FROM period_close_tasks t
                             WHERE t.tenant_id=? AND t.active
                               AND NOT EXISTS (SELECT 1 FROM period_close_signoffs o
-                                              WHERE o.tenant_id=t.tenant_id AND o.period_end=? AND o.task_id=t.id)""", e, a.id(), a.tenant(), e);
+                                              WHERE o.tenant_id=t.tenant_id AND in_company(o.company_id) AND o.period_end=? AND o.task_id=t.id)""", e, a.id(), a.tenant(), e);
             var closed = periods.close(a, new AdminCommands.ClosePeriod(e.toString()), nested(key));
             String overrideId = closed.get("overrideId") == null ? null : str(closed, "overrideId");
             long warnings = checklist.count(PeriodCloseQuery.WARNING);

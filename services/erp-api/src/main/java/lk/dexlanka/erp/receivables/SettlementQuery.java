@@ -41,8 +41,8 @@ public class SettlementQuery {
                    f.refund_date::text AS refund_date,f.amount,f.method,f.settlement_account,f.reference,f.notes,
                    f.reversed_on::text AS reversed_on,f.reversal_reason,f.created_at,u.name AS created_by_name
             FROM customer_refunds f
-            JOIN partners p ON p.tenant_id=f.tenant_id AND p.id=f.customer_id
-            JOIN customer_receipts r ON r.tenant_id=f.tenant_id AND r.id=f.receipt_id
+            JOIN partners p ON in_company(f.company_id) AND p.tenant_id=f.tenant_id AND p.id=f.customer_id
+            JOIN customer_receipts r ON r.tenant_id=f.tenant_id AND in_company(r.company_id) AND r.id=f.receipt_id
             LEFT JOIN users u ON u.id=f.created_by
             """;
 
@@ -54,8 +54,8 @@ public class SettlementQuery {
                    w.created_at,w.created_by,cu.name AS created_by_name,su.name AS submitted_by_name,
                    au.name AS approved_by_name
             FROM customer_write_offs w
-            JOIN partners p ON p.tenant_id=w.tenant_id AND p.id=w.customer_id
-            JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND i.id=w.invoice_id
+            JOIN partners p ON in_company(w.company_id) AND p.tenant_id=w.tenant_id AND p.id=w.customer_id
+            JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND in_company(i.company_id) AND i.id=w.invoice_id
             LEFT JOIN users cu ON cu.id=w.created_by
             LEFT JOIN users su ON su.id=w.submitted_by
             LEFT JOIN users au ON au.id=w.approved_by
@@ -84,8 +84,8 @@ public class SettlementQuery {
                        COUNT(*) FILTER (WHERE f.status='REVERSED') AS reversed,
                        COALESCE(SUM(f.amount) FILTER (WHERE f.status='POSTED'),0) AS posted_amount
                 FROM customer_refunds f
-                JOIN partners p ON p.tenant_id=f.tenant_id AND p.id=f.customer_id
-                JOIN customer_receipts r ON r.tenant_id=f.tenant_id AND r.id=f.receipt_id
+                JOIN partners p ON in_company(f.company_id) AND p.tenant_id=f.tenant_id AND p.id=f.customer_id
+                JOIN customer_receipts r ON r.tenant_id=f.tenant_id AND in_company(r.company_id) AND r.id=f.receipt_id
                 """ + where.sql, where.args.toArray());
         refundTab(where, status);
         cursor(where, before, "customer_refunds", "f");
@@ -105,11 +105,11 @@ public class SettlementQuery {
                        g.name AS settlement_account_name,u.name AS created_by_name,v.name AS reversed_by_name
                 FROM customer_refunds f
                 JOIN partners p ON p.tenant_id=f.tenant_id AND p.id=f.customer_id
-                JOIN customer_receipts r ON r.tenant_id=f.tenant_id AND r.id=f.receipt_id
+                JOIN customer_receipts r ON r.tenant_id=f.tenant_id AND in_company(r.company_id) AND r.id=f.receipt_id
                 LEFT JOIN gl_accounts g ON g.tenant_id=f.tenant_id AND g.code=f.settlement_account
                 LEFT JOIN users u ON u.id=f.created_by
                 LEFT JOIN users v ON v.id=f.reversed_by
-                WHERE f.tenant_id=? AND f.id=?""", t, id);
+                WHERE f.tenant_id=? AND in_company(f.company_id) AND f.id=?""", t, id);
         var out = new LinkedHashMap<String, Object>();
         out.put("refund", f);
         var journal = new ArrayList<Map<String, Object>>(entryLines(a, str(f, "entry_id")));
@@ -174,8 +174,8 @@ public class SettlementQuery {
                        COALESCE(SUM(w.amount) FILTER (WHERE w.status='SUBMITTED'),0) AS submitted_amount,
                        COALESCE(SUM(w.amount) FILTER (WHERE w.status='POSTED'),0) AS posted_amount
                 FROM customer_write_offs w
-                JOIN partners p ON p.tenant_id=w.tenant_id AND p.id=w.customer_id
-                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND i.id=w.invoice_id
+                JOIN partners p ON in_company(w.company_id) AND p.tenant_id=w.tenant_id AND p.id=w.customer_id
+                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND in_company(i.company_id) AND i.id=w.invoice_id
                 """ + where.sql, head.toArray());
         writeOffTab(a, where, status, approver);
         cursor(where, before, "customer_write_offs", "w");
@@ -200,7 +200,7 @@ public class SettlementQuery {
                        vu.name AS reversed_by_name
                 FROM customer_write_offs w
                 JOIN partners p ON p.tenant_id=w.tenant_id AND p.id=w.customer_id
-                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND i.id=w.invoice_id
+                JOIN customer_invoices i ON i.tenant_id=w.tenant_id AND in_company(i.company_id) AND i.id=w.invoice_id
                 LEFT JOIN users cu ON cu.id=w.created_by
                 LEFT JOIN users uu ON uu.id=w.updated_by
                 LEFT JOIN users su ON su.id=w.submitted_by
@@ -208,7 +208,7 @@ public class SettlementQuery {
                 LEFT JOIN users ru ON ru.id=w.returned_by
                 LEFT JOIN users xu ON xu.id=w.cancelled_by
                 LEFT JOIN users vu ON vu.id=w.reversed_by
-                WHERE w.tenant_id=? AND w.id=?""", t, id);
+                WHERE w.tenant_id=? AND in_company(w.company_id) AND w.id=?""", t, id);
         var decision = policies.approverDecision(t, WriteOffService.DOCUMENT, str(w, "created_by"));
         boolean mayApprove = str(w, "status").equals("SUBMITTED")
                 && decision.mayApprove(a)
@@ -224,7 +224,7 @@ public class SettlementQuery {
         out.put("others", s.list("""
                         SELECT w.id,w.number,w.status,w.amount,w.write_off_date::text AS write_off_date
                         FROM customer_write_offs w
-                        WHERE w.tenant_id=? AND w.invoice_id=? AND w.id<>? AND w.status<>'CANCELLED'
+                        WHERE w.tenant_id=? AND in_company(w.company_id) AND w.invoice_id=? AND w.id<>? AND w.status<>'CANCELLED'
                         ORDER BY w.created_at,w.id""", t, w.get("invoice_id"), id));
         out.put("activity", activity(a, str(w, "number")));
         return out;
@@ -434,7 +434,7 @@ public class SettlementQuery {
 
     private List<Map<String, Object>> activity(Actor a, String reference) {
         return s.list(
-                "SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e WHERE e.tenant_id=? AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
+                "SELECT e.id,e.tenant_id,e.actor,e.action,e.reference,e.detail,e.created_at FROM audit_events e WHERE e.tenant_id=? AND in_company(e.company_id) AND e.reference=? ORDER BY e.created_at,e.id LIMIT 200",
                 a.tenant(),
                 reference);
     }
@@ -446,9 +446,9 @@ public class SettlementQuery {
                 SELECT e.id AS entry_id,e.reference,e.description,e.posting_date::text AS posting_date,l.account,
                        g.name AS account_name,l.debit,l.credit
                 FROM journal_entries e
-                JOIN journal_lines l ON l.tenant_id=e.tenant_id AND l.entry_id=e.id
+                JOIN journal_lines l ON l.tenant_id=e.tenant_id AND in_company(l.company_id) AND l.entry_id=e.id
                 LEFT JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                WHERE e.tenant_id=? AND e.id=?
+                WHERE e.tenant_id=? AND in_company(e.company_id) AND e.id=?
                 ORDER BY l.debit DESC,l.account""", a.tenant(), entryId);
     }
 

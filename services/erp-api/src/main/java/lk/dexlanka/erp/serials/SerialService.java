@@ -136,8 +136,8 @@ public class SerialService {
                             WHERE u.tenant_id=l.tenant_id AND u.lot_id=l.id AND u.status<>'SOLD') AS registered
                     FROM lots l
                     JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
-                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                    WHERE l.tenant_id=? AND l.id=? FOR UPDATE OF l""", a.tenant(), c.lotId());
+                    LEFT JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=? FOR UPDATE OF l""", a.tenant(), c.lotId());
             String sku = str(lot, "sku");
             String number = str(lot, "number");
             require(
@@ -230,7 +230,9 @@ public class SerialService {
         a.allow("WAREHOUSE", "PLANNER");
         return s.once(a, key, "serial-transfer:" + transferId, c, () -> {
             var t = s.one(
-                    "SELECT * FROM stock_transfers WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), transferId);
+                    "SELECT * FROM stock_transfers WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    transferId);
             require("DRAFT".equals(t.get("status")), "Only a draft transfer's serial numbers can change");
             String number = str(t, "number");
             String from = str(t, "from_warehouse_id");
@@ -248,8 +250,8 @@ public class SerialService {
                         SELECT tl.*,i.sku,i.serial_tracked,i.serial_format,sl.number AS source_lot_number
                         FROM stock_transfer_lines tl
                         JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
-                        JOIN lots sl ON sl.tenant_id=tl.tenant_id AND sl.id=tl.source_lot_id
-                        WHERE tl.tenant_id=? AND tl.transfer_id=? AND tl.id=?""", a.tenant(), transferId, l.lineId());
+                        JOIN lots sl ON sl.tenant_id=tl.tenant_id AND in_company(sl.company_id) AND sl.id=tl.source_lot_id
+                        WHERE tl.tenant_id=? AND in_company(tl.company_id) AND tl.transfer_id=? AND tl.id=?""", a.tenant(), transferId, l.lineId());
                 require(!line.isEmpty(), "Line " + l.lineId() + " is not a line of transfer " + number);
                 var row = line.getFirst();
                 String prefix = "Line " + row.get("line_no") + ": ";
@@ -366,7 +368,9 @@ public class SerialService {
                             + SerialQuery.statusLabel(to) + " here");
             if (to.equals("IN_STOCK")) {
                 var lot = s.one(
-                        "SELECT number,status FROM lots WHERE tenant_id=? AND id=?", a.tenant(), unit.get("lot_id"));
+                        "SELECT number,status FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                        a.tenant(),
+                        unit.get("lot_id"));
                 require(
                         !"QUARANTINE".equals(lot.get("status")),
                         "Serial " + serial + " is in lot " + lot.get("number")
@@ -466,7 +470,11 @@ public class SerialService {
 
     private String lotNumber(Actor a, Map<String, Object> unit) {
         return str(
-                s.one("SELECT number FROM lots WHERE tenant_id=? AND id=?", a.tenant(), unit.get("lot_id")), "number");
+                s.one(
+                        "SELECT number FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                        a.tenant(),
+                        unit.get("lot_id")),
+                "number");
     }
 
     static String plain(BigDecimal v) {

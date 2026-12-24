@@ -171,6 +171,15 @@ class AuthController {
         result.put("branding", branding.read(a.tenant()));
         result.put("theme", theme.tokens(a.tenant()));
         result.put("publicDemo", hostedDemo);
+        // MB-28a: the session's company and every active company the user is a member of (the web shows a switcher
+        // when there is more than one).
+        result.put(
+                "company",
+                s.one(
+                        "SELECT id,code,name,legal_name,(id=tenant_id) AS primary_company FROM companies WHERE tenant_id=? AND id=?",
+                        a.tenant(),
+                        Store.company(a)));
+        result.put("companies", CompanySwitch.memberships(s, a));
         result.put("entitlements", entitlements.describe(a.tenant(), "ADMIN".equals(a.role())));
         result.put("mustChangePassword", Boolean.TRUE.equals(account.get("must_change_password")));
         result.put("warehouseScoped", Boolean.TRUE.equals(account.get("warehouse_scoped")));
@@ -256,8 +265,13 @@ class AuthController {
             signIn(users.loadUserByUsername(op.email()), req, res);
             return result;
         }
-        var result = passwords.change(Actor.of(auth), c, k);
-        signIn(users.loadUserByUsername(Actor.of(auth).email()), req, res);
+        var actor = Actor.of(auth);
+        var result = passwords.change(actor, c, k);
+        var fresh = users.loadUserByUsername(actor.email());
+        // MB-28a: the session stays in its company.
+        if (fresh instanceof ErpUser u && actor.company() != null)
+            fresh = new ErpUser(u.actor().inCompany(actor.company(), actor.role()), u.hash(), u.sessionVersion());
+        signIn(fresh, req, res);
         return result;
     }
 

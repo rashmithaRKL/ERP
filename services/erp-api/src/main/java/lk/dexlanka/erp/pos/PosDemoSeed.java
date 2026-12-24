@@ -106,7 +106,10 @@ public class PosDemoSeed implements ApplicationRunner {
         if (!s.list("SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v84-%' LIMIT 1", T)
                 .isEmpty()) return;
         var today = Store.today();
-        if (!s.list("SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?", T, today)
+        if (!s.list(
+                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
+                        T,
+                        today)
                 .isEmpty()) return;
         String warehouse = T + "-finished";
         if (s.list("SELECT 1 FROM warehouses WHERE tenant_id=? AND id=? AND active", T, warehouse)
@@ -373,7 +376,7 @@ public class PosDemoSeed implements ApplicationRunner {
         for (String id : List.of("island", "ceylon", "serendib"))
             if (!s.list("""
                             SELECT 1 FROM partners p WHERE p.tenant_id=? AND p.id=? AND p.type='CUSTOMER' AND p.active AND p.credit_limit IS NULL
-                              AND NOT EXISTS (SELECT 1 FROM dunning_holds h WHERE h.tenant_id=p.tenant_id AND h.customer_id=p.id AND h.lifted_at IS NULL)""", T, id).isEmpty()) return id;
+                              AND NOT EXISTS (SELECT 1 FROM dunning_holds h WHERE h.tenant_id=p.tenant_id AND in_company(h.company_id) AND h.customer_id=p.id AND h.lifted_at IS NULL)""", T, id).isEmpty()) return id;
         return null;
     }
 
@@ -381,8 +384,8 @@ public class PosDemoSeed implements ApplicationRunner {
     private void stock(String warehouse) {
         for (var p : PRICES) {
             BigDecimal available = dec(s.db().queryForObject("""
-                    SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                    WHERE l.tenant_id=? AND l.item_id=? AND l.warehouse_id=? AND l.status='RELEASED'""", BigDecimal.class, T, p[0], warehouse));
+                    SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND l.warehouse_id=? AND l.status='RELEASED'""", BigDecimal.class, T, p[0], warehouse));
             if (available.compareTo(new BigDecimal("400")) >= 0) continue;
             var item = s.one("SELECT sku,standard_cost FROM items WHERE tenant_id=? AND id=?", T, p[0]);
             String lot = "pos-opening-" + p[0];

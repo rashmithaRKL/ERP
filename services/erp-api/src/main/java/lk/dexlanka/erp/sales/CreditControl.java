@@ -89,9 +89,10 @@ public class CreditControl {
 
     // ------------------------------------------------------------------ policy
 
-    /** The tenant's credit policy ({@value #WARN} without a stored setting). */
+    /** The session company's credit policy ({@value #WARN} without a stored setting; MB-28a: per company). */
     public String policy(String tenant) {
-        var rows = s.list("SELECT policy FROM sales_credit_settings WHERE tenant_id=?", tenant);
+        var rows = s.list(
+                "SELECT policy FROM sales_credit_settings c WHERE c.tenant_id=? AND in_company(c.company_id)", tenant);
         return rows.isEmpty() ? WARN : str(rows.getFirst(), "policy");
     }
 
@@ -114,7 +115,7 @@ public class CreditControl {
     private Map<String, Object> settings(String tenant) {
         var rows = s.list("""
                 SELECT c.policy,c.updated_at,u.name AS updated_by FROM sales_credit_settings c
-                LEFT JOIN users u ON u.id=c.updated_by WHERE c.tenant_id=?""", tenant);
+                LEFT JOIN users u ON u.id=c.updated_by WHERE c.tenant_id=? AND in_company(c.company_id)""", tenant);
         var out = new LinkedHashMap<String, Object>();
         out.put("policy", rows.isEmpty() ? WARN : rows.getFirst().get("policy"));
         out.put("customized", !rows.isEmpty());
@@ -124,7 +125,7 @@ public class CreditControl {
         return out;
     }
 
-    /** ADMIN: sets the tenant credit policy (audited with the old and new value). */
+    /** ADMIN: sets the session company's credit policy (audited with the old and new value). */
     @Transactional
     public Map<String, Object> setPolicy(Actor a, CreditCommands.Policy c, String key) {
         a.allow();
@@ -132,7 +133,7 @@ public class CreditControl {
             String before = policy(a.tenant());
             s.db().update("""
                             INSERT INTO sales_credit_settings(tenant_id,policy,updated_by,updated_at) VALUES(?,?,?,now())
-                            ON CONFLICT (tenant_id) DO UPDATE SET policy=EXCLUDED.policy,updated_by=EXCLUDED.updated_by,updated_at=now()""", a.tenant(), c.policy(), a.id());
+                            ON CONFLICT (tenant_id,company_id) DO UPDATE SET policy=EXCLUDED.policy,updated_by=EXCLUDED.updated_by,updated_at=now()""", a.tenant(), c.policy(), a.id());
             s.audit(
                     a,
                     "CREDIT_POLICY_CHANGED",
@@ -154,13 +155,13 @@ public class CreditControl {
         BigDecimal open = dec(s.db().queryForObject("""
                         SELECT COALESCE(SUM(GREATEST(l.line_total-COALESCE(d.revenue,0),0)),0)
                         FROM sales_orders so
-                        JOIN sales_order_lines l ON l.tenant_id=so.tenant_id AND l.sales_order_id=so.id
+                        JOIN sales_order_lines l ON l.tenant_id=so.tenant_id AND in_company(l.company_id) AND l.sales_order_id=so.id
                         LEFT JOIN (SELECT sales_order_line_id,SUM(revenue_amount) AS revenue FROM deliveries
-                                   WHERE tenant_id=? GROUP BY sales_order_line_id) d ON d.sales_order_line_id=l.id
-                        WHERE so.tenant_id=? AND so.customer_id=? AND so.status IN ('CONFIRMED','PARTIAL')
+                                   WHERE tenant_id=? AND in_company(deliveries.company_id) GROUP BY sales_order_line_id) d ON d.sales_order_line_id=l.id
+                        WHERE so.tenant_id=? AND in_company(so.company_id) AND so.customer_id=? AND so.status IN ('CONFIRMED','PARTIAL')
                           AND so.id IS DISTINCT FROM ?""", BigDecimal.class, tenant, tenant, id, excludeOrder));
         var hold = s.list(
-                "SELECT level_name FROM dunning_holds WHERE tenant_id=? AND customer_id=? AND lifted_at IS NULL",
+                "SELECT level_name FROM dunning_holds WHERE tenant_id=? AND in_company(dunning_holds.company_id) AND customer_id=? AND lifted_at IS NULL",
                 tenant,
                 id);
         return new Exposure(
@@ -230,7 +231,7 @@ public class CreditControl {
     private Map<String, Object> override(String tenant, String order, String stage) {
         var rows = s.list("""
                 SELECT o.*,u.name AS approved_by_name FROM sales_credit_overrides o JOIN users u ON u.id=o.approved_by
-                WHERE o.tenant_id=? AND o.sales_order_id=? AND o.stage=?""", tenant, order, stage);
+                WHERE o.tenant_id=? AND in_company(o.company_id) AND o.sales_order_id=? AND o.stage=?""", tenant, order, stage);
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
@@ -269,7 +270,10 @@ public class CreditControl {
     public Map<String, Object> override(Actor a, String orderId, CreditCommands.OverrideReason c, String key) {
         a.allow("FINANCE");
         return s.once(a, key, "credit-override:" + orderId, c, () -> {
-            var so = s.one("SELECT * FROM sales_orders WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), orderId);
+            var so = s.one(
+                    "SELECT * FROM sales_orders WHERE tenant_id=? AND in_company(sales_orders.company_id) AND id=? FOR UPDATE",
+                    a.tenant(),
+                    orderId);
             String status = str(so, "status");
             require(
                     Set.of("DRAFT", "CONFIRMED", "PARTIAL").contains(status),
@@ -346,10 +350,10 @@ public class CreditControl {
                 SELECT so.id,so.number,so.status,so.due_date::text AS due_date,so.total,
                        (SELECT COALESCE(SUM(GREATEST(l.line_total-COALESCE(
                                  (SELECT SUM(d.revenue_amount) FROM deliveries d
-                                  WHERE d.tenant_id=l.tenant_id AND d.sales_order_line_id=l.id),0),0)),0)
-                        FROM sales_order_lines l WHERE l.tenant_id=so.tenant_id AND l.sales_order_id=so.id) AS open_value
+                                  WHERE d.tenant_id=l.tenant_id AND in_company(d.company_id) AND d.sales_order_line_id=l.id),0),0)),0)
+                        FROM sales_order_lines l WHERE l.tenant_id=so.tenant_id AND in_company(l.company_id) AND l.sales_order_id=so.id) AS open_value
                 FROM sales_orders so
-                WHERE so.tenant_id=? AND so.customer_id=? AND so.status IN ('DRAFT','CONFIRMED','PARTIAL')
+                WHERE so.tenant_id=? AND in_company(so.company_id) AND so.customer_id=? AND so.status IN ('DRAFT','CONFIRMED','PARTIAL')
                 ORDER BY so.created_at DESC,so.id DESC LIMIT 50""", a.tenant(), customerId)) {
             var row = new LinkedHashMap<String, Object>(o);
             row.putAll(step(a.tenant(), customer, o, policy));
@@ -388,7 +392,7 @@ public class CreditControl {
         var overrides = s.list("""
                 SELECT o.id,o.stage,o.reason,o.exposure,o.credit_limit,o.on_hold,o.approved_at,u.name AS approved_by
                 FROM sales_credit_overrides o JOIN users u ON u.id=o.approved_by
-                WHERE o.tenant_id=? AND o.sales_order_id=? ORDER BY o.approved_at""", tenant, order.get("id"));
+                WHERE o.tenant_id=? AND in_company(o.company_id) AND o.sales_order_id=? ORDER BY o.approved_at""", tenant, order.get("id"));
         boolean overridden = stage != null && overrides.stream().anyMatch(o -> stage.equals(o.get("stage")));
         boolean blocked = false;
         if (stage != null && blocks(policy, stage) && !overridden) {

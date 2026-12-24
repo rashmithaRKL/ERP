@@ -104,7 +104,7 @@ public class PaymentRunService {
                         p.allocations(),
                         id);
                 var row = s.one(
-                        "SELECT p.number,s.name AS supplier FROM supplier_payments p JOIN partners s ON s.tenant_id=p.tenant_id AND s.id=p.supplier_id WHERE p.tenant_id=? AND p.id=?",
+                        "SELECT p.number,s.name AS supplier FROM supplier_payments p JOIN partners s ON s.tenant_id=p.tenant_id AND s.id=p.supplier_id WHERE p.tenant_id=? AND in_company(p.company_id) AND p.id=?",
                         a.tenant(),
                         paymentId);
                 var out = new LinkedHashMap<String, Object>();
