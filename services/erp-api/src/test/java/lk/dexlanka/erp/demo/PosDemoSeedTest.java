@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.pos.PosDemoSeed;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * on-account sales, a return and a Rs. 20 shortage) and an open session with a parked sale; idempotent on a second run.
  * The demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class PosDemoSeedTest extends IntegrationTestBase {
     @Autowired
     ManufacturingService mo;
