@@ -3004,3 +3004,56 @@ Setting exactly the current custom set is a no-op: 200 with `changed: false`, no
 with an older `expectedRevision`. Every change is audited in the platform audit (`WORKSPACE_MODULES_CHANGED`, detail
 with the modules before and after, the template and the reason) and in the workspace's own audit trail
 (`WORKSPACE_MODULES_CHANGED`, by "<operator> (service provider)", with before/after values).
+
+## Companies and memberships (MB-28a, V121)
+
+A workspace (tenant) holds one or more **companies** (legal entities). Documents, stock, production, the ledger,
+accounting periods, approval policies, tax registration and the audit trail belong to one company; items, partners,
+units, BOMs, routings, sites, warehouses, machines, the chart of accounts and tax codes are shared by the companies of
+the workspace (classification: [MODEL.md](../database/MODEL.md#companies-and-memberships-v121__company_layersql-mb-28a)).
+Every existing workspace has one **primary company** (code `MAIN`, id = the workspace id) holding all existing data, so a
+single-company workspace and its clients work unchanged.
+
+Each signed-in session works in one company: the user's home company at sign-in, another one after a switch. Every
+read and write is scoped to that company: a record of another company answers **404** exactly like a record of another
+workspace, lists, exports and `/state` leave it out, and the database refuses a row attached to a document of another
+company. The session's role is the role of the user's **membership** in that company (the home membership always
+carries the user's role from Administration → Users).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/auth/me` | Adds `company` `{id, code, name, legal_name, primary_company}` (the session company) and `companies[]` `{id, code, name, role, primary_company}` (active memberships). The web shows a company switcher when there is more than one. |
+| POST | `/auth/company` | `{company}` switches the session to that membership without signing in again: new session id, same sign-in, the role of that membership; audited as `COMPANY_SWITCHED` in the new company. No `Idempotency-Key` needed. 404 without an active membership in an active company. Allowed in a read-only workspace. |
+| GET | `/admin/companies` | ADMIN: `{current, items[]}` with `code, name, legal_name, active, primary_company, members, my_role, manage`. |
+| GET | `/admin/companies/{id}` | ADMIN with an ADMIN membership in that company (404 otherwise): the company, `members[]` `{user_id, name, email, active, role, home}` and `candidates[]` (active users without a membership). |
+| POST | `/admin/companies` | `{code, name, legalName?}` (code: 1–20 capital letters, digits, `-`, `_`, unique in the workspace). The creator becomes the company's administrator. `COMPANY_CREATED`. |
+| POST | `/admin/companies/{id}` | `{name, legalName?, active}`. The primary company stays active; the session's own company and a company that is an active user's home company cannot be deactivated (409; deactivate those users first). A deactivated company ends the sessions working in it. `COMPANY_UPDATED` with before/after values. |
+| POST | `/admin/companies/{id}/members` | `{userId, role}` grants a membership or changes its role. Refused (409) in the user's home company (change the role under Users) and for an ADMIN role of a warehouse-scoped user; the last company administrator cannot be demoted. `MEMBERSHIP_GRANTED` / `MEMBERSHIP_CHANGED`. |
+| POST | `/admin/companies/{id}/members/{userId}/remove` | Removes a membership (never the home membership or the last active administrator). A session working in that company ends on its next request. `MEMBERSHIP_REMOVED`. |
+
+Company commands need the ADMIN role in the session company and, for an existing company, an ADMIN membership in that
+company. Per company: accounting periods (closing a period in one company does not close it in another),
+approval policies (`/admin/approval-policies`; a new company starts from the defaults), the credit policy
+(`/sales/credit-policy`, `WARN` until set), tax settings (`/tax/settings`, `/tax/ird/profile`: TIN, VAT filing, SSCL
+activity, regime), the credit exposure of a customer and the import history (`/admin/imports`; the same opening stock
+file can be imported once into each company).
+
+User accounts belong to the workspace, each with a **home company** (the session company of the administrator who
+created it; the primary company for every existing account). `GET /admin/users` lists the accounts whose home company
+is the session company, and `/admin/users/{id}`, `/deactivate`, `/reactivate`, `/reset-password` and `/reset-mfa`
+answer 404 for an account of another company, so an administrator of one company cannot take over an account of
+another. An `Idempotency-Key` used in one company is refused with 409 in another (never replayed across companies).
+
+Work centers are shared by the companies of a workspace. A schedule run (`/schedule/**`) plans the whole plant, but
+every order, operation, pin and late order it shows belongs to the session company; on the Gantt another company's
+operations are `blocks` of kind `COMPANY` (booked time, no order), and `/schedule/orders/{id}`, pins and duration
+estimates of another company's order answer 404. Starting an operation or maintenance on a work center that runs
+another company's order is refused without naming that order (409). OEE (`/performance/**`) stays per work center.
+Document numbers stay unique per workspace; per-company numbering series are MB-11b (the hook is `Store.number`).
+`/state` `company` keeps its row shape and adds `company_id` and `company_code`; `name` is the company's name outside
+the primary company.
+
+Fiscal years (`/accounting/year-end/**`) are per company: closing a year in one company does not close it in another;
+the fiscal-year start month is one per workspace and is locked by a closed or closing year of any company. A product
+import (`/admin/import-jobs`) runs its background chunks in the company it was started in, with the role held there.
+POS, bank reconciliation, workforce, serials, sourcing and costing stay workspace-level in MB-28a (see MODEL.md).

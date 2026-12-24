@@ -39,3 +39,9 @@
     display: none;
   }
 }
+
+/* Inside the iOS toolbar capsule the switcher is one more borderless control. */
+:root[data-native][data-platform='ios'] .adaptive-workspace .topbar .company-switcher {
+  border: 0;
+  border-radius: 999px;
+}
