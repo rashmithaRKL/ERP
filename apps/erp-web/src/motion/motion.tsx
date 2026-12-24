@@ -1,4 +1,13 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import {
   AnimatePresence,
@@ -92,14 +101,26 @@ export function RouteTransition({
 }) {
   if (native)
     return (
-      <div key={routeKey} className="workspace-page native-page" data-terminal={terminal || undefined}>
+      <NativePage key={routeKey} terminal={terminal}>
         {children}
-      </div>
+      </NativePage>
     );
   return (
     <AnimatePresence mode="wait" initial={false}>
       <PageTransition key={routeKey}>{children}</PageTransition>
     </AnimatePresence>
+  );
+}
+
+/** A new page opens at the top, as it does in an app (one route per mount). */
+function NativePage({ terminal, children }: { terminal: boolean; children: ReactNode }) {
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+  return (
+    <div className="workspace-page native-page" data-terminal={terminal || undefined}>
+      {children}
+    </div>
   );
 }
 

@@ -33,7 +33,6 @@
   --native-sheet-header: var(--surface);
   --native-sheet-tail: var(--surface);
   --native-sheet-shadow: 0 -8px 32px rgb(16 24 40 / 0.18);
-  --app-bar-color: color-mix(in srgb, var(--red) 4%, #f3f4f8);
 }
 
 :root[data-native][data-platform='android'][data-theme='dark'] {
@@ -45,7 +44,6 @@
   --android-elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
   --android-elevation-2: 0 8px 28px rgb(0 0 0 / 0.45);
   --native-sheet-shadow: 0 -8px 32px rgb(0 0 0 / 0.5);
-  --app-bar-color: color-mix(in srgb, var(--red) 5%, #0e141f);
 }
 
 :root[data-native][data-platform='android'] body {
@@ -60,17 +58,30 @@
     background: var(--bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    transition: background-color 260ms ease, box-shadow 260ms ease;
+    transition:
+      background-color 260ms ease,
+      box-shadow 260ms ease;
   }
 
   /* Material "scrolled" state: the bar takes the container colour and lifts. */
-  :root[data-native][data-platform='android'][data-scrolled] :is(.adaptive-workspace, .scoped-workspace) .topbar {
+  :root[data-native][data-platform='android'][data-scrolled]
+    :is(.adaptive-workspace, .scoped-workspace)
+    .topbar {
     background: var(--android-bar);
     box-shadow: 0 2px 12px rgb(16 24 40 / 0.08);
   }
 
-  :root[data-native][data-platform='android'] .adaptive-workspace .topbar :is(.icon-button, .global-search, .avatar,
-      .sign-out-button, .assistant-trigger, .offline-outbox-trigger) {
+  :root[data-native][data-platform='android']
+    .adaptive-workspace
+    .topbar
+    :is(
+      .icon-button,
+      .global-search,
+      .avatar,
+      .sign-out-button,
+      .assistant-trigger,
+      .offline-outbox-trigger
+    ) {
     border: 0;
     border-radius: 999px;
     background: transparent;
@@ -158,7 +169,7 @@
   border-top-color: color-mix(in srgb, var(--border) 70%, transparent);
 }
 
-:root[data-native][data-platform='android'] .adaptive-directory a {
+:root[data-native][data-platform='android'] .adaptive-directory a:not(.adaptive-directory-setting) {
   min-height: 56px;
   border-radius: 0;
   font-size: calc(15px * var(--font-scale));
@@ -166,7 +177,7 @@
 
 :root[data-native][data-platform='android'] .adaptive-directory h3 {
   padding-inline-start: 16px;
-  color: var(--red);
+  color: var(--native-tint-text);
   font-size: calc(13px * var(--font-scale));
   letter-spacing: 0.01em;
 }
@@ -194,15 +205,30 @@
   border-radius: 999px;
 }
 
-:root[data-native][data-platform='android'] :is(.field input, .field select, .field textarea, .qp-field input,
-    .qp-field select, .qp-field textarea, .search-input) {
+:root[data-native][data-platform='android']
+  :is(
+    .field input,
+    .field select,
+    .field textarea,
+    .qp-field input,
+    .qp-field select,
+    .qp-field textarea,
+    .search-input
+  ) {
   border: 2px solid transparent;
   border-radius: var(--native-control-radius);
   background-color: var(--android-field);
 }
 
-:root[data-native][data-platform='android'] :is(.field input, .field select, .field textarea, .qp-field input,
-    .qp-field select, .qp-field textarea):focus {
+:root[data-native][data-platform='android']
+  :is(
+    .field input,
+    .field select,
+    .field textarea,
+    .qp-field input,
+    .qp-field select,
+    .qp-field textarea
+  ):focus {
   border-color: var(--red);
   background-color: var(--surface);
   box-shadow: none;
@@ -210,20 +236,41 @@
 }
 
 /* Press: the control sinks a little and springs back; a ripple spreads from the finger and fades. */
-:root[data-native][data-platform='android'] :is(.button, .icon-button, .adaptive-nav-item, .adaptive-directory a,
-    .motion-tabs .tab-list > button) {
-  background-image: radial-gradient(circle at var(--ripple-x, 50%) var(--ripple-y, 50%),
-      color-mix(in srgb, currentColor var(--ripple-alpha), transparent) var(--ripple), transparent calc(var(--ripple) + 1%));
-  transition: background-color 140ms, color 140ms, border-color 140ms, box-shadow 220ms,
-    transform 520ms var(--native-spring-bouncy), --ripple 0s linear 360ms, --ripple-alpha 360ms ease;
+:root[data-native][data-platform='android']
+  :is(.button, .icon-button, .adaptive-nav-item, .adaptive-directory a, .motion-tabs .tab-list > button) {
+  background-image: radial-gradient(
+    circle at var(--ripple-x, 50%) var(--ripple-y, 50%),
+    color-mix(in srgb, currentColor var(--ripple-alpha), transparent) var(--ripple),
+    transparent calc(var(--ripple) + 1%)
+  );
+  transition:
+    background-color 140ms,
+    color 140ms,
+    border-color 140ms,
+    box-shadow 220ms,
+    transform 520ms var(--native-spring-bouncy),
+    --ripple 0s linear 360ms,
+    --ripple-alpha 360ms ease;
 }
 
-:root[data-native][data-platform='android'] :is(.button, .icon-button, .adaptive-nav-item, .adaptive-directory a,
-    .motion-tabs .tab-list > button):active:not(:disabled) {
+:root[data-native][data-platform='android']
+  :is(
+    .button,
+    .icon-button,
+    .adaptive-nav-item,
+    .adaptive-directory a,
+    .motion-tabs .tab-list > button
+  ):active:not(:disabled) {
   --ripple: 160%;
   --ripple-alpha: 16%;
-  transition: background-color 140ms, color 140ms, border-color 140ms, box-shadow 220ms, transform 120ms ease-out,
-    --ripple 520ms cubic-bezier(0.2, 0.7, 0.3, 1), --ripple-alpha 60ms linear;
+  transition:
+    background-color 140ms,
+    color 140ms,
+    border-color 140ms,
+    box-shadow 220ms,
+    transform 120ms ease-out,
+    --ripple 520ms cubic-bezier(0.2, 0.7, 0.3, 1),
+    --ripple-alpha 60ms linear;
 }
 
 :root[data-native][data-platform='android'] :is(.button, .icon-button):active:not(:disabled) {
@@ -231,7 +278,9 @@
 }
 
 :root[data-native][data-platform='android'] .stat-card {
-  transition: transform 520ms var(--native-spring-bouncy), box-shadow 220ms;
+  transition:
+    transform 520ms var(--native-spring-bouncy),
+    box-shadow 220ms;
 }
 
 :root[data-native][data-platform='android'] .stat-card:active {
@@ -379,7 +428,10 @@
     box-shadow: var(--android-elevation-2);
   }
 
-  :root[data-native][data-platform='android'] :is(.adaptive-workspace, .adaptive-scoped-workspace) .toast .icon-button {
+  :root[data-native][data-platform='android']
+    :is(.adaptive-workspace, .adaptive-scoped-workspace)
+    .toast
+    .icon-button {
     color: inherit;
   }
 
@@ -404,7 +456,9 @@
 :root[data-native][data-platform='android'] .dialog {
   border: 0;
   border-radius: 28px;
-  box-shadow: var(--android-elevation-2), 0 24px 80px rgb(16 24 40 / 0.22);
+  box-shadow:
+    var(--android-elevation-2),
+    0 24px 80px rgb(16 24 40 / 0.22);
 }
 
 :root[data-native][data-platform='android'] .dialog.drawer {
@@ -413,6 +467,26 @@
 
 :root[data-native][data-platform='android'] .dialog :is(.dialog-heading, .dialog-footer) {
   border-color: transparent;
+}
+
+:root[data-native][data-platform='android'] .qp-barcode-input {
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+:root[data-native][data-platform='android'] .qp-barcode-input input,
+:root[data-native][data-platform='android'] .qp-barcode-input input:focus {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-native][data-platform='android'] .adaptive-directory-setting {
+  border: 0;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--android-elevation-1);
 }
 
 :root[data-native][data-platform='android'] .dialog-heading h2 {
@@ -424,7 +498,9 @@
   :root[data-native][data-platform='android'] .dialog,
   :root[data-native][data-platform='android'] .dialog.drawer {
     border-radius: var(--native-sheet-radius);
-    box-shadow: var(--native-sheet-shadow), 0 60px 0 0 var(--native-sheet-tail);
+    box-shadow:
+      var(--native-sheet-shadow),
+      0 60px 0 0 var(--native-sheet-tail);
   }
 
   /* Material drag handle. */

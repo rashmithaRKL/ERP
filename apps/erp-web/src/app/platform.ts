@@ -176,14 +176,28 @@ export function syncThemeColor() {
   if (typeof document === 'undefined') return;
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
   desktopThemeColor ??= metas[0]?.content ?? null;
-  const style = getComputedStyle(document.documentElement);
-  const value = current.native
-    ? style.getPropertyValue('--app-bar-color').trim() || style.getPropertyValue('--bg').trim()
-    : desktopThemeColor;
+  const value = current.native && metas[0] ? barColor(metas[0]) : desktopThemeColor;
   if (!value) return;
   metas.forEach((meta) => {
     if (meta.content !== value) meta.content = value;
   });
+}
+
+/** The bar colour as `#rrggbb`: the token may be a `color-mix()`, which a theme-color meta does not read. */
+function barColor(probe: HTMLElement) {
+  probe.style.color = 'var(--app-bar-color, var(--bg))';
+  const resolved = getComputedStyle(probe).color;
+  const channels = resolved.match(/[\d.]+/g)?.map(Number);
+  if (!channels || channels.length < 3) return resolved;
+  const scale = resolved.startsWith('color(') ? 255 : 1;
+  return `#${channels
+    .slice(0, 3)
+    .map((channel) =>
+      Math.round(Math.min(255, Math.max(0, channel * scale)))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
 }
 
 function watchThemeColor() {
@@ -195,7 +209,7 @@ function watchThemeColor() {
   const observer = new MutationObserver(schedule);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme', 'style', 'data-platform', 'data-native'],
+    attributeFilter: ['data-theme', 'style', 'data-platform', 'data-native', 'data-workspace-accent'],
   });
   schedule();
   return () => {
