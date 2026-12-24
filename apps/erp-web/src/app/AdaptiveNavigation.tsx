@@ -1,23 +1,46 @@
 import { useState } from 'react';
+import type { MouseEvent } from 'react';
 import { ChevronRight, CircleHelp, Ellipsis, Moon, Search, Settings2, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { motion } from 'motion/react';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { Overlay } from '../components';
 import { useLocale } from '../features/i18n/LocaleProvider';
+import { canTransitionViews, navigateWithTransition, usePlatform } from './platform';
 import { navGroups } from './routes';
 import type { PageRoute } from './routes';
+
+/** The iOS selection lens glides between tabs with a little give, like the system tab bar. */
+const lensSpring = { type: 'spring', stiffness: 520, damping: 34, mass: 0.9 } as const;
 
 type Destination = { label: string; icon: LucideIcon; active: boolean } & (
   { to: string } | { onPress: () => void; expanded?: boolean }
 );
 
 export function AdaptiveNavigation({ items, label }: { items: Destination[]; label: string }) {
+  const navigate = useNavigate();
+  const { native, platform } = usePlatform();
+  const lens = native && platform === 'ios';
+  /** In a native style a tab change runs as a view transition where the browser has them. */
+  function transition(event: MouseEvent<HTMLAnchorElement>, to: string, active: boolean) {
+    if (active || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || !canTransitionViews()) return;
+    event.preventDefault();
+    navigateWithTransition(() => navigate(to));
+  }
   return (
     <nav className="adaptive-nav" aria-label={label}>
       {items.map((item) => {
         const Icon = item.icon;
         const contents = (
           <>
+            {lens && item.active && (
+              <motion.span
+                className="adaptive-nav-lens"
+                layoutId="adaptive-nav-lens"
+                transition={lensSpring}
+              />
+            )}
             <span className="adaptive-nav-icon">
               <Icon size={20} aria-hidden />
             </span>
@@ -31,6 +54,7 @@ export function AdaptiveNavigation({ items, label }: { items: Destination[]; lab
             end
             className="adaptive-nav-item"
             data-active={item.active || undefined}
+            onClick={(event) => transition(event, item.to, item.active)}
           >
             {contents}
           </NavLink>

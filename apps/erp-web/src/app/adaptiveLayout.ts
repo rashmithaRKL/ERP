@@ -1,9 +1,8 @@
+import { detectPlatform, legacyPlatform } from './platform';
+
 /** Platform styling is a hint. Layout follows the viewport, including resized and split windows. */
 export function mobileAppearance(userAgent: string, touchPoints: number) {
-  if (/iPad|iPhone|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && touchPoints > 1))
-    return 'apple';
-  if (/Android/i.test(userAgent)) return 'android';
-  return 'standard';
+  return legacyPlatform(detectPlatform(userAgent, touchPoints));
 }
 
 const roleDestinations: Record<string, string[]> = {

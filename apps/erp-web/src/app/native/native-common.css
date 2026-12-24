@@ -1,0 +1,462 @@
+/* Native app styles, shared part. Everything here is scoped to `:root[data-native]`, which app/platform.ts sets only for
+   the iOS glass or Android style on a phone, a tablet or a window up to 1024 px wide; desktop and the Classic style
+   never match. The per-platform look lives in native-ios.css and native-android.css. Backdrop blur is kept to a few
+   large surfaces (bars, sheets, the till's cart and pay bar), never per list row. */
+
+/* The Android press ripple (native-android.css) animates these two; platform.ts sets its origin. */
+@property --ripple {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --ripple-alpha {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+:root[data-native] {
+  /* Damped springs sampled into linear() (iOS: barely any overshoot; Android: a visible bounce). */
+  --native-spring-gentle: cubic-bezier(0.22, 1, 0.36, 1);
+  --native-spring-bouncy: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --native-spring-gentle-time: 480ms;
+  --native-spring-bouncy-time: 640ms;
+  --native-ease-in: cubic-bezier(0.32, 0, 0.67, 0);
+  --native-card-radius: 20px;
+  --native-control-radius: 12px;
+  --native-tab-gap: 0px;
+  /* The top bar's colour, also given to the browser bar and an installed app's status bar (platform.ts). */
+  --app-bar-color: var(--bg);
+  /* Accent-coloured text: darkened in light mode so small labels keep 4.5:1 on light surfaces and glass. */
+  --native-tint-text: color-mix(in srgb, var(--focus) 80%, #000);
+  overscroll-behavior-y: none;
+  scroll-padding-block-start: calc(76px + var(--erp-safe-top));
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+:root[data-native][data-theme='dark'] {
+  --native-tint-text: var(--focus);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root[data-native] {
+    --native-spring-gentle: linear(
+      0,
+      0.02,
+      0.073,
+      0.145,
+      0.23,
+      0.32,
+      0.41,
+      0.497,
+      0.578,
+      0.652,
+      0.717,
+      0.775,
+      0.825,
+      0.867,
+      0.902,
+      0.93,
+      0.953,
+      0.972,
+      0.986,
+      0.996,
+      1.004,
+      1.009,
+      1.012,
+      1.014,
+      1.015,
+      1.015,
+      1.015,
+      1.014,
+      1.012,
+      1.011,
+      1.01,
+      1.008,
+      1.007,
+      1.006,
+      1.005,
+      1.004,
+      1
+    );
+    --native-spring-bouncy: linear(
+      0,
+      0.032,
+      0.113,
+      0.227,
+      0.357,
+      0.491,
+      0.621,
+      0.739,
+      0.841,
+      0.926,
+      0.993,
+      1.042,
+      1.076,
+      1.097,
+      1.106,
+      1.106,
+      1.1,
+      1.089,
+      1.076,
+      1.062,
+      1.048,
+      1.034,
+      1.023,
+      1.012,
+      1.004,
+      0.998,
+      0.994,
+      0.991,
+      0.989,
+      0.989,
+      0.989,
+      0.99,
+      0.991,
+      0.993,
+      0.994,
+      0.996,
+      1
+    );
+  }
+}
+
+:root[data-native] body {
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Touch: no double-tap zoom delay, no text selection when a control is held, no callout on the bars. */
+:root[data-native] :is(button, a, label, select, summary, .button, .adaptive-nav-item) {
+  touch-action: manipulation;
+}
+
+:root[data-native] :is(.adaptive-nav, .topbar, .button, .icon-button, .adaptive-nav-item, .tab-list) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Inner scroll areas keep their momentum and do not drag the shell along at their ends. */
+:root[data-native]
+  :is(
+    .dialog,
+    .table-scroll,
+    .tab-list,
+    .adaptive-directory,
+    .pos-sale-lines,
+    .pos-sale-grid-wrap,
+    .assistant-dialog,
+    .command-results
+  ) {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* 44 px touch targets (48 px on Android, set in native-android.css). */
+:root[data-native] :is(.button, .field input, .field select, .search-input input) {
+  min-height: var(--erp-touch-target);
+}
+
+:root[data-native] .icon-button {
+  min-width: var(--erp-touch-target);
+  min-height: var(--erp-touch-target);
+}
+
+:root[data-native] .button.small {
+  min-height: 36px;
+}
+
+/* ------------------------------------------------------------------ navigation */
+
+/* The selection lens is drawn by the native styles only. */
+.adaptive-nav-lens {
+  display: none;
+}
+
+:root[data-native] .adaptive-nav-item {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+}
+
+/* ------------------------------------------------------------------ cards and lists */
+
+:root[data-native] :is(.panel, .stat-card) {
+  border-radius: var(--native-card-radius);
+}
+
+:root[data-native] .context-bar {
+  border-radius: var(--native-card-radius);
+}
+
+/* Wider than a phone the shop bar is a bare row; as a card it needs its own inset. */
+@media (min-width: 651px) {
+  :root[data-native] .context-bar {
+    margin-block-start: 6px;
+    padding: 8px 10px 8px 18px;
+  }
+}
+
+:root[data-native] .demo-ribbon {
+  border-radius: 14px;
+}
+
+@supports (corner-shape: squircle) {
+  :root[data-native] :is(.panel, .stat-card, .dialog, .adaptive-nav, .adaptive-table tbody tr) {
+    corner-shape: squircle;
+  }
+}
+
+/* ------------------------------------------------------------------ the page heading as a large title */
+
+:root[data-native] .page-heading h1 {
+  font-family: var(--font-heading);
+  font-weight: 800;
+}
+
+/* The top bar names the page only once the large title has scrolled under it. */
+@media (max-width: 1199px), (max-width: 1500px) and (any-pointer: coarse) {
+  :root[data-native] .adaptive-workspace .topbar .breadcrumbs strong {
+    opacity: 0;
+    translate: 0 6px;
+    transition:
+      opacity 200ms ease,
+      translate 320ms var(--native-spring-gentle);
+  }
+
+  :root[data-native][data-title-collapsed] .adaptive-workspace .topbar .breadcrumbs strong,
+  :root[data-native] .adaptive-workspace .main-shell:has(.pos-workspace-main) .topbar .breadcrumbs strong {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* ------------------------------------------------------------------ page entrance and staggered items */
+
+:root[data-native] .workspace-page.native-page {
+  animation: native-page-in var(--native-page-time, 420ms)
+    var(--native-page-ease, var(--native-spring-gentle)) both;
+}
+
+/* The till keeps its pay bar fixed to the viewport: fade only, a transform would move it with the page. */
+:root[data-native] .workspace-page.native-page[data-terminal] {
+  animation-name: native-fade-in;
+  animation-duration: 220ms;
+}
+
+/* KPI cards already stagger in with motion (Stat.tsx); list cards and the page directory follow here. */
+:root[data-native]
+  :is(.native-page .adaptive-table tbody tr:nth-child(-n + 12), .adaptive-directory li:nth-child(-n + 8)) {
+  animation: native-item-in var(--native-item-time, 460ms)
+    var(--native-page-ease, var(--native-spring-gentle)) both;
+}
+
+:root[data-native] :is(.native-page .adaptive-table tbody tr, .adaptive-directory li):nth-child(2) {
+  animation-delay: 35ms;
+}
+
+:root[data-native] :is(.native-page .adaptive-table tbody tr, .adaptive-directory li):nth-child(3) {
+  animation-delay: 70ms;
+}
+
+:root[data-native] :is(.native-page .adaptive-table tbody tr, .adaptive-directory li):nth-child(4) {
+  animation-delay: 105ms;
+}
+
+:root[data-native] :is(.native-page .adaptive-table tbody tr, .adaptive-directory li):nth-child(n + 5) {
+  animation-delay: 140ms;
+}
+
+@keyframes native-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* One set of keyframes; each style sets the distances and scale on :root (they also reach the view transition). */
+@keyframes native-page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--native-page-x, 0px), var(--native-page-y, 10px), 0)
+      scale(var(--native-page-scale, 1));
+  }
+}
+
+@keyframes native-page-out {
+  to {
+    opacity: 0;
+    transform: translate3d(var(--native-page-out-x, 0px), var(--native-page-out-y, 0px), 0)
+      scale(var(--native-page-out-scale, 1));
+  }
+}
+
+@keyframes native-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--native-item-y, 10px)) scale(var(--native-item-scale, 1));
+  }
+}
+
+/* A view transition animates the route change itself (see below), so the CSS entrance stands down meanwhile. */
+:root[data-native][data-view-transition] .workspace-page.native-page,
+:root[data-native][data-view-transition] .native-page .adaptive-table tbody tr {
+  animation: none;
+}
+
+:root[data-native][data-view-transition] .workspace-page {
+  view-transition-name: erp-page;
+}
+
+:root[data-native][data-view-transition] .adaptive-workspace .topbar {
+  view-transition-name: erp-topbar;
+}
+
+:root[data-native][data-view-transition] .adaptive-nav {
+  view-transition-name: erp-tabbar;
+}
+
+::view-transition-group(erp-page) {
+  animation-duration: var(--native-page-time, 420ms);
+  animation-timing-function: var(--native-page-ease, ease);
+}
+
+::view-transition-old(erp-page) {
+  animation: native-page-out 180ms var(--native-ease-in) both;
+}
+
+::view-transition-new(erp-page) {
+  animation: native-page-in var(--native-page-time, 420ms) var(--native-page-ease, ease) both;
+}
+
+/* The bars stay where they are; only their contents cross-fade. */
+::view-transition-group(erp-topbar),
+::view-transition-group(erp-tabbar) {
+  animation: none;
+}
+
+::view-transition-old(erp-topbar),
+::view-transition-old(erp-tabbar) {
+  animation: native-fade-out 160ms ease both;
+}
+
+::view-transition-new(erp-topbar),
+::view-transition-new(erp-tabbar) {
+  animation: native-fade-in 160ms ease both;
+}
+
+@keyframes native-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ dialogs: bottom sheets on phones */
+
+@media (max-width: 700px) {
+  :root[data-native] .dialog,
+  :root[data-native] .dialog.wide,
+  :root[data-native] .dialog.drawer,
+  :root[data-native] .dialog.adaptive-navigation-dialog,
+  :root[data-native] .dialog.quick-product-dialog {
+    position: fixed;
+    inset: auto var(--native-sheet-inset, 0px) var(--native-sheet-bottom, 0px);
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: calc(100dvh - var(--erp-safe-top) - 10px);
+    margin: 0;
+    padding: 0 var(--erp-safe-end) 0 var(--erp-safe-start);
+    border-width: 0;
+    border-radius: var(--native-sheet-radius, 28px);
+    overscroll-behavior: contain;
+    /* The spring overshoots upwards: the colour continues below the sheet so no gap opens at the bottom. */
+    box-shadow:
+      var(--native-sheet-shadow),
+      0 60px 0 0 var(--native-sheet-tail, var(--surface));
+  }
+
+  /* Drawers (documents, the item editor) and the Add product form open as a tall page sheet. */
+  :root[data-native] .dialog.drawer,
+  :root[data-native] .dialog.quick-product-dialog {
+    height: calc(100dvh - var(--erp-safe-top) - 10px - var(--native-sheet-bottom, 0px));
+  }
+
+  :root[data-native] .dialog > .dialog-heading {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding-top: 26px;
+    border-bottom-color: transparent;
+    background: var(--native-sheet-header, var(--surface));
+    touch-action: none;
+  }
+
+  /* The grabber: drag the heading down to close (Overlay.tsx). */
+  :root[data-native] .dialog > .dialog-heading::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 38px;
+    height: 5px;
+    margin-left: -19px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 28%, transparent);
+  }
+
+  :root[data-native] .dialog > .dialog-heading .icon-button {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  :root[data-native] .dialog .dialog-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding-bottom: max(14px, calc(var(--erp-safe-bottom) - var(--native-sheet-bottom, 0px) + 8px));
+    border-top-color: transparent;
+    background: var(--native-sheet-header, var(--surface));
+  }
+
+  :root[data-native] .dialog .dialog-footer .button {
+    flex: 1 1 0;
+    min-height: 50px;
+  }
+
+  :root[data-native] .dialog::backdrop {
+    background-color: #05091266;
+  }
+}
+
+/* ------------------------------------------------------------------ installed app (home screen) */
+
+@media (display-mode: standalone) {
+  :root[data-native] body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  :root[data-native] :is(input, textarea, select, [contenteditable='true'], p, td, .cell-stack) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* ------------------------------------------------------------------ accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+:root[data-motion='reduced']::view-transition-group(*),
+:root[data-motion='reduced']::view-transition-old(*),
+:root[data-motion='reduced']::view-transition-new(*) {
+  animation: none !important;
+}

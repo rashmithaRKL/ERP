@@ -3,6 +3,7 @@ import { ArrowUpRight, Factory, Wifi } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Badge, Panel } from '../../components';
 import { fmt, labelState, text } from '../../lib/format';
+import { AppStyleSettings } from '../../app/AppStyleSettings';
 import { MotionSettings } from '../../motion/motion';
 import { useLocale } from '../i18n/LocaleProvider';
 import { BrandingForm } from '../branding/BrandingForm';
@@ -146,6 +147,7 @@ export function OrganizationTab() {
           </div>
         </Panel>
       )}
+      <AppStyleSettings />
       <MotionSettings />
     </>
   );

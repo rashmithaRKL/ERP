@@ -1,0 +1,655 @@
+/* iOS "liquid glass" style (`data-platform='ios'`, only with `data-native`: see native-common.css). Translucent,
+   blurred bars and sheets with a light edge, a floating capsule tab bar, a large title that hands over to the glass top
+   bar on scroll, inset grouped cards, capsule buttons and segmented tabs. Text never sits on bare glass: every glass
+   fill keeps at least 60% of the surface colour behind it (86% for sheets), so the tokens keep their AA contrast. */
+
+:root[data-native][data-platform='ios'] {
+  --font-body: -apple-system, BlinkMacSystemFont, system-ui, 'Helvetica Neue', Arial, sans-serif;
+  --font-heading: -apple-system, BlinkMacSystemFont, system-ui, 'Helvetica Neue', Arial, sans-serif;
+  --bg: #f2f3f7;
+  --muted: #5c6779;
+  --native-card-radius: 22px;
+  --native-control-radius: 12px;
+  --glass-fill: rgb(255 255 255 / 0.66);
+  --glass-fill-strong: rgb(255 255 255 / 0.86);
+  --glass-edge: rgb(255 255 255 / 0.95);
+  --glass-edge-soft: rgb(255 255 255 / 0.25);
+  --glass-inner:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.95), inset 0 -0.5px 1px rgb(255 255 255 / 0.45),
+    inset 0 0 0 0.5px rgb(15 23 42 / 0.06);
+  --glass-shadow: 0 14px 36px rgb(22 30 48 / 0.14), 0 2px 8px rgb(22 30 48 / 0.07);
+  --glass-blur: blur(22px) saturate(185%) brightness(1.04);
+  --ios-fill: rgb(118 118 128 / 0.12);
+  --ios-fill-strong: rgb(118 118 128 / 0.2);
+  --ios-separator: rgb(60 60 67 / 0.14);
+  --native-page-x: 18px;
+  --native-page-y: 0px;
+  --native-page-out-x: -14px;
+  --native-page-ease: var(--native-spring-gentle);
+  --native-page-time: var(--native-spring-gentle-time);
+  --native-item-y: 8px;
+  --native-tabbar-bottom: max(10px, calc(var(--erp-safe-bottom) - 8px));
+  --native-above-tabbar: calc(var(--native-tabbar-bottom) + 64px + 10px);
+  --native-sheet-inset: 8px;
+  --native-sheet-bottom: max(8px, calc(var(--erp-safe-bottom) - 10px));
+  --native-sheet-radius: 34px;
+  --native-sheet-header: rgb(255 255 255 / 0.86);
+  --native-sheet-tail: transparent;
+  --native-sheet-shadow: 0 -6px 40px rgb(15 23 42 / 0.22);
+}
+
+:root[data-native][data-platform='ios'][data-theme='dark'] {
+  --bg: #0a0f19;
+  --glass-fill: rgb(31 41 60 / 0.6);
+  --glass-fill-strong: rgb(24 33 49 / 0.88);
+  --glass-edge: rgb(255 255 255 / 0.3);
+  --glass-edge-soft: rgb(255 255 255 / 0.05);
+  --glass-inner:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.18), inset 0 -0.5px 1px rgb(255 255 255 / 0.06),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 14px 36px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.32);
+  --ios-fill: rgb(118 118 128 / 0.24);
+  --ios-fill-strong: rgb(118 118 128 / 0.36);
+  --ios-separator: rgb(84 84 88 / 0.45);
+  --native-sheet-shadow: 0 -6px 40px rgb(0 0 0 / 0.55);
+  --native-sheet-header: rgb(24 33 49 / 0.88);
+}
+
+/* A soft, tinted backdrop gives the glass something to refract; it never sits behind text without a card or a fill. */
+:root[data-native][data-platform='ios'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(110% 55% at 0% 0%, color-mix(in srgb, var(--red) 13%, transparent), transparent 62%),
+    radial-gradient(90% 50% at 100% 18%, rgb(90 140 255 / 0.12), transparent 60%),
+    radial-gradient(80% 45% at 50% 100%, rgb(255 190 120 / 0.1), transparent 65%), var(--bg);
+}
+
+:root[data-native][data-platform='ios'] body {
+  font-family: var(--font-body);
+  letter-spacing: -0.01em;
+}
+
+/* ------------------------------------------------------------------ the glass recipe (bars, sheets, cart, pay bar) */
+
+:root[data-native][data-platform='ios'] :is(.adaptive-nav, .pos-sale-mobilebar),
+:root[data-native][data-platform='ios'][data-scrolled] :is(.adaptive-workspace, .scoped-workspace) .topbar {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0) 55%), var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-inner), var(--glass-shadow);
+}
+
+:root[data-native][data-platform='ios'][data-theme='dark'] :is(.adaptive-nav, .pos-sale-mobilebar),
+:root[data-native][data-platform='ios'][data-theme='dark'][data-scrolled]
+  :is(.adaptive-workspace, .scoped-workspace)
+  .topbar {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0) 55%), var(--glass-fill);
+}
+
+/* The light edge: a 1 px gradient ring, brighter at the top-left like light catching a lens. */
+:root[data-native][data-platform='ios'] :is(.adaptive-nav, .pos-sale-mobilebar)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    135deg,
+    var(--glass-edge),
+    var(--glass-edge-soft) 38%,
+    var(--glass-edge-soft) 62%,
+    color-mix(in srgb, var(--glass-edge) 70%, transparent)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ top bar and large title */
+
+@media (max-width: 1199px), (max-width: 1500px) and (any-pointer: coarse) {
+  :root[data-native][data-platform='ios'] :is(.adaptive-workspace, .scoped-workspace) .topbar {
+    border-bottom: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    transition:
+      background-color 240ms ease,
+      box-shadow 240ms ease;
+  }
+
+  :root[data-native][data-platform='ios'][data-scrolled] :is(.adaptive-workspace, .scoped-workspace) .topbar {
+    box-shadow:
+      inset 0 -0.5px 0 var(--ios-separator),
+      0 6px 24px rgb(22 30 48 / 0.06);
+  }
+
+  /* Toolbar buttons share one glass capsule. */
+  :root[data-native][data-platform='ios'] .adaptive-workspace .topbar-right {
+    gap: 0;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--glass-fill-strong);
+    box-shadow:
+      var(--glass-inner),
+      0 4px 16px rgb(22 30 48 / 0.08);
+  }
+
+  :root[data-native][data-platform='ios']
+    .adaptive-workspace
+    .topbar
+    :is(
+      .icon-button,
+      .global-search,
+      .avatar,
+      .sign-out-button,
+      .assistant-trigger,
+      .offline-outbox-trigger
+    ) {
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--heading);
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-workspace .topbar .avatar {
+    outline: 0;
+    background: color-mix(in srgb, var(--red) 16%, var(--surface));
+    color: var(--native-tint-text);
+    font-weight: 700;
+    transform: scale(0.82);
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-workspace .breadcrumbs strong {
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+}
+
+:root[data-native][data-platform='ios'] .page-heading h1 {
+  font-size: calc(34px * var(--font-scale));
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+:root[data-native][data-platform='ios'] .page-heading p {
+  color: var(--secondary);
+}
+
+:root[data-native][data-platform='ios'] .eyebrow {
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+:root[data-native][data-platform='ios'] .eyebrow-line {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ inset grouped cards and lists */
+
+:root[data-native][data-platform='ios'] :is(.panel, .stat-card) {
+  border: 0;
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.04),
+    0 6px 22px rgb(15 23 42 / 0.05);
+}
+
+:root[data-native][data-platform='ios'][data-theme='dark'] :is(.panel, .stat-card) {
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.07);
+}
+
+:root[data-native][data-platform='ios'] .panel-heading h2 {
+  font-size: calc(17px * var(--font-scale));
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+:root[data-native][data-platform='ios'] .context-bar {
+  border: 0;
+  background: var(--surface);
+}
+
+@media (max-width: 650px), (horizontal-viewport-segments: 2) {
+  :root[data-native][data-platform='ios'] .adaptive-table tbody tr {
+    border: 0;
+    border-radius: 16px;
+    padding: 2px 14px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-table tbody tr td {
+    border-bottom-color: var(--ios-separator);
+  }
+}
+
+:root[data-native][data-platform='ios'] .adaptive-directory ul {
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+/* Inset separators start after the icon, like a grouped table. */
+:root[data-native][data-platform='ios'] .adaptive-directory li + li {
+  position: relative;
+  border-top: 0;
+}
+
+:root[data-native][data-platform='ios'] .adaptive-directory li + li::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 42px;
+  border-top: 0.5px solid var(--ios-separator);
+}
+
+:root[data-native][data-platform='ios'] .adaptive-directory-setting {
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+:root[data-native][data-platform='ios'] .adaptive-directory a:not(.adaptive-directory-setting) {
+  border-radius: 0;
+}
+
+:root[data-native][data-platform='ios'] .adaptive-directory h3 {
+  padding-inline-start: 14px;
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* ------------------------------------------------------------------ controls */
+
+:root[data-native][data-platform='ios'] .button {
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-native][data-platform='ios'] .button.secondary {
+  border-color: transparent;
+  background: var(--ios-fill);
+  color: var(--heading);
+  box-shadow: none;
+}
+
+:root[data-native][data-platform='ios'] .button.primary {
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--red) 26%, transparent);
+}
+
+:root[data-native][data-platform='ios']
+  :is(
+    .field input,
+    .field select,
+    .field textarea,
+    .qp-field input,
+    .qp-field select,
+    .qp-field textarea,
+    .search-input
+  ) {
+  border-color: transparent;
+  border-radius: var(--native-control-radius);
+  background-color: var(--ios-fill);
+}
+
+:root[data-native][data-platform='ios']
+  :is(
+    .field input,
+    .field select,
+    .field textarea,
+    .qp-field input,
+    .qp-field select,
+    .qp-field textarea
+  ):focus {
+  border-color: transparent;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 30%, transparent);
+  outline: 0;
+}
+
+/* Press: a quick shrink that springs back, like a UIKit button; rows dim instead of moving. */
+:root[data-native][data-platform='ios'] :is(.button, .icon-button, .stat-card, .adaptive-nav-icon) {
+  transition:
+    background-color 140ms,
+    color 140ms,
+    opacity 140ms,
+    box-shadow 220ms,
+    transform 420ms var(--native-spring-gentle);
+}
+
+:root[data-native][data-platform='ios'] :is(.button, .icon-button):active:not(:disabled) {
+  transform: scale(0.95);
+  opacity: 0.82;
+  transition-duration: 90ms;
+}
+
+:root[data-native][data-platform='ios'] .stat-card:active {
+  transform: scale(0.98);
+}
+
+:root[data-native][data-platform='ios'] :is(.clickable-row, .adaptive-directory a):active {
+  background: var(--ios-fill);
+}
+
+/* Tabs as a segmented control: the selected segment is a raised pill that slides (motion layoutId). */
+:root[data-native][data-platform='ios'] :is(.list-tabs, .mini-tabs).motion-tabs {
+  height: auto;
+  padding: 10px 14px;
+  border-bottom: 0;
+}
+
+:root[data-native][data-platform='ios'] .motion-tabs .tab-list {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--ios-fill);
+}
+
+:root[data-native][data-platform='ios'] .motion-tabs .tab-list > button {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--heading);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 550;
+}
+
+:root[data-native][data-platform='ios'] .motion-tabs .tab-list > button.active {
+  font-weight: 650;
+}
+
+:root[data-native][data-platform='ios'] .motion-tabs .tab-indicator {
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  height: auto;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow:
+    0 3px 8px rgb(15 23 42 / 0.12),
+    0 0 0 0.5px rgb(15 23 42 / 0.04);
+}
+
+:root[data-native][data-platform='ios'][data-theme='dark'] .motion-tabs .tab-indicator {
+  background: #3a4458;
+}
+
+:root[data-native][data-platform='ios'] .motion-tabs .tab-count {
+  border: 0;
+  border-radius: 999px;
+  background: var(--ios-fill);
+}
+
+/* ------------------------------------------------------------------ navigation: floating glass tab bar or rail */
+
+:root[data-native][data-platform='ios'] .adaptive-nav {
+  isolation: isolate;
+  border: 0;
+}
+
+:root[data-native][data-platform='ios'] .adaptive-nav-item {
+  color: var(--heading);
+  font-weight: 600;
+}
+
+:root[data-native][data-platform='ios'] .adaptive-nav-item[data-active] {
+  color: var(--native-tint-text);
+}
+
+:root[data-native][data-platform='ios'] .adaptive-nav-item[data-active] .adaptive-nav-icon {
+  background: transparent;
+  color: var(--focus);
+}
+
+:root[data-native][data-platform='ios'] .adaptive-nav-item:active .adaptive-nav-icon {
+  transform: scale(0.86);
+}
+
+/* The selection lens (AdaptiveNavigation.tsx): a glass pill that slides between tabs. */
+:root[data-native][data-platform='ios'] .adaptive-nav-lens {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.15)), var(--ios-fill);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.8),
+    inset 0 0 0 0.5px rgb(15 23 42 / 0.05),
+    0 2px 10px rgb(15 23 42 / 0.08);
+}
+
+:root[data-native][data-platform='ios'][data-theme='dark'] .adaptive-nav-lens {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04)), var(--ios-fill);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.22),
+    0 2px 10px rgb(0 0 0 / 0.3);
+}
+
+/* Tablet rail: a floating glass column. */
+@media (max-width: 1199px), (max-width: 1500px) and (any-pointer: coarse) {
+  :root[data-native][data-platform='ios'] .adaptive-nav {
+    inset-block: calc(8px + var(--erp-safe-top)) calc(8px + var(--erp-safe-bottom));
+    inset-inline-start: calc(8px + var(--erp-safe-start));
+    width: calc(var(--erp-rail-width) - 8px);
+    padding: 14px 6px;
+    border-radius: 28px;
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-nav-item {
+    border-radius: 18px;
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-nav-lens {
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 599px), (horizontal-viewport-segments: 2) {
+  :root[data-native][data-platform='ios'] .adaptive-nav {
+    inset: auto max(14px, var(--erp-safe-end)) var(--native-tabbar-bottom) max(14px, var(--erp-safe-start));
+    width: auto;
+    height: 64px;
+    padding: 4px;
+    gap: 0;
+    border-radius: 999px;
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-nav-item {
+    min-height: 56px;
+    padding: 3px 2px;
+    gap: 1px;
+    border-radius: 999px;
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-nav-icon {
+    height: 26px;
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-nav-label {
+    font-size: calc(10px * var(--font-scale));
+    letter-spacing: 0;
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-nav-lens {
+    border-radius: 999px;
+  }
+
+  :root[data-native][data-platform='ios'] .adaptive-workspace main,
+  :root[data-native][data-platform='ios'] .scoped-workspace.adaptive-scoped-workspace main {
+    padding-bottom: calc(var(--native-above-tabbar) + 16px);
+  }
+
+  :root[data-native][data-platform='ios'] :is(.adaptive-workspace, .adaptive-scoped-workspace) .toast {
+    bottom: var(--native-above-tabbar);
+    border: 0;
+    border-radius: 999px;
+    background: var(--glass-fill-strong);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-inner), var(--glass-shadow);
+  }
+
+  /* The till's total and Review & Pay float as a glass capsule above the tab bar. */
+  :root[data-native][data-platform='ios'] .adaptive-workspace .pos-sale-mobilebar {
+    bottom: var(--native-above-tabbar);
+    border: 0;
+    border-radius: 26px;
+    padding: 8px 8px 8px 18px;
+  }
+
+  :root[data-native][data-platform='ios'] .pos-sale-mobilebar > * {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* The till's cart reads as one glass card on phones and narrow tablets. */
+:root[data-native][data-platform='ios'] .pos-sale-cart {
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-inner);
+}
+
+/* ------------------------------------------------------------------ dialogs: glass sheets */
+
+:root[data-native][data-platform='ios'] .dialog {
+  border: 0;
+  border-radius: 28px;
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  box-shadow:
+    var(--glass-inner),
+    0 24px 80px rgb(15 23 42 / 0.28);
+}
+
+:root[data-native][data-platform='ios'] .dialog.drawer {
+  margin: 8px 8px 8px auto;
+  height: calc(100dvh - 16px);
+  max-height: calc(100dvh - 16px);
+  border-radius: 28px;
+}
+
+:root[data-native][data-platform='ios'] .dialog :is(.dialog-heading, .dialog-footer) {
+  border-color: var(--ios-separator);
+  background: transparent;
+}
+
+/* The barcode box keeps its own frame; only the box is styled, not the input inside it. */
+:root[data-native][data-platform='ios'] .qp-barcode-input {
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+:root[data-native][data-platform='ios'] .qp-barcode-input input,
+:root[data-native][data-platform='ios'] .qp-barcode-input input:focus {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-native][data-platform='ios'] .dialog-heading h2 {
+  font-size: calc(19px * var(--font-scale));
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+@media (max-width: 700px) {
+  :root[data-native][data-platform='ios'] .dialog,
+  :root[data-native][data-platform='ios'] .dialog.drawer {
+    margin: 0;
+    background: var(--glass-fill-strong);
+    box-shadow: var(--glass-inner), var(--native-sheet-shadow);
+  }
+
+  /* Sheet bars: content scrolls under a blurred header and footer, like a navigation bar and toolbar. */
+  :root[data-native][data-platform='ios'] .dialog > .dialog-heading,
+  :root[data-native][data-platform='ios'] .dialog .dialog-footer {
+    background: var(--native-sheet-header);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+}
+
+/* ------------------------------------------------------------------ sign-in */
+
+:root[data-native][data-platform='ios'] .login-page {
+  background: transparent;
+}
+
+@media (max-width: 650px) {
+  :root[data-native][data-platform='ios'] .login-story {
+    padding-top: calc(32px + var(--erp-safe-top));
+    border-radius: 0 0 34px 34px;
+  }
+
+  :root[data-native][data-platform='ios'] .login-form {
+    width: auto;
+    margin: -28px 14px calc(20px + var(--erp-safe-bottom));
+    padding: 26px 20px;
+    border-radius: 30px;
+    background: var(--glass-fill-strong);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-inner), var(--glass-shadow);
+  }
+
+  :root[data-native][data-platform='ios'] .login-form .button {
+    height: 50px;
+    border-radius: 999px;
+  }
+}
+
+/* ------------------------------------------------------------------ during a view transition */
+
+/* Captured bars lose their live blur for the few frames of a route change, so they turn opaque meanwhile. */
+:root[data-native][data-platform='ios'][data-view-transition]
+  :is(.adaptive-nav, .adaptive-workspace .topbar) {
+  background-color: var(--glass-fill-strong);
+}
+
+/* ------------------------------------------------------------------ accessibility */
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-native][data-platform='ios'] {
+    --glass-fill: var(--surface);
+    --glass-fill-strong: var(--surface);
+  }
+
+  :root[data-native][data-platform='ios']
+    :is(.adaptive-nav, .pos-sale-mobilebar, .pos-sale-cart, .dialog, .toast, .login-form, .topbar) {
+    background: var(--surface) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  :root[data-native][data-platform='ios'] body::before {
+    background: var(--bg);
+  }
+
+  :root[data-native][data-platform='ios'] :is(.adaptive-nav, .pos-sale-mobilebar)::after {
+    display: none;
+  }
+}
