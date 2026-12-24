@@ -2,13 +2,16 @@ package lk.dexlanka.erp.pos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.DailyReconciliationQuery;
 import lk.dexlanka.erp.banking.BankAccountService;
@@ -188,8 +191,36 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
         assertThat(count("SELECT count(*) FROM pos_sessions WHERE tenant_id=? AND status='CLOSED'", tenant))
                 .isEqualTo(1);
 
-        // The three sample sign-ins land in this workspace; the panel lists them under the client label.
+        // The shared demo keeps only the owner's sign-in; the cashier and accountant are staff in the data, but their
+        // published passwords do not sign in (the seed ran as them without a password).
         assertThat(accounts.describe())
+                .filteredOn(a -> DemoAccounts.CLIENT.equals(a.get("client")))
+                .extracting(a -> a.get("email"))
+                .containsExactly(DemoAccounts.CLIENT_OWNER_EMAIL);
+        int address = 1;
+        for (var sample : List.of(
+                List.of(DemoAccounts.CLIENT_CASHIER_EMAIL, "CakeR-Cashier-2026"),
+                List.of(DemoAccounts.CLIENT_ACCOUNTS_EMAIL, "CakeR-Accounts-2026"))) {
+            String from = "10.77.0." + address++;
+            mvc.perform(post("/api/auth/login")
+                            .with(csrf())
+                            .with(request -> {
+                                request.setRemoteAddr(from);
+                                return request;
+                            })
+                            .param("email", sample.get(0))
+                            .param("password", sample.get(1)))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // Listed in app.demo.sample-accounts, all three land in this workspace with its modules.
+        var everyone = new DemoAccounts(
+                s,
+                passwords,
+                DemoAccounts.Overrides.NONE,
+                Set.of("cakerbakers-owner", "cakerbakers-cashier", "cakerbakers-accounts"));
+        everyone.applyClient();
+        assertThat(everyone.describe())
                 .filteredOn(a -> DemoAccounts.CLIENT.equals(a.get("client")))
                 .extracting(a -> a.get("email"))
                 .containsExactly(
@@ -264,5 +295,34 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
                         row("SELECT password_hash FROM users WHERE tenant_id=? AND id=?", tenant, str(owner, "id")),
                         "password_hash"))
                 .isEqualTo(hash);
+
+        // Start-up overrides (the repository is public): the next start on this database replaces the owner's password
+        // and supervisor PIN.
+        String ownerSecret = "Private-Owner-Override-91";
+        var ownerId = str(owner, "id");
+        String pinRow = "SELECT pin_hash FROM pos_manager_pins WHERE tenant_id=? AND user_id=?";
+        assertThat(passwords.matches(CakeRBakersDemoSeed.PIN, str(row(pinRow, tenant, ownerId), "pin_hash")))
+                .isTrue();
+        new DemoAccounts(
+                        s,
+                        passwords,
+                        new DemoAccounts.Overrides(null, null, ownerSecret, null, null, "482916"),
+                        Set.of("cakerbakers-owner"))
+                .applyClient();
+        assertThat(passwords.matches("482916", str(row(pinRow, tenant, ownerId), "pin_hash")))
+                .isTrue();
+        mvc.perform(get("/api/auth/me").session(login(DemoAccounts.CLIENT_OWNER_EMAIL, ownerSecret)))
+                .andExpect(jsonPath("$.tenant.id").value(tenant));
+
+        // Back to the defaults for the classes sharing this database.
+        new DemoAccounts(
+                        s,
+                        passwords,
+                        new DemoAccounts.Overrides(null, null, null, null, null, CakeRBakersDemoSeed.PIN),
+                        Set.of("cakerbakers-owner"))
+                .applyClient();
+        assertThat(passwords.matches(CakeRBakersDemoSeed.PIN, str(row(pinRow, tenant, ownerId), "pin_hash")))
+                .isTrue();
+        login(DemoAccounts.CLIENT_OWNER_EMAIL, "CakeR-Owner-2026");
     }
 }

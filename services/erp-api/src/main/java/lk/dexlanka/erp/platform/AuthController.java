@@ -51,6 +51,7 @@ class AuthController {
     private final ObjectProvider<DemoAccounts> demoAccounts;
     private final boolean demo;
     private final boolean hostedDemo;
+    private final boolean showSampleAccounts;
 
     /** Demo persona switch: the role parameter and the persona's sign-in email (V42 adds the operator and trial admin). */
     static final Map<String, String> DEMO_PERSONAS = demoPersonas();
@@ -71,7 +72,8 @@ class AuthController {
             OperatorStepUp stepUp,
             ObjectProvider<DemoAccounts> demoAccounts,
             @Value("${app.demo:false}") boolean demo,
-            @Value("${app.hosted-demo:false}") boolean hostedDemo) {
+            @Value("${app.hosted-demo:false}") boolean hostedDemo,
+            @Value("${app.demo.show-sample-accounts:false}") boolean showSampleAccounts) {
         this.s = s;
         this.users = users;
         this.passwords = passwords;
@@ -88,6 +90,16 @@ class AuthController {
         this.demoAccounts = demoAccounts;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
+        this.showSampleAccounts = showSampleAccounts;
+    }
+
+    /**
+     * Whether {@code POST /api/auth/demo} signs personas in: always in the public demo (its guests have no passwords),
+     * and in the local demo only with {@code app.demo.show-sample-accounts=true}, so a link shared with a client opens
+     * the sign-in page and never a persona.
+     */
+    private boolean personas() {
+        return demo && (hostedDemo || showSampleAccounts);
     }
 
     private static Map<String, String> demoPersonas() {
@@ -110,9 +122,10 @@ class AuthController {
     }
 
     /**
-     * MB-14a: {@code version} is the build's release number (only that; {@code /api/version} has the rest). The local
-     * demo alone adds {@code demoAccounts}, its sample password sign-ins ({@link DemoAccounts}); no other profile has
-     * the key.
+     * MB-14a: {@code version} is the build's release number (only that; {@code /api/version} has the rest).
+     * {@code demoPersonas} says whether the persona switch ({@code POST /api/auth/demo}) is open. The local demo adds
+     * {@code demoAccounts}, its sample password sign-ins ({@link DemoAccounts}), only with {@code
+     * app.demo.show-sample-accounts=true}; no other profile has the key.
      */
     @WarehouseScopedRoute
     @GetMapping("/api/auth/config")
@@ -121,7 +134,8 @@ class AuthController {
         result.put("demo", demo);
         result.put("publicDemo", hostedDemo);
         result.put("version", build.version());
-        var accounts = demoAccounts.getIfAvailable();
+        result.put("demoPersonas", personas());
+        var accounts = showSampleAccounts ? demoAccounts.getIfAvailable() : null;
         if (accounts != null) result.put("demoAccounts", accounts.describe());
         return result;
     }
@@ -257,7 +271,7 @@ class AuthController {
     @PostMapping("/api/auth/demo")
     Map<String, Object> demo(
             HttpServletRequest req, HttpServletResponse res, @RequestParam(required = false) String role) {
-        if (!demo) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!personas()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         if (role == null) role = hostedDemo ? HostedDemo.DEFAULT_ROLE : "admin";
         if (hostedDemo && !HostedDemo.ROLES.contains(role))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This role is unavailable in the public demo");

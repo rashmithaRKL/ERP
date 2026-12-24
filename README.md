@@ -13,7 +13,7 @@ npm start
 
 Open **http://127.0.0.1:5173**. The API runs at `127.0.0.1:8080`. The explicit `demo` profile opens a clearly labelled sample workspace with demo-only role switching. Its database uses local trust authentication and must remain loopback-only. Never deploy that profile to a customer environment.
 
-Demo sign-in and sign-out: **Sign out** sits in the header (next to the avatar) and in the profile dialog; in the demo it opens the sign-in page (`/sign-in`) instead of starting a new persona session, and **Restart demo session** in the profile dialog keeps the old behaviour. The demo's sign-in page lists its sample accounts (fictional, demo profile only, reset at every demo start):
+Demo sign-in and sign-out: **Sign out** sits in the header (next to the avatar) and in the profile dialog; in the demo it opens the sign-in page (`/sign-in`) instead of starting a new persona session, and **Restart demo session** in the profile dialog keeps the old behaviour. **Shared links (24 December 2026):** by default every visitor of the demo lands on a bare sign-in page: no sample accounts are listed, nothing signs a persona in automatically, the profile dialog has no persona switch or *Restart demo session*, and `POST /api/auth/demo` answers 404 (`app.demo.show-sample-accounts`, env `APP_DEMO_SHOW_SAMPLE_ACCOUNTS`, default `false`; the public `hosted-demo` keeps its password-less personas). The session cookie is a browser-session cookie (no `max-age`). Start the demo with `APP_DEMO_SHOW_SAMPLE_ACCOUNTS=true` for the old walkthrough, where the sign-in page lists these sample accounts (fictional, demo profile only, reset at every demo start; hand them out privately otherwise):
 
 | Account | Email | Password | Opens |
 |---|---|---|---|
@@ -22,6 +22,19 @@ Demo sign-in and sign-out: **Sign out** sits in the header (next to the avatar) 
 | CakeRBakers owner (administrator) | `owner@cakerbakers.demo` | `CakeR-Owner-2026` | the CakeRBakers client workspace |
 | CakeRBakers cashier | `cashier@cakerbakers.demo` | `CakeR-Cashier-2026` | the CakeRBakers client workspace (till) |
 | CakeRBakers accountant | `accounts@cakerbakers.demo` | `CakeR-Accounts-2026` | the CakeRBakers client workspace (Accounting) |
+
+**Which sample sign-ins work.** `app.demo.sample-accounts` (`APP_DEMO_SAMPLE_ACCOUNTS`) is a comma list of the sample sign-ins that work: `operator`, `admin`, `cakerbakers-owner`, `cakerbakers-cashier`, `cakerbakers-accounts`. The default is `cakerbakers-owner` alone, so on a shared demo only the CakeRBakers shop owner can sign in. At every start, also on an existing demo database, each sample sign-in not in the list that still opens with its committed (or overridden) password gets a random, unknown password and its sessions end. The users stay: the cashier and accountant still appear as staff in the seeded data (shift owner, transfer verifier), they just cannot sign in. The super admin (`operator`) can be listed only together with a private `app.demo.passwords.operator`; its committed password never works. An unknown name, or `operator` without that password, stops the start.
+
+**Private demo passwords.** This repository is public, so the passwords in the table above (and the CakeRBakers owner's supervisor PIN) are public too. Before sharing a demo link, replace the enabled ones at start with these properties (environment variables in brackets); each one set is applied at every start, also on an existing demo database, and an unset one keeps the committed default. Values are never logged; a password shorter than 12 characters, or a PIN that is not 6 digits (or is one repeated digit or a sequence), stops the start with a message naming the property.
+
+| Property | Account |
+|---|---|
+| `app.demo.passwords.operator` (`APP_DEMO_PASSWORDS_OPERATOR`) | Super admin (platform operator) |
+| `app.demo.passwords.admin` (`APP_DEMO_PASSWORDS_ADMIN`) | Workspace administrator |
+| `app.demo.passwords.cakerbakers-owner` (`APP_DEMO_PASSWORDS_CAKERBAKERS_OWNER`) | CakeRBakers owner |
+| `app.demo.passwords.cakerbakers-cashier` (`APP_DEMO_PASSWORDS_CAKERBAKERS_CASHIER`) | CakeRBakers cashier |
+| `app.demo.passwords.cakerbakers-accounts` (`APP_DEMO_PASSWORDS_CAKERBAKERS_ACCOUNTS`) | CakeRBakers accountant |
+| `app.demo.passwords.cakerbakers-pin` (`APP_DEMO_PASSWORDS_CAKERBAKERS_PIN`) | CakeRBakers owner's supervisor PIN |
 
 **CakeRBakers sample client.** A second, separate demo workspace (`pos.CakeRBakersDemoSeed`, `DemoSeed.ORDER + 1200`, keys `demo-cakerbakers-…`, demo profile only): a fictional bakery and cake shop in Nugegoda, LKR, caramel accent, provisioned by the platform operator on client modules *POS + Accounts + Inventory* (V113), so its navigation shows only Overview, Inventory, Quality control (Inventory's release of quarantined lots), Products & materials, Accounting, Receivables, Payables, Point of sale and Settings, and manufacturing, sales/procurement and the other modules answer 403. It holds 33 bakery products with opening stock, registers *Front counter* and *Cake counter* (cash, card, bank transfer / QR with verification on), two couriers, four cake orders and two reservations this week, cash-on-delivery bookings (one delivered and remitted), a closed morning shift and an open afternoon shift with today's sales, and it reconciles. The owner's supervisor PIN at both tills is **560731**; cashiers have no PIN of their own. It is a demo workspace (demo ribbon, demo card terminal and drawer, two-step sign-in optional). The existing demo workspace and personas are unchanged.
 

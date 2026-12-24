@@ -332,3 +332,87 @@ p.pos-sale-more { cursor: default; }
   .pos-sale-chips { padding: 8px; }
   .pos-sale-inline { flex-direction: column; }
 }
+
+/* ------------------------------------------------------------------ fixed till panel */
+
+/* The till is a POS panel, not a page: while a sale is on screen the workspace fills exactly the viewport under the
+   app header (100dvh, the header and toolbars take their natural height) and the page itself never scrolls. A flex
+   column runs from the shell down to the sale grid, each link `min-height: 0`, so only the product grid and the cart
+   lines scroll; search, category chips, quick actions, total, tenders and Review & Pay stay in view. Phones and
+   windows under 600 px tall keep the stacked, scrolling layout above with its pinned pay bar. Other POS sections
+   (no `.pos-sale` on screen) keep normal page scrolling. */
+@media (min-width: 600px) and (min-height: 600px) {
+  .app-shell > .main-shell:has(> main .pos-sale) {
+    display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0;
+  }
+  .app-shell > .main-shell:has(> main .pos-sale) > .topbar { flex: none; }
+  .app-shell > .main-shell > main:has(.pos-sale) {
+    display: flex; flex-direction: column; flex: 1 1 0; width: 100%; min-height: 0; overflow: hidden;
+    margin-block: 0; padding-block: 12px;
+  }
+  .app-shell > .main-shell > main:has(.pos-sale) > * { flex: none; }
+  .app-shell > .main-shell > main:has(.pos-sale) > .workspace-footer { display: none; }
+  .app-shell > .main-shell > main:has(.pos-sale) > .workspace-page,
+  .workspace-page > .pos-workspace:has(> .pos-sale) {
+    display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;
+  }
+  .pos-workspace:has(> .pos-sale) > * { flex: none; }
+  .pos-workspace > .pos-sale { flex: 1 1 0; min-height: 0; padding: 12px; }
+
+  .pos-workspace > .pos-sale .pos-sale-grid-wrap {
+    flex: 1 1 0; min-height: 0; max-height: none; overflow: hidden auto; overscroll-behavior: contain;
+  }
+  .pos-workspace > .pos-sale .pos-sale-cart { max-block-size: none; }
+  .pos-workspace > .pos-sale .pos-sale-lines { flex: 1 1 auto; min-height: 96px; overflow: hidden auto; overscroll-behavior: contain; }
+  .pos-workspace > .pos-sale .pos-sale-mobilebar { display: none; }
+
+  /* Quick actions: one compact toolbar row under the grid, never a second block that pushes the layout. */
+  .pos-workspace > .pos-sale .pos-sale-quick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+  .pos-workspace > .pos-sale .pos-sale-quick h3 { flex: none; margin: 0; white-space: nowrap; }
+  .pos-workspace > .pos-sale .pos-sale-quick-row { flex: 1; min-width: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .pos-workspace > .pos-sale .pos-sale-quick-row button { min-height: 38px; padding: 4px 8px; }
+  .pos-workspace > .pos-sale .pos-sale-quick-row small { display: none; }
+  @media (pointer: coarse) {
+    .pos-workspace > .pos-sale .pos-sale-quick-row button { min-height: 44px; }
+  }
+
+  @container pos-main (max-width: 760px) {
+    .pos-workspace > .pos-sale .pos-sale-quick h3 {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+  }
+  @container pos-main (max-width: 520px) {
+    .pos-workspace > .pos-sale .pos-sale-quick-row button { justify-content: center; padding: 4px; }
+    .pos-workspace > .pos-sale .pos-sale-quick-row button > span {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+  }
+
+  /* Narrow panels (iPad portrait): products across the top, the cart beside the pinned payment below, one screen. */
+  @container pos-workspace (max-width: 730px) {
+    .pos-workspace > .pos-sale {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 46%);
+      grid-template-rows: auto minmax(0, 1fr) minmax(0, auto);
+      grid-template-areas: 'notes notes' 'main main' 'cart pay';
+      column-gap: 10px;
+    }
+    .pos-workspace > .pos-sale .pos-sale-main { margin-bottom: 10px; }
+    .pos-workspace > .pos-sale .pos-sale-grid-wrap { max-height: none; }
+    .pos-workspace > .pos-sale .pos-sale-cart {
+      max-block-size: 38dvh; overflow: hidden auto; border-bottom: 1px solid var(--border); border-radius: 8px;
+    }
+    .pos-workspace > .pos-sale .pos-sale-lines { flex: 1 1 auto; min-height: 64px; overflow: hidden auto; }
+    .pos-workspace > .pos-sale .pos-sale-pay {
+      justify-content: flex-end; border-top: 1px solid var(--border); border-radius: 8px;
+    }
+    .pos-workspace > .pos-sale .pos-sale-keys, .pos-workspace > .pos-sale .pos-sale-mobilebar { display: none; }
+  }
+}
+/* Short screens in the fixed panel (1366 x 768, iPad landscape): a denser payment column. */
+@media (min-width: 600px) and (min-height: 600px) and (max-height: 900px) {
+  .pos-workspace > .pos-sale .pos-sale-pay { gap: 6px; padding-block: 4px 10px; }
+  .pos-workspace > .pos-sale .pos-sale-total { padding-block: 6px; }
+  .pos-workspace > .pos-sale .pos-sale-cart-head { padding-block: 8px 6px; }
+  .pos-workspace > .pos-sale .pos-sale-sums { padding-block: 6px; }
+  .pos-workspace > .pos-sale .pos-sale-keys { display: none; }
+}

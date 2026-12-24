@@ -11,6 +11,7 @@ import { request } from '../lib/api';
 import type { User } from '../lib/api';
 import { endBrowserSession } from '../lib/browserStorage';
 import { BuildVersion } from './BuildVersion';
+import type { AuthConfig } from './DemoAccounts';
 import { OPERATOR_PATH } from './session';
 import { signOut } from './signOut';
 
@@ -39,15 +40,16 @@ export function ProfileDialog({
   const [pending, setPending] = useState<'' | 'switch' | 'restart' | 'sign-out'>('');
   const [error, setError] = useState('');
   const scopedPersona = user.email === 'demo.scoped@dexlanka.test';
-  // V42: the trial workspace is not a demo tenant, so its persona asks the server whether this is a demo build.
+  // V42: the trial workspace is not a demo tenant, so its persona asks the server whether this is a demo build. The
+  // switch shows only while the server has it open (a sample client workspace such as CakeRBakers never jumps out).
   const trialPersona = user.email === 'demo.trial@dexlanka.test';
   const config = useQuery({
     queryKey: ['auth-config'],
-    queryFn: () => request<{ demo: boolean }>('/auth/config'),
-    enabled: trialPersona && !user.tenant.demo,
+    queryFn: () => request<AuthConfig>('/auth/config'),
+    enabled: !!user.tenant.demo || trialPersona,
     staleTime: Infinity,
   });
-  const demo = user.tenant.demo || config.data?.demo;
+  const demo = !!config.data?.demo && !!config.data.demoPersonas;
   const demoRole = scopedPersona ? 'scoped' : trialPersona ? 'trial' : user.role.toLowerCase();
   async function openSession(role?: string) {
     if (pending) return;

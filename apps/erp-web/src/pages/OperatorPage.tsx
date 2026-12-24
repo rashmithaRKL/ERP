@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
 import { Building2, KeyRound, LogOut, Moon, Package, ScrollText, ShieldCheck, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { AuthConfig } from '../app/DemoAccounts';
 import { SIGN_IN_PATH } from '../app/session';
 import { useTabParam, useUrlParams } from '../app/urlState';
 import { FormDialog } from '../components';
@@ -71,6 +72,14 @@ export default function OperatorPage({
     queryFn: operatorApi.packages,
     enabled: area === 'clients',
   });
+  // The persona buttons need the server's persona switch, which a shared demo link keeps closed.
+  const authConfig = useQuery({
+    queryKey: ['auth-config'],
+    queryFn: () => request<AuthConfig>('/auth/config'),
+    enabled: !!user.tenant.demo,
+    staleTime: Infinity,
+  });
+  const personas = !!authConfig.data?.demoPersonas;
   const availablePlans = plans.data ?? [];
   const refresh = () => void qc.invalidateQueries({ queryKey: operatorKey });
 
@@ -166,20 +175,22 @@ export default function OperatorPage({
           {user.tenant.demo && (
             <div className="demo-ribbon platform-demo-ribbon">
               <strong>Demo console</strong>
-              <div className="platform-actions">
-                <button
-                  disabled={accountPending}
-                  onClick={() => void accountCommand(() => switchDemoPersona('admin'))}
-                >
-                  Main demo workspace
-                </button>
-                <button
-                  disabled={accountPending}
-                  onClick={() => void accountCommand(() => switchDemoPersona('trial'))}
-                >
-                  Trial workspace
-                </button>
-              </div>
+              {personas && (
+                <div className="platform-actions">
+                  <button
+                    disabled={accountPending}
+                    onClick={() => void accountCommand(() => switchDemoPersona('admin'))}
+                  >
+                    Main demo workspace
+                  </button>
+                  <button
+                    disabled={accountPending}
+                    onClick={() => void accountCommand(() => switchDemoPersona('trial'))}
+                  >
+                    Trial workspace
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {accountError && (

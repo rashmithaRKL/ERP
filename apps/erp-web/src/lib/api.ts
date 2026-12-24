@@ -570,9 +570,10 @@ export async function session(onUnauthorized: () => void, demoSignIn = true): Pr
   if (res.ok) return res.json();
   if (res.status !== 401) throw new Error('Unable to load your session.');
   onUnauthorized();
-  const config = await request<{ demo: boolean }>('/auth/config');
-  // `demoSignIn` is false on the sign-in page, which a sign-out opens: the demo then waits for a choice there.
-  if (config.demo && demoSignIn) {
+  const config = await request<{ demo: boolean; demoPersonas?: boolean }>('/auth/config');
+  // `demoSignIn` is false on the sign-in page, which a sign-out opens: the demo then waits for a choice there. Only a
+  // demo whose persona switch is open signs in on its own; a link shared with clients always opens the sign-in page.
+  if (config.demo && config.demoPersonas && demoSignIn) {
     await token();
     await request('/auth/demo', {});
     await token();

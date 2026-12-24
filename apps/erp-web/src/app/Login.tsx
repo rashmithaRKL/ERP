@@ -10,7 +10,8 @@ import type { AuthConfig, DemoAccount } from './DemoAccounts';
 
 /**
  * Sign-in screen, shown by the App gate when there is no session: in every deployment, and in the demo after a
- * sign-out (`/sign-in`), where it also lists the demo's sample accounts.
+ * sign-out (`/sign-in`). The demo panel appears only when the server opted in to sample accounts or personas; a link
+ * shared with clients shows the bare form.
  */
 export function Login({ onSuccess }: { onSuccess: () => void }) {
   const [error, setError] = useState('');
@@ -31,6 +32,8 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
       password.focus();
     }
   }
+  const accounts = config.data?.demoAccounts ?? [];
+  const personas = !!config.data?.demoPersonas;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setPending(true);
@@ -95,7 +98,9 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
           </button>
         </form>
         <small>Contact your company administrator for account assistance.</small>
-        {config.data?.demo && <DemoAccounts accounts={config.data.demoAccounts ?? []} onUse={use} />}
+        {config.data?.demo && (accounts.length > 0 || personas) && (
+          <DemoAccounts accounts={accounts} personas={personas} onUse={use} />
+        )}
       </div>
     </div>
   );
