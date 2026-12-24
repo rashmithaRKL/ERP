@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LoaderCircle, Trash2, WifiOff } from 'lucide-react';
-import { useWorkspace } from '../../app/workspace';
+import { useOptionalWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
@@ -58,8 +58,8 @@ export function PayDialog({
   onPay: (tenders: TenderDraft[]) => void;
   onClose: () => void;
 }) {
-  const { user } = useWorkspace();
-  const demo = user.tenant.demo === true;
+  // V123: the offline till opened without a connection has no workspace (and is never a demo tour).
+  const demo = useOptionalWorkspace()?.user.tenant.demo === true;
   const draft = (method: Row, amount: string) => tenderDraft(method, amount, transferMethods);
   const [tenders, setTenders] = useState<CheckoutTender[]>(() => {
     if (total <= 0n) return [];

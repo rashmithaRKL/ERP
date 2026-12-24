@@ -448,7 +448,13 @@ describe('key inventory (apps/erp-web/README.md, "Browser storage")', () => {
     ]);
   });
 
-  it('writes no cookie, uses no Cache API and registers no service worker', () => {
-    expect(touching(/document\.cookie|\bcaches\.|serviceWorker/)).toEqual([]);
+  it('writes no cookie, and only the V123 app-shell worker uses the Cache API (never for API responses)', () => {
+    expect(touching(/document\.cookie/)).toEqual([]);
+    // main.tsx registers it in production builds.
+    expect(touching(/\bcaches\.|serviceWorker/)).toEqual([
+      'app/serviceWorker/register.ts',
+      'app/serviceWorker/shell.ts',
+      'main.tsx',
+    ]);
   });
 });

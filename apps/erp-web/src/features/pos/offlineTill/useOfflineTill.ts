@@ -18,6 +18,8 @@ import {
   remainingNumbers,
 } from './core';
 import type { OfflineBlock, OfflinePack, OfflineQuote, QueuedSale } from './core';
+import { makeUnlock } from './pin';
+import type { Unlock } from './pin';
 import { deviceTillStore, tillKeys } from './store';
 import type { OfflineOwner, OfflineTillStore } from './store';
 import {
@@ -58,6 +60,8 @@ type Options = {
   enabled: boolean;
   onMessage?: (message: string) => void;
   store?: OfflineTillStore;
+  /** Opened without a sign-in (the offline start): sells from the saved pack and never calls the server. */
+  standalone?: boolean;
 };
 
 /**
@@ -66,7 +70,15 @@ type Options = {
  * selling when the browser goes offline or the server stops answering, and sends the waiting sales in order once it
  * answers again.
  */
-export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessage, store: given }: Options) {
+export function useOfflineTill({
+  owner,
+  registerId,
+  sessionId,
+  enabled,
+  onMessage,
+  store: given,
+  standalone = false,
+}: Options) {
   const store = useMemo(() => given ?? deviceTillStore(), [given]);
   const [pack, setPack] = useState<OfflinePack | null>(null);
   const [counter, setCounter] = useState(0);
@@ -74,6 +86,7 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
   const [net, setNet] = useState<Connectivity>({ browserOnline: browserOnline(), serverReachable: true });
   const [now, setNow] = useState(() => Date.now());
   const [syncing, setSyncing] = useState(false);
+  const [unlockSet, setUnlockSet] = useState(false);
   const busy = useRef(false);
   const device = useRef('');
   const message = useRef(onMessage);
@@ -91,6 +104,8 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     setPack(savedPack ?? null);
     setCounter(savedCounter && savedPack?.block?.id === savedCounter.blockId ? savedCounter.lastUsed : 0);
     setQueue(waiting);
+    const unlock = await store.get<Unlock>(tillKeys.unlock(who));
+    setUnlockSet(unlock?.registerId === registerId);
     return { savedPack, waiting };
   }, [store, tenantId, userId, registerId]);
 
@@ -131,6 +146,10 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
       const next: OfflinePack = { ...fresh, saved_at: new Date().toISOString() };
       await store.put(tillKeys.pack(who, registerId), next);
       setPack(next);
+      // The offline unlock code lasts as long as the pack it opens.
+      const unlock = await store.get<Unlock>(tillKeys.unlock(who));
+      if (unlock?.registerId === registerId)
+        await store.put(tillKeys.unlock(who), { ...unlock, expiresAt: next.expires_at });
       if (next.block) {
         const lastUsed = used(next.block);
         await store.put(tillKeys.counter(who, registerId), { blockId: next.block.id, lastUsed });
@@ -194,14 +213,14 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     };
   }, []);
 
-  const isConnected = connected(net);
+  const isConnected = !standalone && connected(net);
   const waitingCount = queue.filter((s) => s.state === 'queued').length;
   const hasWaiting = waitingCount > 0;
   // Connected: send what waits and refresh the pack, now and every few minutes. The browser has a network but the
   // server stopped answering: probe it every 15 seconds (with the pack, or the waiting sales; with neither there is
   // nothing offline to protect, so the browser's own state counts again).
   useEffect(() => {
-    if (!net.browserOnline) return;
+    if (!net.browserOnline || standalone) return;
     const tick = () => {
       if (isConnected) void sync();
       else if (enabled) void refresh();
@@ -211,11 +230,12 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     tick();
     const timer = window.setInterval(tick, isConnected ? PACK_REFRESH_MS : PROBE_MS);
     return () => window.clearInterval(timer);
-  }, [enabled, isConnected, net.browserOnline, sessionId, hasWaiting, refresh, sync]);
+  }, [enabled, isConnected, net.browserOnline, sessionId, hasWaiting, standalone, refresh, sync]);
 
-  const problem = enabled
-    ? packProblem(pack, sessionId, pack?.block ? lastUsedNumber(pack.block, counter) : 0, now)
-    : '';
+  const problem =
+    enabled || standalone
+      ? packProblem(pack, sessionId, pack?.block ? lastUsedNumber(pack.block, counter) : 0, now)
+      : '';
 
   /** Saves one offline sale on the device and returns its receipt (printed at once by the till). */
   const sell = useCallback(
@@ -271,6 +291,24 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     [store, tenantId, userId, registerId, sessionId],
   );
 
+  /** Keeps a salted hash of the cashier's offline unlock code on this device (the server never sees it). */
+  const saveUnlock = useCallback(
+    async (pin: string, names: { name: string; tenantName: string }) => {
+      const current = await store.get<OfflinePack>(tillKeys.pack({ tenantId, userId }, registerId));
+      if (!current) throw new Error('The offline pack is not downloaded yet. Try again in a moment.');
+      const unlock = await makeUnlock(pin, {
+        ...names,
+        tenantId,
+        userId,
+        registerId,
+        expiresAt: current.expires_at,
+      });
+      await store.put(tillKeys.unlock({ tenantId, userId }), unlock);
+      setUnlockSet(true);
+    },
+    [store, tenantId, userId, registerId],
+  );
+
   const lookup = useCallback(
     async (code: string) => {
       if (!pack) return { problem: 'This till has no offline catalogue yet.', status: 404 };
@@ -284,7 +322,7 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     /** The server answers: sell online as usual. */
     connected: isConnected,
     /** Offline, and this device can sell from its pack. */
-    ready: !isConnected && enabled && !problem,
+    ready: !isConnected && (enabled || standalone) && !problem,
     problem,
     pack,
     age: packAge(pack?.saved_at, now),
@@ -292,6 +330,8 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     queued: waitingCount,
     rejected: queue.filter((s) => s.state === 'rejected'),
     syncing,
+    unlockSet,
+    saveUnlock,
     markUnreachable: fail,
     syncNow: sync,
     sell,

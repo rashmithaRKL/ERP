@@ -38,6 +38,7 @@ import {
   tillKey,
 } from './offline';
 import { offlineCartProblem, offlineMethods, offlineQuote, offlineTenderProblem } from './offlineTill/core';
+import { unlockCodeProblem, unlockSupported } from './offlineTill/pin';
 import { useOfflineTill } from './offlineTill/useOfflineTill';
 import { receiptHtml } from './receipt';
 import { printHtml } from '../receivables/statement';
@@ -113,6 +114,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     onMessage: notify,
   });
   const online = offlineTill.connected;
+  const [unlockDialog, setUnlockDialog] = useState(false);
   const [params, updateParams] = useUrlParams();
   const storageKey = tillKey(user.tenant.id, user.id, registerId);
   const [saved] = useState(() => loadTill(storageKey));
@@ -680,8 +682,38 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       )}
       {online && maySell && !offlineTill.problem && (
         <p className="pos-sale-offline-ready" role="status">
-          Offline ready · {offlineTill.age}
+          Offline ready · {offlineTill.age} ·{' '}
+          <button type="button" className="text-button" onClick={() => setUnlockDialog(true)}>
+            {offlineTill.unlockSet ? 'Change offline unlock code' : 'Set an offline unlock code'}
+          </button>
         </p>
+      )}
+      {unlockDialog && (
+        <PosDialog
+          title="Offline unlock code"
+          subtitle="Opens this till on this device when the app starts without a connection. Kept here only as a salted hash; the server never sees it."
+          submit="Save code"
+          onClose={() => setUnlockDialog(false)}
+          run={async (form) => {
+            if (!unlockSupported())
+              throw new Error('This browser can keep an unlock code only over HTTPS or on localhost.');
+            const pin = str(form, 'pin');
+            const problem = unlockCodeProblem(pin);
+            if (problem) throw new Error(problem);
+            if (pin !== str(form, 'repeat')) throw new Error('The two codes are not the same.');
+            await offlineTill.saveUnlock(pin, { name: text(user.name), tenantName: text(user.tenant.name) });
+            notify('Offline unlock code saved on this device.');
+          }}
+        >
+          <label>
+            Code (6 to 12 digits){' '}
+            <input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required />
+          </label>
+          <label>
+            Repeat the code{' '}
+            <input name="repeat" type="password" inputMode="numeric" autoComplete="new-password" required />
+          </label>
+        </PosDialog>
       )}
       {pending && !paying && (
         <div className="pos-pending" role="status">

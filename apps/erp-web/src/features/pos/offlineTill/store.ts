@@ -132,3 +132,12 @@ export const idbTillStore: OfflineTillStore = {
 export function deviceTillStore(): OfflineTillStore {
   return typeof globalThis.indexedDB === 'undefined' ? memoryTillStore() : idbTillStore;
 }
+
+/** Whether a cashier set an offline unlock code on this device (the could-not-connect screen offers the till). */
+export async function hasOfflineTill(store: OfflineTillStore = deviceTillStore()): Promise<boolean> {
+  try {
+    return (await store.list(tillKeys.unlocks)).length > 0;
+  } catch {
+    return false;
+  }
+}
