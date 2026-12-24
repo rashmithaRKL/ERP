@@ -307,6 +307,29 @@ class DemoSeedChainTest extends IntegrationTestBase {
                 "ADMIN");
         var trialReport = reconciliation.daily(trialAdmin, null);
         assertThat((Map<String, Object>) trialReport.get("summary")).containsEntry("balanced", true);
+
+        // The CakeRBakers demo client (POS + Accounts + Inventory, seeded after every other seed) balances today.
+        var client = rows("""
+                SELECT u.id,u.tenant_id,u.email,u.name FROM users u JOIN tenants t ON t.id=u.tenant_id
+                WHERE lower(u.email)='accounts@cakerbakers.demo' AND t.name='CakeRBakers' AND t.demo""");
+        assertThat(client).as("the CakeRBakers accountant").hasSize(1);
+        var clientFinance = new Actor(
+                (String) client.getFirst().get("id"),
+                (String) client.getFirst().get("tenant_id"),
+                (String) client.getFirst().get("email"),
+                (String) client.getFirst().get("name"),
+                "FINANCE");
+        assertThat(count("SELECT COUNT(*) FROM pos_sales WHERE tenant_id=?", clientFinance.tenant()))
+                .isPositive();
+        var clientFlags = new ArrayList<String>();
+        var clientReport = reconciliation.daily(clientFinance, today.toString());
+        for (var section : (List<Map<String, Object>>) clientReport.get("sections"))
+            for (var line : (List<Map<String, Object>>) section.get("lines"))
+                if (Boolean.TRUE.equals(line.get("flagged")))
+                    clientFlags.add(line.get("code") + " " + line.get("scope") + ": " + line.get("detail"));
+        assertThat(clientFlags)
+                .as("flagged CakeRBakers reconciliation lines today")
+                .isEmpty();
     }
 
     @SuppressWarnings("unchecked")
