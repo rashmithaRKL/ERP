@@ -185,6 +185,10 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   // A payment awaiting its answer locks the till offline too: it may have been recorded.
   const sellingOffline = !online && offlineTill.ready && !pending;
   const offlinePack = sellingOffline ? offlineTill.pack : null;
+  // The connection came back while an offline payment was open: review again at the server's prices.
+  useEffect(() => {
+    if (online && paying && !quote && !pending && !busy) setPaying(false);
+  }, [online, paying, quote, pending, busy]);
   useEffect(() => {
     setRegisterLocked(locked);
     return () => setRegisterLocked(false);
