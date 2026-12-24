@@ -432,7 +432,7 @@ Where the running API differs from what a role list alone suggests (listed, not 
 | 12 workspace writes reach no role check: own-account MFA and password, the tax preview, own attendance, leave and timesheets. Every signed-in role may call them, the till-only CASHIER included. | `findings.actionsWithoutRoleCheck` |
 | Reads a service narrows below the rule: `/api/pos/pickups/monitor` (ADMIN, SALES; the rule adds CASHIER), `/api/serials/pending-lots` (the rule adds VIEWER, FINANCE and CASHIER), `/api/telemetry/observations` (ADMIN only without `machineId`; with it, every back-office role). | `findings.readsNarrowedByService` |
 | Checks on a branch: the owner completes a CAPA action or submits a CAPA whatever the role; manufacturing actions, PO cancel, journal return and serial status checks depend on the action or the record's state. | `checks[].when`, `conditional` |
-| 15 page reads belong to another plan module than the page's (Inventory → transfers and warehouses, Quality → NCRs and CAPAs, Machines → OEE and telemetry, Reports → journal, Administration → periods, site access, credit policy, telemetry). Without that module the read answers `MODULE_NOT_ENTITLED`; the page hides the tab with `hasModule`. | `PermissionCatalogueCrossCheckTest.CROSS_MODULE_READS` |
+| 16 page reads belong to another plan module than the page's (Inventory → transfers and warehouses, Quality → NCRs and CAPAs, Machines → OEE and telemetry, Reports → journal, Administration → periods, site access, credit policy, telemetry, Products → serial lookup of a scanned unit code). Without that module the read answers `MODULE_NOT_ENTITLED`; the page hides the tab with `hasModule` (Products skips the lookup). | `PermissionCatalogueCrossCheckTest.CROSS_MODULE_READS` |
 
 [permissions.openapi.json](permissions.openapi.json) (0.2.0) specifies the planned permission API for dependent
 phases; `apps/erp-web/src/features/permissions/contract.ts` is its typed client (one function per `operationId`,
@@ -2839,6 +2839,42 @@ defective}` for the attention center.
 
 **Demo** (`ORDER + 1120`, keys `demo-v112-…`): a serial-tracked phone item with IMEI format and a 12-month seller
 warranty, a few registered IMEIs in stock and, when the demo till is set up, one sold with its warranty.
+
+## V122 unit barcodes (CakeRBakers)
+
+Each unit of a serial-tracked product can carry a barcode of its own, which **is its MB-6b serial** (format `ANY`):
+the same status machine, lots, till sale, return and post-void apply. "Each unit has its own barcode" in the item
+drawer is `POST /api/serials/items/{id}/settings` with `serialTracked: true, serialFormat: "ANY"`. Package
+`lk.dexlanka.erp.serials` (`UnitCodeService`, `UnitCodeQuery`, `UnitCodeController`, `UnitCodeLookup`); every write
+takes an `Idempotency-Key` and answers 403 (role), 404 (another workspace's item) and 409 (rule).
+
+**Codes go on existing stock.** Adding or generating codes registers them, as V112 registrations, on the product's
+stock that has no unit yet (a lot's on-hand quantity less its units that are not `SOLD`), released lots first, then
+the earliest expiry, then the oldest; rejected lots take none; no stock is added (409 `"SKU … has N pcs without a unit
+code…: … Receive or count the stock first."`). **A unit code is unique in the workspace**: not another unit's code
+(of any product) and not a product barcode; a product barcode equal to a unit's code is refused too (409 `"Barcode …
+is the own code of a unit of SKU …; choose another barcode"`).
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `POST /api/serials/items/{itemId}/unit-codes` | WAREHOUSE | `{warehouseId?: string, codes: string[1..500]}` (scanned codes; key action `unit-codes-add:{itemId}`) | `{itemId, sku, count, withoutCode, lots: [{lotId, lotNumber, count}], units: [{id, code, lotNumber, warehouseId}]}` |
+| `POST /api/serials/items/{itemId}/unit-codes/generate` | WAREHOUSE | `{warehouseId?: string, count?: 1..500}` (`count` null = every unit without a code, up to 500; `ANY` format only; key action `unit-codes-generate:{itemId}`) | as above; the codes are in-store EAN-13 (`29` + ten random digits + check digit), free in the workspace and outside every scale-label prefix. A retry with the same key returns the same codes |
+| `POST /api/serials/unit-codes/printed` | WAREHOUSE, PLANNER | `{unitIds: string[1..2000]}` (key action `unit-labels-printed`) | `{count, unitIds}`; first/last printed time, count and user in `serial_unit_labels`; 409 when an id is not the workspace's |
+| `GET /api/serials/items/{itemId}/unit-codes` | serial readers | `status?`, `printed?=yes\|no`, `q?` (any part of the code), `limit` 1–500 (default 100), `after` (last id of the previous page) | `{item, summary: {total, statuses, not_printed, without_code, locations: [{warehouse_id, warehouse_name, on_hand, without_code}]}, items: [{id, code, status, warehouse_id, warehouse_name, lot_id, lot_number, expiry_date, created_at, first_printed_at, printed_at, print_count, sold_on, sale_id, sale_number}], next}`, oldest batch first and by code within a batch; `sale_id`/`sale_number` only for ADMIN, SALES and the receipt's cashier |
+| `GET /api/serials/items/{itemId}/unit-codes/check?code=` | serial readers | one scanned code | `{code, free, reason}` (`reason`: already on this product, on another product, a product barcode, or the format) |
+
+Audit `UNIT_CODES_ADDED`, `UNIT_CODES_GENERATED` (reference: the SKU; entity the item) and `UNIT_LABELS_PRINTED`.
+
+**Till.** `GET /api/pos/scan` looks a code up as a product barcode first, then as a unit's own code, then as a scale
+label. A unit that can be sold at the register answers the product row plus `unit_serial`; the till adds that exact
+unit (a line of the product still waiting for serials takes it first; the same code twice in one cart is refused on the
+till: `"Already in this sale: …"`). Otherwise 409: `"Already sold: <name> (code X) was sold on <date>, receipt <no>."`
+(the receipt for ADMIN, SALES and its cashier), returned and waiting to be checked, reserved for a transfer, defective,
+scrapped, at another location or its lot on hold/expired; a code on two products is ambiguous unless exactly one is in
+stock at the register. The product's own barcode still adds the product, and the cashier picks the unit (the serial
+dialog offers the units in stock). Receipts print the codes under their line. Switching tracking on is refused while an
+open pickup order holds the product (409 `"SKU … is on an open pickup order…"`); pickup orders cannot hold a tracked
+product (V112).
 
 ## Production operations (MB-14a)
 

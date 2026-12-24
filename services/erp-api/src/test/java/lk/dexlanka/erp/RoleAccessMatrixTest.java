@@ -177,7 +177,9 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/items"),
                             Read.all("/api/units"),
                             Read.all("/api/item-categories"),
-                            Read.all("/api/item-templates"))),
+                            Read.all("/api/item-templates"),
+                            // V122: Products search falls back to a unit's own code.
+                            Read.all("/api/serials/lookup?serial=2900000000001"))),
             new Page(
                     "/reports",
                     Set.of("ADMIN", "PLANNER", "FINANCE"),

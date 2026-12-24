@@ -1532,3 +1532,17 @@ are not touched. Only `expiry_date` changes, so balances, ledger, serial units, 
 before. A lot whose restored date has passed is no longer sold or held at the till (pickup collection releases its hold
 and issues from unexpired lots). One `LOT_EXPIRY_RESTORED` audit event per workspace gives the number of lots dated,
 how many are already past their date and up to 20 lot numbers.
+
+## Unit barcodes (`V122__unit_barcodes.sql`, CakeRBakers)
+
+A unit's own barcode is its V112 serial (`serial_units.serial_no`, format `ANY`); codes scanned in or generated
+(in-store EAN-13, prefix `29`) are registered on the product's stock without a unit through `serial_registrations`, so
+the V112 tables, triggers and till hooks are unchanged. Unit codes are kept unique across the workspace's units and
+`item_barcodes` by the commands under the workspace lock (V112 itself keeps a serial unique per item).
+
+| Table | Purpose and rules |
+|---|---|
+| `serial_unit_labels` | One row per unit whose label was printed: `PRIMARY KEY (tenant_id, unit_id)`, composite FKs to `serial_units` and `users` (`last_printed_by`), `first_printed_at`, `last_printed_at` (CHECK not before the first), `print_count` > 0; a reprint updates the row. No row = not yet printed. Not part of the unit's versioned history (printing changes neither status nor place). Row-level security as every tenant table since V120 (`tenant_isolation`, enabled and forced). |
+
+No ledger reasons, journal accounts or `/api/state` key (range 12400–12499 unused); no demo seed (`ORDER + 1220`
+unused). Audit `UNIT_CODES_ADDED`, `UNIT_CODES_GENERATED`, `UNIT_LABELS_PRINTED`.

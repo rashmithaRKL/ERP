@@ -17,6 +17,7 @@ import { selectRows } from '../features/products/labelPrinting';
 import { cleanCode } from '../features/pos/scanner';
 import { useScanField } from '../features/pos/useScanField';
 import { lookupSerial, mayReadSerials } from '../features/serials/api';
+import { hasModule } from '../features/subscription/modules';
 import { UnitLabelDialog, unitLabelProduct } from '../features/serials/UnitLabelDialog';
 import { ProductMark } from '../features/products/ProductMark';
 import { createCategory, createFamily, createUnit, editCategory, editUnit } from '../features/products/forms';
@@ -102,7 +103,12 @@ export default function ProductsPage() {
       const problem = error as RequestError;
       if (problem.status === 409) notify(problem.message);
       // V122: no product has this barcode: it may be a unit's own code.
-      else if (problem.status === 404 && mayReadSerials(workspace.user.role)) await openUnit(code);
+      else if (
+        problem.status === 404 &&
+        hasModule(workspace.user, 'INVENTORY') &&
+        mayReadSerials(workspace.user.role)
+      )
+        await openUnit(code);
     }
   }
 
