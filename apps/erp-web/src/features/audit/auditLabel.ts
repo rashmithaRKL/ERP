@@ -512,6 +512,10 @@ const LABELS: Record<string, string> = {
   SERIALS_SALE_VOIDED: 'Sold serial numbers back in stock (post-void)',
   SERIAL_STATUS_CHANGED: 'Serial status changed',
   WARRANTY_CUSTOMER_LINKED: 'Warranty customer linked',
+  // Unit barcodes (V122).
+  UNIT_CODES_ADDED: 'Unit barcodes scanned in',
+  UNIT_CODES_GENERATED: 'Unit barcodes generated',
+  UNIT_LABELS_PRINTED: 'Unit barcode labels printed',
   // Unique external references (V98): written by the migration, not by a service call.
   REFERENCE_DUPLICATES_GRANDFATHERED: 'Existing repeated references left out of the unique-reference check',
   DOCUMENT_SNAPSHOTS_BACKFILLED: 'Posted documents given an as-posted details record',

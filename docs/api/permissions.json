@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 760,
-    "permissions": 563,
+    "endpoints": 765,
+    "permissions": 566,
     "read": 60,
-    "action": 388,
+    "action": 391,
     "state": 48,
     "page": 26,
     "field": 4,
@@ -3262,6 +3262,19 @@
       "method": "GET",
       "path": "/api/serials/check",
       "handler": "SerialController#check",
+      "module": "INVENTORY",
+      "access": "workspace"
+    }, {
+      "method": "GET",
+      "path": "/api/serials/items/{itemId}/unit-codes",
+      "handler": "UnitCodeController#list",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roleLogic": [ "SerialQuery#sees" ]
+    }, {
+      "method": "GET",
+      "path": "/api/serials/items/{itemId}/unit-codes/check",
+      "handler": "UnitCodeController#check",
       "module": "INVENTORY",
       "access": "workspace"
     }, {
@@ -10931,6 +10944,48 @@
       } ]
     } ]
   }, {
+    "id": "serials.items.unit_codes.create",
+    "kind": "action",
+    "description": "POST /api/serials/items/{itemId}/unit-codes",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "WAREHOUSE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/serials/items/{itemId}/unit-codes",
+      "handler": "UnitCodeController#add",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "WAREHOUSE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "UnitCodeService#add",
+        "roles": [ "WAREHOUSE" ],
+        "detail": "allow(\"WAREHOUSE\")"
+      } ]
+    } ]
+  }, {
+    "id": "serials.items.unit_codes.generate",
+    "kind": "action",
+    "description": "POST /api/serials/items/{itemId}/unit-codes/generate",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "WAREHOUSE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/serials/items/{itemId}/unit-codes/generate",
+      "handler": "UnitCodeController#generate",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "WAREHOUSE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "UnitCodeService#generate",
+        "roles": [ "WAREHOUSE" ],
+        "detail": "allow(\"WAREHOUSE\")"
+      } ]
+    } ]
+  }, {
     "id": "serials.registrations.create",
     "kind": "action",
     "description": "POST /api/serials/registrations",
@@ -10968,6 +11023,27 @@
       "checks": [ {
         "kind": "roles",
         "at": "SerialService#assignTransfer",
+        "roles": [ "PLANNER", "WAREHOUSE" ],
+        "detail": "allow(\"WAREHOUSE\", \"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "serials.unit_codes.printed.create",
+    "kind": "action",
+    "description": "POST /api/serials/unit-codes/printed",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/serials/unit-codes/printed",
+      "handler": "UnitCodeController#printed",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "UnitCodeService#printed",
         "roles": [ "PLANNER", "WAREHOUSE" ],
         "detail": "allow(\"WAREHOUSE\", \"PLANNER\")"
       } ]

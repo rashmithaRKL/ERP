@@ -106,7 +106,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (234)
+## Tenant-owned tables (235)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -297,6 +297,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `serial_sales` | tenant-owned | history | `tenant_id` | required | truncate, guarded | no | financial | V112 | `customer_id` only; the person is in `partners`. |
 | `serial_transfer_units` | tenant-owned | business | `tenant_id` | required | truncate, guarded | no | financial | V112 | Serials on a stock transfer: deletable while the transfer is a draft, frozen once it moves. |
 | `serial_unit_events` | tenant-owned | history | `tenant_id` | required | truncate, immutable | yes | financial | V112 | Personal: customer name in `note` of WARRANTY_CUSTOMER_LINKED events (immutable: erasure needs pseudonymisation, MB-12c). |
+| `serial_unit_labels` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V122 | When each unit's own barcode label was first and last printed, how often and by whom (reprints update the row); no row = not yet printed. Not part of the unit's versioned history. |
 | `serial_units` | tenant-owned | business | `tenant_id` | required | truncate, guarded | no | financial | V112 | Serial numbers and IMEIs identify devices, not people; a sold unit reaches its buyer only through `serial_sales` and `warranty_registrations`. |
 | `shift_calendar_exceptions` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |
 | `shift_calendar_patterns` | tenant-owned | reference | `tenant_id` | required | — | no | workspace | V10 |  |

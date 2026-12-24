@@ -596,6 +596,15 @@ public class ItemService {
                     taken.isEmpty(),
                     "Barcode " + c.barcode() + " is already assigned to SKU "
                             + (taken.isEmpty() ? "" : str(taken.getFirst(), "sku")));
+            // V122: a unit's own code (its serial) is scanned at the till before product barcodes are; never both.
+            var unitCode = s.list("""
+                    SELECT i.sku FROM serial_units u JOIN items i ON i.tenant_id=u.tenant_id AND i.id=u.item_id
+                    WHERE u.tenant_id=? AND u.serial_no=upper(?) LIMIT 1""", a.tenant(), c.barcode().strip());
+            require(
+                    unitCode.isEmpty(),
+                    "Barcode " + c.barcode() + " is the own code of a unit of SKU "
+                            + (unitCode.isEmpty() ? "" : str(unitCode.getFirst(), "sku"))
+                            + "; choose another barcode");
             String unit = blankToNull(c.unit());
             BigDecimal factor = BigDecimal.ONE;
             if (unit != null) factor = units.factor(a, item, units.unit(a, unit), units.unit(a, str(item, "uom")));

@@ -18,6 +18,7 @@ import lk.dexlanka.erp.platform.FieldAccess;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WarehouseScope;
 import lk.dexlanka.erp.serials.SerialLines;
+import lk.dexlanka.erp.serials.UnitCodeLookup;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,7 @@ public class PosQuery {
     private final PosOverrideService overrides;
     private final WarehouseScope scope;
     private final ScaleLabels scaleLabels;
+    private final UnitCodeLookup unitCodes;
 
     PosQuery(
             Store s,
@@ -53,13 +55,15 @@ public class PosQuery {
             PosPricing pricing,
             PosOverrideService overrides,
             WarehouseScope scope,
-            ScaleLabels scaleLabels) {
+            ScaleLabels scaleLabels,
+            UnitCodeLookup unitCodes) {
         this.s = s;
         this.access = access;
         this.pricing = pricing;
         this.overrides = overrides;
         this.scope = scope;
         this.scaleLabels = scaleLabels;
+        this.unitCodes = unitCodes;
     }
 
     private static boolean blank(String v) {
@@ -287,14 +291,28 @@ public class PosQuery {
     /** A scanned barcode or scale label and the item's applicable price on the register. */
     public Map<String, Object> scan(Actor a, String registerId, String code) {
         a.allow(PosAccess.TILL);
-        access.sellingRegister(a, registerId, false);
+        var register = access.sellingRegister(a, registerId, false);
         String barcode = code == null ? "" : code.strip();
         var rows = s.list("""
                 SELECT b.barcode,b.item_id,COALESCE(b.unit_code,i.uom) AS unit,i.sku,i.name,i.active,i.sold_at_pos
                 FROM item_barcodes b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.item_id
                 WHERE b.tenant_id=? AND b.barcode=?""", a.tenant(), barcode);
         var out = new LinkedHashMap<String, Object>();
-        if (rows.isEmpty()) {
+        // V122: a unit's own code (its serial) adds that exact unit; a sold or unsellable unit is a 409 with the
+        // reason.
+        var unit = rows.isEmpty() ? unitCodes.resolve(a, barcode, str(register, "warehouse_id")) : null;
+        if (unit != null) {
+            var row = s.one(
+                    "SELECT sku,name,uom,active FROM items WHERE tenant_id=? AND id=?", a.tenant(), unit.itemId());
+            if (!Boolean.TRUE.equals(row.get("active")))
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
+            out.put("barcode", barcode);
+            out.put("item_id", unit.itemId());
+            out.put("unit", row.get("uom"));
+            out.put("sku", row.get("sku"));
+            out.put("name", row.get("name"));
+            out.put("unit_serial", unit.serial());
+        } else if (rows.isEmpty()) {
             var weighed = scaleLabels.resolve(a, barcode);
             if (weighed == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No item has barcode " + code);
             out.put("barcode", barcode);

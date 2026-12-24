@@ -82,6 +82,7 @@ public class ItemQuery {
             (SELECT COUNT(*) FROM item_unit_conversions x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id) AS conversions,
             i.brand,i.primary_supplier_id,sp.name AS primary_supplier,i.supplier_sku,i.storage_condition,i.reorder_point,
             i.sold_at_pos,i.purchasable,item_type_is_stocked(i.type) AS stocked,
+            i.serial_tracked,i.serial_format,i.warranty_months,i.warranty_type,
             CASE WHEN c.parent_id IS NOT NULL THEN c.id END AS subcategory_id,
             CASE WHEN c.parent_id IS NOT NULL THEN c.name END AS subcategory,rc.top_category_id,rc.top_category,
             (SELECT COUNT(*) FROM item_kit_components x WHERE x.tenant_id=i.tenant_id AND x.kit_item_id=i.id) AS kit_components,

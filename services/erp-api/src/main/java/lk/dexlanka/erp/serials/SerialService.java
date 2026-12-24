@@ -60,6 +60,15 @@ public class SerialService {
                                 && "COUNT".equals(unit.getFirst().get("kind"))
                                 && ((Number) unit.getFirst().get("decimals")).intValue() == 0,
                         "SKU " + sku + " needs a whole count base unit (such as pcs) to track serial numbers");
+                // V122: a pickup order cannot hold a tracked item, so one already holding it could never be collected.
+                if (!Boolean.TRUE.equals(item.get("serial_tracked")))
+                    require(
+                            s.list("""
+                                            SELECT 1 FROM pos_pickup_lines l
+                                            JOIN pos_pickup_orders o ON o.tenant_id=l.tenant_id AND o.id=l.pickup_id
+                                            WHERE l.tenant_id=? AND l.item_id=? AND o.status='OPEN' LIMIT 1""", a.tenant(), itemId).isEmpty(),
+                            "SKU " + sku + " is on an open pickup order; collect or cancel it first (a pickup order"
+                                    + " cannot hold an item whose units have their own codes)");
             }
             if (!tracked && Boolean.TRUE.equals(item.get("serial_tracked")))
                 require(
