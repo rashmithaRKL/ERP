@@ -920,7 +920,7 @@ class ItemMasterTest extends IntegrationTestBase {
 
     /** Runs {@code work} on one pooled connection whose search_path is {@code schema}, then restores it. */
     private void inSchema(String schema, java.util.function.Consumer<JdbcTemplate> work) throws Exception {
-        try (var connection = s.db().getDataSource().getConnection()) {
+        try (var connection = db().getDataSource().getConnection()) {
             String previous;
             try (var st = connection.createStatement();
                     var rs = st.executeQuery("SHOW search_path")) {

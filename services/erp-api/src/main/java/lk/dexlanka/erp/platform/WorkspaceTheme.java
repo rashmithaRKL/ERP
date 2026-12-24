@@ -122,7 +122,7 @@ public class WorkspaceTheme {
      * in the platform audit trail. The row is removed, so the next save starts again at revision 1.
      */
     @Transactional
-    public Map<String, Object> reset(Operator operator, String tenant, String key) {
+    public Map<String, Object> reset(Operator operator, @WorkspaceId String tenant, String key) {
         return store.once(operator, key, "workspace-theme-reset:" + tenant, Map.of("tenant", tenant), () -> {
             store.one("SELECT id FROM tenants WHERE id=? FOR UPDATE", tenant);
             int removed = store.db().update("DELETE FROM workspace_themes WHERE tenant_id=?", tenant);

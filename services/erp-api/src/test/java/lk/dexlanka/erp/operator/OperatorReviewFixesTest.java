@@ -48,8 +48,8 @@ class OperatorReviewFixesTest extends IntegrationTestBase {
 
     @BeforeEach
     void signInOperator() {
-        op = OperatorFixture.operator(s.db(), "unused");
-        operator = OperatorFixture.session(s.db(), op);
+        op = OperatorFixture.operator(db(), "unused");
+        operator = OperatorFixture.session(db(), op);
     }
 
     // ------------------------------------------------------------------ M5

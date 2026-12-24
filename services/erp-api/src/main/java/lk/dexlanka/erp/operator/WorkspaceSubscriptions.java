@@ -12,6 +12,7 @@ import lk.dexlanka.erp.platform.ModuleCatalog;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.PlatformAudit;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WorkspaceId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +32,7 @@ class WorkspaceSubscriptions {
 
     @Transactional
     public Map<String, Object> status(
-            Operator op, String id, OperatorCommands.StatusChange body, String key, String status) {
+            Operator op, @WorkspaceId String id, OperatorCommands.StatusChange body, String key, String status) {
         String action = "SUSPENDED".equals(status) ? "WORKSPACE_SUSPENDED" : "WORKSPACE_REACTIVATED";
         return s.once(op, key, action + ":" + id, body, () -> {
             var workspace = lock(s, id);
@@ -66,7 +67,8 @@ class WorkspaceSubscriptions {
     }
 
     @Transactional
-    public Map<String, Object> changePlan(Operator op, String id, OperatorCommands.ChangePlan body, String key) {
+    public Map<String, Object> changePlan(
+            Operator op, @WorkspaceId String id, OperatorCommands.ChangePlan body, String key) {
         return s.once(op, key, "change-workspace-plan:" + id, body, () -> {
             var workspace = lock(s, id);
             var current = s.list("""

@@ -219,7 +219,7 @@ class LotExpiryBackfillUpgradeTest extends IntegrationTestBase {
             String script = new ClassPathResource("db/migration/V117__restore_transferred_lot_expiry.sql")
                     .getContentAsString(StandardCharsets.UTF_8);
             legacy.call(() -> {
-                s.db().execute(script);
+                db().execute(script);
                 return null;
             });
             assertThat(legacy.rows(LOTS)).containsExactlyElementsOf(expected);

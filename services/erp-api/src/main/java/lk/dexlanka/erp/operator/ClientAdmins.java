@@ -13,6 +13,8 @@ import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.PlatformAudit;
 import lk.dexlanka.erp.platform.SecurityEvents;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WorkspaceId;
+import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,9 +39,16 @@ class ClientAdmins {
     private final AccountActivation activations;
     private final PlatformAudit audit;
     private final Entitlements entitlements;
+    private final WorkspaceLookup workspaces;
 
-    ClientAdmins(Store s, AccountActivation activations, PlatformAudit audit, Entitlements entitlements) {
+    ClientAdmins(
+            Store s,
+            AccountActivation activations,
+            PlatformAudit audit,
+            Entitlements entitlements,
+            WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
         this.activations = activations;
         this.audit = audit;
         this.entitlements = entitlements;
@@ -57,7 +66,7 @@ class ClientAdmins {
             """;
 
     @Transactional
-    public Map<String, Object> list(Operator op, String tenant) {
+    public Map<String, Object> list(Operator op, @WorkspaceId String tenant) {
         var workspace = workspace(tenant, false);
         var rows = s.list(ADMINS + "ORDER BY u.created_at,u.id", tenant).stream()
                 .map(ClientAdmins::row)
@@ -80,7 +89,8 @@ class ClientAdmins {
     }
 
     @Transactional
-    public Map<String, Object> add(Operator op, String tenant, ClientAdminCommands.AddAdmin c, String key) {
+    public Map<String, Object> add(
+            Operator op, @WorkspaceId String tenant, ClientAdminCommands.AddAdmin c, String key) {
         var issued = new AccountActivation.Link[1];
         var stored = s.once(op, key, "workspace-admin-add:" + tenant, c, () -> {
             var workspace = workspace(tenant, true);
@@ -89,7 +99,7 @@ class ClientAdmins {
             String email = c.email().strip().toLowerCase(Locale.ROOT);
             require(!name.isEmpty(), "Enter the administrator's name");
             require(
-                    s.list("SELECT 1 FROM users WHERE lower(email)=?", email).isEmpty(),
+                    workspaces.ofAccount(email) == null,
                     "A workspace user with this email address already exists; choose another address");
             require(
                     s.list("SELECT 1 FROM platform_operators WHERE lower(email)=?", email)
@@ -129,7 +139,7 @@ class ClientAdmins {
 
     @Transactional
     public Map<String, Object> disable(
-            Operator op, String tenant, String user, ClientAdminCommands.Reason c, String key) {
+            Operator op, @WorkspaceId String tenant, String user, ClientAdminCommands.Reason c, String key) {
         return change(op, tenant, user, c, key, "disable", (u) -> {
             require(Boolean.TRUE.equals(u.get("active")), "This login is already disabled");
             s.db().update(
@@ -148,7 +158,7 @@ class ClientAdmins {
 
     @Transactional
     public Map<String, Object> enable(
-            Operator op, String tenant, String user, ClientAdminCommands.Reason c, String key) {
+            Operator op, @WorkspaceId String tenant, String user, ClientAdminCommands.Reason c, String key) {
         return change(op, tenant, user, c, key, "enable", (u) -> {
             require(!Boolean.TRUE.equals(u.get("active")), "This login is already enabled");
             s.db().update("UPDATE users SET active=true,updated_at=now() WHERE tenant_id=? AND id=?", tenant, user);
@@ -159,7 +169,7 @@ class ClientAdmins {
 
     @Transactional
     public Map<String, Object> resetPassword(
-            Operator op, String tenant, String user, ClientAdminCommands.Reason c, String key) {
+            Operator op, @WorkspaceId String tenant, String user, ClientAdminCommands.Reason c, String key) {
         var issued = new AccountActivation.Link[1];
         var stored = change(op, tenant, user, c, key, "reset-password", (u) -> {
             require("ACTIVE".equals(u.get("workspace_status")), "Reactivate this workspace first");
@@ -180,7 +190,7 @@ class ClientAdmins {
 
     @Transactional
     public Map<String, Object> resetMfa(
-            Operator op, String tenant, String user, ClientAdminCommands.Reason c, String key) {
+            Operator op, @WorkspaceId String tenant, String user, ClientAdminCommands.Reason c, String key) {
         return change(op, tenant, user, c, key, "reset-mfa", (u) -> {
             require(Boolean.TRUE.equals(u.get("mfa")), "Two-step sign-in is not on for this administrator");
             s.db().update(
@@ -202,7 +212,7 @@ class ClientAdmins {
 
     @Transactional
     public Map<String, Object> unlock(
-            Operator op, String tenant, String user, ClientAdminCommands.Reason c, String key) {
+            Operator op, @WorkspaceId String tenant, String user, ClientAdminCommands.Reason c, String key) {
         return change(op, tenant, user, c, key, "unlock", (u) -> {
             String account = SecurityEvents.account(str(u, "email"));
             boolean wasLocked = u.get("locked_until") != null;
@@ -223,7 +233,7 @@ class ClientAdmins {
 
     @Transactional
     public Map<String, Object> activationLink(
-            Operator op, String tenant, String user, ClientAdminCommands.Reason c, String key) {
+            Operator op, @WorkspaceId String tenant, String user, ClientAdminCommands.Reason c, String key) {
         var issued = new AccountActivation.Link[1];
         var stored = change(op, tenant, user, c, key, "activation-link", (u) -> {
             require("ACTIVE".equals(u.get("workspace_status")), "Reactivate this workspace first");

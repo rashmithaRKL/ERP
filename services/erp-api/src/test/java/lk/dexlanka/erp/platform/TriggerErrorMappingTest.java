@@ -44,7 +44,10 @@ class TriggerErrorMappingTest extends IntegrationTestBase {
 
         @PostMapping("/probe/immutable-history/{tenant}")
         void rewriteHistory(@PathVariable String tenant) {
-            s.db().update("UPDATE audit_events SET detail='rewritten' WHERE tenant_id=?", tenant);
+            // MB-1c: application code runs in the workspace's row-level security context.
+            TenantContext.run(
+                    tenant,
+                    () -> s.db().update("UPDATE audit_events SET detail='rewritten' WHERE tenant_id=?", tenant));
         }
 
         @PostMapping("/probe/missing-table")

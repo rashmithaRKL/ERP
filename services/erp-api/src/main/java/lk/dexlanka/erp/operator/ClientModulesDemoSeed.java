@@ -4,6 +4,8 @@ import java.util.List;
 import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,9 +29,12 @@ class ClientModulesDemoSeed implements ApplicationRunner {
     private final Store s;
     private final WorkspaceSubscriptions subscriptions;
     private final OperatorModules modules;
+    private final WorkspaceLookup workspaces;
 
-    ClientModulesDemoSeed(Store s, WorkspaceSubscriptions subscriptions, OperatorModules modules) {
+    ClientModulesDemoSeed(
+            Store s, WorkspaceSubscriptions subscriptions, OperatorModules modules, WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
         this.subscriptions = subscriptions;
         this.modules = modules;
     }
@@ -55,10 +60,13 @@ class ClientModulesDemoSeed implements ApplicationRunner {
                         null,
                         true),
                 "demo-v113-retail-warehouse-plan");
-        var trial = s.list("""
+        // MB-1c: the trial administrator's workspace, then the check under that workspace's context.
+        String workspace = workspaces.ofAccount("demo.trial@dexlanka.test");
+        if (workspace == null) return;
+        var trial = TenantContext.call(workspace, () -> s.list("""
                 SELECT t.id FROM tenants t JOIN users u ON (u.tenant_id,u.id)=(t.id,t.first_admin_id)
                 WHERE lower(u.email)='demo.trial@dexlanka.test'
-                """);
+                """));
         if (trial.isEmpty()) return;
         modules.applyTemplate(
                 op,

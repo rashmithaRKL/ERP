@@ -43,7 +43,7 @@ class ClientModulesMigrationTest extends IntegrationTestBase {
 
     /** Runs {@code work} with {@code schema} as the search path (workspace_plan resolves its tables there). */
     private <T> T in(String schema, java.util.function.Function<JdbcTemplate, T> work) {
-        return s.db().execute((ConnectionCallback<T>) connection -> {
+        return db().execute((ConnectionCallback<T>) connection -> {
             String previous = connection.getSchema();
             connection.setSchema(schema);
             try {

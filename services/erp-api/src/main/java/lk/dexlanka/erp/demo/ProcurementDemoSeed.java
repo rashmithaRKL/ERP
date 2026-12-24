@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.PurchaseOrderService;
@@ -34,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 60)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class ProcurementDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(ProcurementDemoSeed.class);
     private static final String TENANT = DemoPersonas.TENANT;

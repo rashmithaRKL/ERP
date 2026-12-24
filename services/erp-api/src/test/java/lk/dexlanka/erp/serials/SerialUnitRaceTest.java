@@ -56,8 +56,8 @@ class SerialUnitRaceTest extends IntegrationTestBase {
         var pool = Executors.newFixedThreadPool(2);
         try {
             var first = pool.submit(() -> tx.execute(st -> {
-                firstPid.set(s.db().queryForObject("SELECT pg_backend_pid()", Long.class));
-                var unit = s.one("SELECT * FROM serial_units WHERE tenant_id=? AND id=?", t.id(), unitId);
+                firstPid.set(db().queryForObject("SELECT pg_backend_pid()", Long.class));
+                var unit = row("SELECT * FROM serial_units WHERE tenant_id=? AND id=?", t.id(), unitId);
                 await(bothRead);
                 units.change(warehouse, unit, change("DEFECTIVE", unit, "first"));
                 firstUpdated.countDown();
@@ -68,7 +68,7 @@ class SerialUnitRaceTest extends IntegrationTestBase {
             var second = pool.submit(() -> {
                 try {
                     return tx.execute(st -> {
-                        var unit = s.one("SELECT * FROM serial_units WHERE tenant_id=? AND id=?", t.id(), unitId);
+                        var unit = row("SELECT * FROM serial_units WHERE tenant_id=? AND id=?", t.id(), unitId);
                         await(bothRead);
                         waitFor(firstUpdated);
                         units.change(warehouse, unit, change("SCRAPPED", unit, "second"));
@@ -129,7 +129,7 @@ class SerialUnitRaceTest extends IntegrationTestBase {
     /** Polls the lock manager (live, not a statistics snapshot) until a backend waits on {@code pid}. */
     void awaitBlockedBy(long pid) {
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        while (s.db().queryForObject(
+        while (db().queryForObject(
                                 "SELECT COUNT(*) FROM pg_locks l WHERE NOT l.granted AND ? = ANY(pg_blocking_pids(l.pid))",
                                 Long.class,
                                 pid)

@@ -5,6 +5,7 @@ import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -89,7 +90,12 @@ class ProvisioningDemoSeed implements ApplicationRunner {
             // This fictional persona switches through the demo route: it has no password and its link is withdrawn.
             String tenant = Store.str(workspace, "id");
             String admin = Store.str(workspace, "adminId");
-            s.db().update("UPDATE users SET must_change_password=false WHERE tenant_id=? AND id=?", tenant, admin);
+            TenantContext.run(
+                    tenant,
+                    () -> s.db().update(
+                                    "UPDATE users SET must_change_password=false WHERE tenant_id=? AND id=?",
+                                    tenant,
+                                    admin));
             activations.revokeOpen(tenant, admin);
         }
     }

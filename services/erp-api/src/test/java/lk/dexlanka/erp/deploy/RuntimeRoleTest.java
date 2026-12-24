@@ -10,6 +10,7 @@ import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.PostedHistoryTruncationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * MB-1b: the API's database role. The application's connection (the same as in every integration test) is the runtime
@@ -20,6 +21,12 @@ import org.springframework.dao.DataAccessException;
 class RuntimeRoleTest extends IntegrationTestBase {
     private static final String PUBLIC_RELATIONS =
             "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'";
+
+    /** The privilege checks below ask about the connected role: the API's runtime role, not the fixture role. */
+    @Override
+    protected JdbcTemplate db() {
+        return s.db();
+    }
 
     @Test
     void theApiConnectsAsTheRuntimeRoleWithoutElevatedAttributes() {

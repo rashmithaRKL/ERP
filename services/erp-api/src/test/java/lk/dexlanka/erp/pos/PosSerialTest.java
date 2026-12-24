@@ -726,11 +726,11 @@ class PosSerialTest extends PosTestSupport {
                 "INSERT INTO serial_sales(id,tenant_id,unit_id,pos_sale_id,pos_sale_line_id,sold_on,created_by) VALUES(?,?,?,?,?,CURRENT_DATE,?)";
         try {
             var first = pool.submit(() -> tx.execute(st -> {
-                firstPid.set(s.db().queryForObject("SELECT pg_backend_pid()", Long.class));
-                s.db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(0), cashier.id());
+                firstPid.set(db().queryForObject("SELECT pg_backend_pid()", Long.class));
+                db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(0), cashier.id());
                 firstInserted.countDown();
                 long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-                while (s.db().queryForObject(
+                while (db().queryForObject(
                                         "SELECT COUNT(*) FROM pg_locks l WHERE NOT l.granted AND ? = ANY(pg_blocking_pids(l.pid))",
                                         Long.class,
                                         firstPid.get())
@@ -744,7 +744,7 @@ class PosSerialTest extends PosTestSupport {
                 try {
                     if (!firstInserted.await(20, TimeUnit.SECONDS)) throw new AssertionError("No first insert");
                     return tx.execute(st -> {
-                        s.db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(1), cashier.id());
+                        db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(1), cashier.id());
                         return "inserted";
                     });
                 } catch (RuntimeException e) {

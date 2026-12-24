@@ -35,7 +35,7 @@ class OperatorClientAdminsTest extends IntegrationTestBase {
 
     @BeforeEach
     void signInOperator() {
-        operator = OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
+        operator = OperatorFixture.session(db(), OperatorFixture.operator(db(), "unused"));
     }
 
     @Test

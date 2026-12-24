@@ -11,6 +11,7 @@ import lk.dexlanka.erp.catalog.CatalogService;
 import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.PurchaseOrderService;
@@ -52,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 140)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class TraceabilityDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(TraceabilityDemoSeed.class);
     private static final String TENANT = DemoPersonas.TENANT;

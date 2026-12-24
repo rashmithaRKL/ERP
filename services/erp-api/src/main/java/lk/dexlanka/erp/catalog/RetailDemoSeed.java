@@ -10,6 +10,7 @@ import java.util.Map;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosCommands;
 import lk.dexlanka.erp.pos.PosSetupService;
@@ -39,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 1040)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class RetailDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(RetailDemoSeed.class);
     private static final String T = DemoPersonas.TENANT;

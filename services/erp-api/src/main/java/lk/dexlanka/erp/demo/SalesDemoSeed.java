@@ -12,6 +12,7 @@ import lk.dexlanka.erp.catalog.PartnerService;
 import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.quality.QualityCommands;
 import lk.dexlanka.erp.quality.QualityService;
@@ -36,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 30)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class SalesDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(SalesDemoSeed.class);
     private static final Actor PLANNER = DemoPersonas.PLANNER;

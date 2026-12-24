@@ -18,6 +18,7 @@ import lk.dexlanka.erp.platform.Store;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,6 +28,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Base class for API integration tests: the full Spring context on a real embedded PostgreSQL ({@code test} profile,
@@ -40,6 +42,10 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
  * <p>MB-1b: {@link #s} connects as the least-privilege runtime role, exactly like the deployed API ({@link TestDatabase}).
  * Test-only work it may not do goes through {@link #owner()}, {@link #scratchSchema(String)} or
  * {@link #withTriggersOff(Consumer)}.
+ *
+ * <p>MB-1c: the application runs under row-level security: a request sees the signed-in user's workspace, a service
+ * call the workspace of the {@link Actor} it is given. The test's own SQL ({@link #update}, {@link #row}, {@link #rows},
+ * {@link #count}, {@link #decimal}, {@link #db()}) runs as the fixture role and sees every workspace.
  */
 @SpringBootTest(
         properties = {
@@ -59,8 +65,15 @@ public abstract class IntegrationTestBase {
     @Autowired
     protected PasswordEncoder passwords;
 
-    @Autowired
     private TestDatabase.Access database;
+
+    private JdbcTemplate fixtures;
+
+    @Autowired
+    void testDatabase(TestDatabase.Access database) {
+        this.database = database;
+        this.fixtures = new JdbcTemplate(database.fixtures());
+    }
 
     /** A tenant with the plant/warehouse shape that every command expects (one plant, one RAW, one FINISHED). */
     public record TestTenant(String id, String plant, String rawWarehouse, String finishedWarehouse) {}
@@ -222,25 +235,38 @@ public abstract class IntegrationTestBase {
 
     // ------------------------------------------------------------------ database
 
+    /**
+     * MB-1c: the test's own SQL (fixtures and assertions) runs as the test-only fixture role, which has the runtime
+     * role's privileges but is not subject to row-level security, so it sees and writes every workspace. The code under
+     * test still runs as the runtime role under row-level security ({@link #s}, services, MockMvc). Use {@code db()}
+     * where a test used to write {@code s.db()}.
+     */
+    protected JdbcTemplate db() {
+        return fixtures;
+    }
+
     protected int update(String sql, Object... args) {
-        return s.db().update(sql, args);
+        return db().update(sql, args);
     }
 
     /** Exactly one row (404 {@code ResponseStatusException} when none). */
     protected Map<String, Object> row(String sql, Object... args) {
-        return s.one(sql, args);
+        var rows = rows(sql, args);
+        if (rows.isEmpty())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Record not found in your organization");
+        return rows.getFirst();
     }
 
     protected List<Map<String, Object>> rows(String sql, Object... args) {
-        return s.list(sql, args);
+        return db().queryForList(sql, args);
     }
 
     protected long count(String sql, Object... args) {
-        return s.db().queryForObject(sql, Long.class, args);
+        return db().queryForObject(sql, Long.class, args);
     }
 
     protected BigDecimal decimal(String sql, Object... args) {
-        return s.db().queryForObject(sql, BigDecimal.class, args);
+        return db().queryForObject(sql, BigDecimal.class, args);
     }
 
     // ------------------------------------------------------------------ test-only roles (MB-1b)

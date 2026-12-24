@@ -258,8 +258,8 @@ class ClientModulesTest extends IntegrationTestBase {
 
     /** V114: the one platform operator, signed in with a current step-up. */
     private MockHttpSession operatorSession() {
-        op = OperatorFixture.operator(s.db(), "unused");
-        return OperatorFixture.session(s.db(), op);
+        op = OperatorFixture.operator(db(), "unused");
+        return OperatorFixture.session(db(), op);
     }
 
     private ResultActions read(MockHttpSession session, String path) throws Exception {

@@ -9,6 +9,7 @@ import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.OperatorFixture;
+import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,13 +32,16 @@ class ClientModulesDemoSeedTest extends IntegrationTestBase {
     @Autowired
     PlatformTransactionManager transactions;
 
+    @Autowired
+    WorkspaceLookup workspaces;
+
     @Test
     void theTrialPersonaIsARetailClientAndTheSeedIsIdempotent() throws Exception {
         // V114: the seeds run as the database's one platform operator.
-        OperatorFixture.operator(s.db(), "unused");
+        OperatorFixture.operator(db(), "unused");
         var tx = new TransactionTemplate(transactions);
         var workspace = new ProvisioningDemoSeed(s, subscriptions, provisioning, activations);
-        var clients = new ClientModulesDemoSeed(s, subscriptions, modules);
+        var clients = new ClientModulesDemoSeed(s, subscriptions, modules, workspaces);
         tx.executeWithoutResult(status -> workspace.run(null));
         tx.executeWithoutResult(status -> clients.run(null));
         tx.executeWithoutResult(status -> clients.run(null));

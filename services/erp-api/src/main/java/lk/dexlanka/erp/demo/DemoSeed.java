@@ -12,6 +12,7 @@ import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.platform.TenantSetup;
 import lk.dexlanka.erp.procurement.ProcurementCommands;
 import lk.dexlanka.erp.procurement.ProcurementService;
@@ -103,7 +104,12 @@ public class DemoSeed implements ApplicationRunner {
         }
     }
 
+    /** MB-1c: the new workspace's rows are written under its row-level security context. */
     Actor base(String tenant, String name, boolean isDemo, String email, String password) {
+        return TenantContext.call(tenant, () -> baseIn(tenant, name, isDemo, email, password));
+    }
+
+    private Actor baseIn(String tenant, String name, boolean isDemo, String email, String password) {
         // V42: the same tenant path provisioning uses (tenant row and its seed triggers, plant, RAW and FINISHED).
         tenants.create(tenant, name, isDemo, "LKR", "Homagama factory", "Homagama, Sri Lanka");
         s.db().update(
@@ -117,6 +123,10 @@ public class DemoSeed implements ApplicationRunner {
     }
 
     void seedDemo() {
+        TenantContext.run(DemoPersonas.TENANT, this::seedDemoIn);
+    }
+
+    private void seedDemoIn() {
         if (!s.list("SELECT 1 FROM tenants WHERE id='demo'").isEmpty()) return;
         Actor admin = base("demo", "Lanka Precision Packaging", true, "demo.admin@dexlanka.test", id() + id());
         String randomHash = passwords.encode(id() + id());

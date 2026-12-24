@@ -58,7 +58,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
     @Test
     void aSecondOperatorCannotBeCreatedRetiredOrDeleted() {
-        var op = OperatorFixture.operator(s.db(), "unused");
+        var op = OperatorFixture.operator(db(), "unused");
         assertThatThrownBy(() -> update(
                         "INSERT INTO platform_operators(id,email,name,password_hash) VALUES(?,?,?,'unused')",
                         id(),
@@ -112,7 +112,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
                     .getStatus();
             assertThat(encoded).isIn(400, 403);
         }
-        var op = OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
+        var op = OperatorFixture.session(db(), OperatorFixture.operator(db(), "unused"));
         for (String path : List.of("/api/state", "/api/items", "/api/admin/users", "/api/receivables/invoices")) {
             mvc.perform(get(path).session(op))
                     .andExpect(status().isForbidden())
@@ -126,7 +126,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
     void dangerousActionsNeedAFreshStepUpWhichExpiresAfterFiveMinutes() throws Exception {
         var enrolled = enrolledOperator();
         var tenant = createTenant("Step-up target").id();
-        var session = OperatorFixture.sessionWithoutStepUp(s.db(), enrolled.op());
+        var session = OperatorFixture.sessionWithoutStepUp(db(), enrolled.op());
         String suspend = CONSOLE + "/workspaces/" + tenant + "/suspend";
 
         // No step-up: 401 problem+json STEP_UP_REQUIRED, checked before the Idempotency-Key and the body.
@@ -204,7 +204,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
     @Test
     void stepUpNeedsCsrfAndAnOperator() throws Exception {
-        var session = OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
+        var session = OperatorFixture.session(db(), OperatorFixture.operator(db(), "unused"));
         mvc.perform(post(OperatorStepUp.ROUTE)
                         .session(session)
                         .contentType("application/json")
@@ -264,8 +264,8 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
     @Test
     void anOperatorSessionEndsAfterFifteenIdleMinutesAndEightHoursInAll() throws Exception {
-        var op = OperatorFixture.operator(s.db(), "unused");
-        var idle = OperatorFixture.session(s.db(), op);
+        var op = OperatorFixture.operator(db(), "unused");
+        var idle = OperatorFixture.session(db(), op);
         long start = System.currentTimeMillis();
         sessions.clock(() -> start + 14 * 60_000);
         mvc.perform(get(CONSOLE + "/plans").session(idle)).andExpect(status().isOk());
@@ -278,7 +278,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.reason").value("IDLE"));
 
-        var old = OperatorFixture.session(s.db(), op);
+        var old = OperatorFixture.session(db(), op);
         old.setAttribute(OperatorSessions.STARTED, start - 8 * 3_600_000L - 60_000);
         sessions.clock(null);
         mvc.perform(get(CONSOLE + "/plans").session(old))
@@ -291,7 +291,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
     @Test
     void wrongPasswordsDelayTheirAddressButNeverLockTheOperatorOut() throws Exception {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         String attacker = SignInProtectionTest.address();
         for (int i = 0; i < 3; i++)
             signIn(attacker, op.email(), "wrong-password-" + i).andExpect(status().isUnauthorized());
@@ -333,11 +333,11 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
     @Test
     void theConsoleAnswersOnlyOnTheOperatorHostFromAllowedNetworks() throws Exception {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         var workspaceAdmin = createUser(createTenant("Host gate").id(), "ADMIN", PASSWORD);
         access.configure("ops.example.test", "203.0.113.0/24");
 
-        var inside = OperatorFixture.session(s.db(), op);
+        var inside = OperatorFixture.session(db(), op);
         mvc.perform(from(get(CONSOLE + "/plans").session(inside), "ops.example.test", "203.0.113.7"))
                 .andExpect(status().isOk());
         // Workspace routes are refused on the operator host, even for the operator.
@@ -348,7 +348,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Not found"));
         assertThat(inside.isInvalid()).isTrue();
-        var outside = OperatorFixture.session(s.db(), op);
+        var outside = OperatorFixture.session(db(), op);
         mvc.perform(from(get(CONSOLE + "/plans").session(outside), "ops.example.test", "198.51.100.9"))
                 .andExpect(status().isNotFound());
         assertThat(outside.isInvalid()).isTrue();
@@ -380,7 +380,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
     @Test
     void theAuditChainVerifiesAndReportsTheFirstTamperedRow() throws Exception {
-        var session = OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
+        var session = OperatorFixture.session(db(), OperatorFixture.operator(db(), "unused"));
         String tenant = createTenant("Audit chain").id();
         command(session, CONSOLE + "/workspaces/" + tenant + "/suspend", REASON).andExpect(status().isOk());
         var intact = json(
@@ -426,7 +426,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
 
     @Test
     void theAuditCanBeFilteredToOneWorkspaceWithPaging() throws Exception {
-        var session = OperatorFixture.session(s.db(), OperatorFixture.operator(s.db(), "unused"));
+        var session = OperatorFixture.session(db(), OperatorFixture.operator(db(), "unused"));
         String tenant = createTenant("Audit filter").id();
         command(session, CONSOLE + "/workspaces/" + tenant + "/suspend", REASON).andExpect(status().isOk());
         command(session, CONSOLE + "/workspaces/" + tenant + "/reactivate", REASON)
@@ -512,7 +512,7 @@ class OperatorHardeningTest extends IntegrationTestBase {
     record Enrolled(Operator op, MockHttpSession session, String secret, List<String> recoveryCodes, long time) {}
 
     Enrolled enrolledOperator() throws Exception {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         var session = login(op.email(), PASSWORD);
         long time = System.currentTimeMillis();
         mfa.clock(() -> time);

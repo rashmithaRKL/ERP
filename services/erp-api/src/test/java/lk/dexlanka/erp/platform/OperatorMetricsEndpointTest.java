@@ -80,10 +80,10 @@ class OperatorMetricsEndpointTest extends IntegrationTestBase {
     }
 
     private Operator createOperator() {
-        return OperatorFixture.operator(s.db(), "unused");
+        return OperatorFixture.operator(db(), "unused");
     }
 
     private MockHttpSession operatorSession(Operator op) {
-        return OperatorFixture.session(s.db(), op);
+        return OperatorFixture.session(db(), op);
     }
 }
