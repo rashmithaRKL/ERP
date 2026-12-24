@@ -320,6 +320,11 @@ describe('the waiting sales', () => {
     ]);
     expect(left[0].failure).toMatch(/already received/);
 
+    const signedOut = await syncQueue(store, alice, 'r1', async () => {
+      throw Object.assign(new Error('Sign in again'), { status: 401 });
+    });
+    expect(signedOut).toMatchObject({ rejected: 0, stopped: true });
+
     first = await syncQueue(store, alice, 'r1', async (sale) => {
       keys.push(sale.key);
       return { status: sale.offlineNo === 3 ? 'HELD' : 'POSTED', review_status: 'OPEN' } as ImportResult;

@@ -26,6 +26,15 @@ export type SyncSummary = {
   stopped: boolean;
 };
 
+/**
+ * Failures that are not the sale's fault: no answer, a server fault, an expired sign-in (401), a refused session or
+ * CSRF token (403), a timeout (408) or a rate limit (429). The sale waits for the next run.
+ */
+export function retryLater(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return uncertain(error) || status === 401 || status === 403 || status === 408 || status === 429;
+}
+
 export async function queuedSales(store: OfflineTillStore, owner: OfflineOwner, register: string) {
   return store.list<QueuedSale>(tillKeys.sales(owner, register));
 }
@@ -48,7 +57,7 @@ export async function syncQueue(
       else if (result.review_status === 'OPEN') summary.flagged++;
       else summary.posted++;
     } catch (error) {
-      if (uncertain(error)) {
+      if (retryLater(error)) {
         summary.stopped = true;
         break;
       }

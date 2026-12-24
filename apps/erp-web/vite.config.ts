@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { buildIdOf, serviceWorkerSource, shellFiles } from './src/app/serviceWorker/shell';
 
 /**
  * Vendor chunks by npm package. Route pages are lazy chunks (src/app/routes.tsx), so `charts` downloads only with the
@@ -18,8 +20,36 @@ const vendorChunks: [chunk: string, packages: RegExp][] = [
 const packageName = (id: string) =>
   /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(id.replaceAll('\\', '/'))?.[1];
 
+type Fs = {
+  readdirSync(path: string, options: { recursive: true }): string[];
+  readFileSync(path: string): Uint8Array;
+  writeFileSync(path: string, data: string): void;
+};
+
+/**
+ * V123: writes `sw.js` into the build after everything else is written (public files included): the shell file list
+ * and a build id over their contents go into the worker, so each build gets its own cache. No plugin dependency.
+ */
+function shellWorker(): Plugin {
+  let outDir = '';
+  return {
+    name: 'dexlanka-shell-worker',
+    apply: 'build',
+    configResolved(config) {
+      const dir = config.build.outDir.replaceAll('\\', '/');
+      outDir = /^(\/|[A-Za-z]:\/)/.test(dir) ? dir : `${config.root}/${dir}`;
+    },
+    async closeBundle() {
+      const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as Fs;
+      const files = shellFiles(fs.readdirSync(outDir, { recursive: true }));
+      const contents = files.map((name) => ({ name, bytes: fs.readFileSync(outDir + name) }));
+      fs.writeFileSync(`${outDir}/sw.js`, serviceWorkerSource(await buildIdOf(contents), files));
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), shellWorker()],
   build: {
     rollupOptions: {
       output: {
