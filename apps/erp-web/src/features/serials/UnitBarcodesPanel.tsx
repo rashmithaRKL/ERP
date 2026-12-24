@@ -168,7 +168,8 @@ export function UnitBarcodesPanel({ item, focus }: { item: Row; focus?: string }
     <div className="drawer-section unit-barcodes">
       <h3>
         <span>
-          <ScanBarcode size={14} aria-hidden="true" /> Unit barcodes
+          <ScanBarcode size={14} aria-hidden="true" />{' '}
+          {format === 'IMEI' ? 'Registered units' : 'Unit barcodes'}
         </span>
       </h3>
       <p className="unit-summary" aria-live="polite">
@@ -364,7 +365,9 @@ export function UnitBarcodesPanel({ item, focus }: { item: Row; focus?: string }
           <p className="muted inv-small">
             {filters.status || filters.printed || filters.q
               ? 'No unit codes match.'
-              : 'No unit codes yet. Scan the labels the units already carry, or generate codes and print them.'}
+              : format === 'IMEI'
+                ? 'No IMEI numbers registered yet. Scan them here or register them on received lots in Inventory → Serials.'
+                : 'No unit codes yet. Scan the labels the units already carry, or generate codes and print them.'}
           </p>
         )}
       </QueryState>
