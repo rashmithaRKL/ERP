@@ -160,6 +160,8 @@ export type SessionReport = {
   expected_cash?: Value;
   tax?: Rec[];
   counts?: Rec[];
+  /** V123: offline sales of the shift (synced, settled after the count, held, to review, waiting on the till). */
+  offline?: Rec;
 };
 
 export const METHOD_TYPES: Record<string, string> = {

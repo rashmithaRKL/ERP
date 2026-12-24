@@ -366,3 +366,13 @@ describe('offline unlock code', () => {
     expect((await checkUnlock(fresh, '482916', Date.parse('2026-12-27T00:00:00Z'))).result).toBe('expired');
   });
 });
+
+describe('the offline sync review', () => {
+  it('explains each conflict to the manager', async () => {
+    const { conflictText } = await import('../OfflineSyncReview');
+    expect(conflictText({ code: 'STOCK_SHORT', detail: 'BUN short by 2' })).toBe(
+      'Not enough stock on record: count and adjust the item: BUN short by 2',
+    );
+    expect(conflictText({ code: 'SOMETHING_NEW' })).toBe('SOMETHING_NEW');
+  });
+});
