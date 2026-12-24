@@ -109,7 +109,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (237)
+## Tenant-owned tables (248)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -121,6 +121,15 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `backdating_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate | no | workspace | V102 | One row per workspace (no row = off); a truncate would silently switch the window off. |
 | `background_job_runs` | tenant-owned | operational | via `background_jobs` | enforced | — | no | transient | V86 | No own `tenant_id`: V120 policy through `background_jobs`; the worker runs each job in its workspace. |
 | `background_jobs` | tenant-owned | operational | `tenant_id` | enforced | — | no | transient | V86 | The worker finds workspaces with due jobs through `platform_job_workspaces`, then claims and runs each in its workspace (V120). |
+| `bake_calendar_days` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | Poya days, holidays, closures and events the owner maintains; the multiplier scales the bake plan's forecast of that day. |
+| `bake_category_thresholds` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | Margin threshold per product category, overriding the workspace threshold in `bake_settings`. |
+| `bake_ingredient_prices` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V125 | Supplier prices of ingredients recorded by the owner (shops without purchasing); the latest one drives the LATEST recipe cost. |
+| `bake_plan_lines` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V125 | Company-owned (MB-28a, company of its plan). The suggestion's reasoning, the planned and baked quantity with its value and lot or manufacturing order, and after the day what was sold and left over. |
+| `bake_plans` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V125 | Company-owned (MB-28a). One confirmed plan per company, warehouse and day; BAKED once the bake was recorded (stock posted) or its production orders created. |
+| `bake_recipe_lines` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | Ingredient quantities per batch of a recipe, in the ingredient's base unit. |
+| `bake_recipes` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | The bakery's own recipe per product (batch quantity, rounding, labour and overhead per batch, shelf life, baker's-sheet section); workspace-level master data like BOMs. |
+| `bake_sales_history` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V125 | Daily sales per product imported from the till a shop used before, so the bake plan forecasts from the first day. |
+| `bake_settings` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | One row per workspace (absent = defaults): forecast weeks, buffer, trend cap, sold-out uplift, margin threshold, cost method, bake warehouse. |
 | `bank_accounts` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V80 |  |
 | `bank_match_ledger_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V80 |  |
 | `bank_matches` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V80 |  |
@@ -211,6 +220,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `manual_journal_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V24 |  |
 | `manual_journals` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V24 |  |
 | `manufacturing_orders` | tenant-owned | business | `tenant_id` | enforced | guarded | no | financial | V1 |  |
+| `margin_alerts` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V125 | A product whose recipe margin fell below its threshold: at most one open alert per product, resolved when the margin recovers. |
 | `mfa_recovery_codes` | tenant-owned | security | `tenant_id` | enforced | — | yes | secret | V17 | Personal: recovery-code hashes of a user. |
 | `mo_operation_reports` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V10 |  |
 | `mo_operation_time_logs` | tenant-owned | business | `tenant_id` | enforced | guarded | yes | workspace | V10 | Personal: shop-floor working time of a user. |
@@ -277,6 +287,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `recall_suspects` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V14 |  |
 | `recalls` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V14 |  |
 | `receipts` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
+| `recipe_cost_snapshots` | tenant-owned | history | `tenant_id` | enforced | — | no | workspace | V125 | A product's recipe cost, price and margin each time one of them changed (the Margins sparkline and alert evidence). |
 | `reservations` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
 | `rework_lot_links` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V12 |  |
 | `rework_materials` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V12 |  |
