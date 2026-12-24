@@ -127,6 +127,20 @@ public class PosQuery {
         out.put("registers", registers);
         out.put("denominations", DENOMINATIONS);
         out.put("pin_set", overrides.hasPin(a));
+        // The register of the caller's own open shift among those it reaches, so the till can open there by default.
+        var reachable = registers.stream().map(r -> str(r, "id")).toList();
+        out.put(
+                "own_session_register_id",
+                s
+                        .list(
+                                "SELECT register_id FROM pos_sessions WHERE tenant_id=? AND cashier_id=? AND status='OPEN' ORDER BY opened_at DESC",
+                                a.tenant(),
+                                a.id())
+                        .stream()
+                        .map(r -> str(r, "register_id"))
+                        .filter(reachable::contains)
+                        .findFirst()
+                        .orElse(null));
         Map<String, Object> register = null;
         if (!blank(registerId)) register = access.sellingRegister(a, registerId, false);
         else if (!registers.isEmpty()) register = registers.getFirst();

@@ -25,7 +25,10 @@ function subscribe(listener: () => void) {
 }
 const emit = () => listeners.forEach((listener) => listener());
 
-/** The register the user works on, remembered per workspace and user, and a setter both the shell and till call. */
+/**
+ * The register the user works on, remembered per workspace and user, and a setter both the shell and till call. The
+ * third value is true once the user picked a register on this page; until then the till may open on their own shift.
+ */
 export function useRegisterChoice() {
   const { user } = useWorkspace();
   const key = `${user.tenant.id}:${user.id}`;
@@ -33,6 +36,7 @@ export function useRegisterChoice() {
     subscribe,
     () => chosen.get(key) ?? lastRegister(user.tenant.id, user.id),
   );
+  const explicit = useSyncExternalStore(subscribe, () => chosen.has(key));
   const select = useCallback(
     (id: string) => {
       if (locked) return;
@@ -42,7 +46,31 @@ export function useRegisterChoice() {
     },
     [key, user.tenant.id, user.id],
   );
-  return [registerId, select] as const;
+  return [registerId, select, explicit] as const;
+}
+
+/**
+ * Which register the till opens on, given the default `GET /pos/till` answer: the one the user picked on this page;
+ * otherwise the register of their own open shift; then the one they used last; else the server's default (null).
+ * Only registers the user reaches count.
+ */
+export function tillRegister(available: Till, remembered: string, explicit: boolean): string | null {
+  const reachable = (id: string | null | undefined) =>
+    !!id && available.registers.some((register) => register.id === id);
+  if (explicit && reachable(remembered)) return remembered;
+  if (reachable(available.own_session_register_id)) return available.own_session_register_id ?? null;
+  if (reachable(remembered)) return remembered;
+  return null;
+}
+
+/**
+ * The shift whose bank-transfer methods the till asks for: the open shift when it is the user's own or the user works
+ * in the back office (a cashier may not read another cashier's shift), otherwise none.
+ */
+export function transferSession(till: Till, backOffice: boolean): string | null {
+  const id = till.session?.id;
+  if (id == null || id === '') return null;
+  return till.session_is_mine === true || backOffice ? String(id) : null;
 }
 
 /** Set by the till while a sale is being paid or awaits confirmation: the register cannot be switched then. */
@@ -54,20 +82,17 @@ export function setRegisterLocked(value: boolean) {
 
 const useRegisterLocked = () => useSyncExternalStore(subscribe, () => locked);
 
-/** `GET /pos/till` for the chosen register (the first one the user reaches when none was chosen or it is gone). */
-export function useTillQuery(registerId: string, enabled = true) {
+/** `GET /pos/till` for the register {@link tillRegister} picks (the server's first one when it picks none). */
+export function useTillQuery(registerId: string, enabled = true, explicit = false) {
   return useQuery({
-    queryKey: [POS, 'till', registerId],
+    queryKey: [POS, 'till', registerId, explicit],
     enabled,
     queryFn: async ({ signal }) => {
       const options = { signal };
       const available = await request<Till>('/pos/till', undefined, undefined, options);
-      if (
-        registerId &&
-        available.registers.some((register) => register.id === registerId) &&
-        available.register?.id !== registerId
-      )
-        return request<Till>('/pos/till' + qs({ registerId }), undefined, undefined, options);
+      const target = tillRegister(available, registerId, explicit);
+      if (target && available.register?.id !== target)
+        return request<Till>('/pos/till' + qs({ registerId: target }), undefined, undefined, options);
       return available;
     },
   });
@@ -112,10 +137,10 @@ export type PosTerminalStatus = {
 export function usePosTerminalStatus(): PosTerminalStatus {
   const { user, can } = useWorkspace();
   const sells = can(...TILL_ROLES);
-  const [registerId, selectRegister] = useRegisterChoice();
+  const [registerId, selectRegister, explicit] = useRegisterChoice();
   const registerLocked = useRegisterLocked();
   const online = useOnline();
-  const till = useTillQuery(registerId, sells);
+  const till = useTillQuery(registerId, sells, explicit);
   const data = till.data;
   const register = data?.register ?? null;
   const session = data?.session ?? null;

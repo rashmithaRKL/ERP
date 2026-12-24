@@ -76,6 +76,8 @@ export type Till = {
   session_is_mine?: boolean;
   session_stale?: boolean;
   register_recovery_pending?: boolean;
+  /** The register of the caller's own open shift among `registers`, or null. */
+  own_session_register_id?: string | null;
   methods: Row[];
   quick_keys: Row[];
   parked: Row[];

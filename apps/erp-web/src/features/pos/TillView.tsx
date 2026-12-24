@@ -11,7 +11,7 @@ import { text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { centsToDecimal } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { MANAGERS, POS, qs, usePosRefresh } from './api';
+import { BACK_OFFICE, MANAGERS, POS, qs, usePosRefresh } from './api';
 import type { PendingReceipt, Quote, Receipt, SessionReport, Till } from './api';
 import {
   addToCart,
@@ -61,7 +61,7 @@ import type { PanelDialog, TileKey } from './sale';
 import { SaleCatalog } from './SaleCatalog';
 import { WeightSale } from './SaleDialogs';
 import { Money, PosDialog, str } from './shared';
-import { setRegisterLocked, useRegisterChoice, useTillQuery } from './terminalStatus';
+import { setRegisterLocked, transferSession, useRegisterChoice, useTillQuery } from './terminalStatus';
 import { CashMovement, CloseSession, MyShift, ParkedSales } from './TillActions';
 import { noSaleNeedsApproval, quantityReduction, voidLimit } from './controls';
 import type { VoidDraft } from './controls';
@@ -69,8 +69,8 @@ import { VoidDialog } from './VoidDialog';
 import './pos-sale.css';
 
 export default function TillView() {
-  const [registerId] = useRegisterChoice();
-  const till = useTillQuery(registerId);
+  const [registerId, , explicit] = useRegisterChoice();
+  const till = useTillQuery(registerId, true, explicit);
   if (till.isError && !till.data) return <Empty title="Could not load the till" body={till.error.message} />;
   if (!till.data) return <p role="status">Loading registers…</p>;
   if (!till.data.register)
@@ -150,9 +150,10 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     return () => window.removeEventListener('keydown', listener);
   }, []);
   const sessionId = text(till.session?.id);
+  const transferSessionId = transferSession(till, can(...BACK_OFFICE));
   const transferMethods = useTransferMethods(
-    sessionId,
-    !!sessionId && till.methods.some((method) => method.type === 'BANK'),
+    transferSessionId,
+    !!transferSessionId && till.methods.some((method) => method.type === 'BANK'),
   );
   const maySell = !!sessionId && till.session_is_mine === true && !till.session_stale;
   const block = shiftBlock(till, can(...MANAGERS));
