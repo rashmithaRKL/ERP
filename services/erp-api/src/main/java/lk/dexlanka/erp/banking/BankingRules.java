@@ -61,16 +61,16 @@ final class BankingRules {
                    COALESCE(r.reference,p.reference,cf.reference,NULLIF(sf.reference,'')) AS document_reference,
                    COALESCE(rc.name,ps.name,cfc.name,sfs.name) AS party
             FROM journal_lines l
-            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-            LEFT JOIN customer_receipts r ON r.tenant_id=e.tenant_id AND (r.entry_id=e.id OR r.reversal_entry_id=e.id)
+            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND in_company(l.company_id) AND e.id=l.entry_id
+            LEFT JOIN customer_receipts r ON r.tenant_id=e.tenant_id AND in_company(r.company_id) AND (r.entry_id=e.id OR r.reversal_entry_id=e.id)
             LEFT JOIN partners rc ON rc.tenant_id=r.tenant_id AND rc.id=r.customer_id
-            LEFT JOIN supplier_payments p ON p.tenant_id=e.tenant_id AND (p.entry_id=e.id OR p.reversal_entry_id=e.id)
+            LEFT JOIN supplier_payments p ON p.tenant_id=e.tenant_id AND in_company(p.company_id) AND (p.entry_id=e.id OR p.reversal_entry_id=e.id)
             LEFT JOIN partners ps ON ps.tenant_id=p.tenant_id AND ps.id=p.supplier_id
-            LEFT JOIN customer_refunds cf ON cf.tenant_id=e.tenant_id AND (cf.entry_id=e.id OR cf.reversal_entry_id=e.id)
+            LEFT JOIN customer_refunds cf ON cf.tenant_id=e.tenant_id AND in_company(cf.company_id) AND (cf.entry_id=e.id OR cf.reversal_entry_id=e.id)
             LEFT JOIN partners cfc ON cfc.tenant_id=cf.tenant_id AND cfc.id=cf.customer_id
-            LEFT JOIN supplier_refunds sf ON sf.tenant_id=e.tenant_id AND (sf.entry_id=e.id OR sf.reversal_entry_id=e.id)
+            LEFT JOIN supplier_refunds sf ON sf.tenant_id=e.tenant_id AND in_company(sf.company_id) AND (sf.entry_id=e.id OR sf.reversal_entry_id=e.id)
             LEFT JOIN partners sfs ON sfs.tenant_id=sf.tenant_id AND sfs.id=sf.supplier_id
-            LEFT JOIN manual_journals m ON m.tenant_id=e.tenant_id AND (m.entry_id=e.id OR m.reversal_entry_id=e.id)
+            LEFT JOIN manual_journals m ON m.tenant_id=e.tenant_id AND in_company(m.company_id) AND (m.entry_id=e.id OR m.reversal_entry_id=e.id)
             """;
 
     /** The bank account with its ledger account code and name (404 when it is not the tenant's). */

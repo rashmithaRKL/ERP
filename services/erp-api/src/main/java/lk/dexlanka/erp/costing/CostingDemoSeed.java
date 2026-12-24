@@ -115,7 +115,7 @@ public class CostingDemoSeed implements ApplicationRunner {
 
         // Effective from before the oldest demo order started, so every seeded order has a standard.
         var oldest = s.one(
-                "SELECT MIN((COALESCE(started_at,created_at) AT TIME ZONE 'Asia/Colombo')::date) AS d FROM manufacturing_orders WHERE tenant_id=?",
+                "SELECT MIN((COALESCE(started_at,created_at) AT TIME ZONE 'Asia/Colombo')::date) AS d FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id)",
                 T);
         LocalDate from = Store.today().minusDays(60);
         if (oldest.get("d") instanceof Date d && d.toLocalDate().isBefore(from)) from = d.toLocalDate();
@@ -175,7 +175,7 @@ public class CostingDemoSeed implements ApplicationRunner {
         String machine = null;
         for (String m : List.of("im01", "im02"))
             if (s.list(
-                            "SELECT 1 FROM mo_operation_time_logs WHERE tenant_id=? AND machine_id=? AND ended_at IS NULL",
+                            "SELECT 1 FROM mo_operation_time_logs WHERE tenant_id=? AND in_company(mo_operation_time_logs.company_id) AND machine_id=? AND ended_at IS NULL",
                             T,
                             m)
                     .isEmpty()) {
@@ -254,7 +254,12 @@ public class CostingDemoSeed implements ApplicationRunner {
 
     private String operation(String order, int seq) {
         return str(
-                s.one("SELECT id FROM mo_operations WHERE tenant_id=? AND order_id=? AND seq=?", T, order, seq), "id");
+                s.one(
+                        "SELECT id FROM mo_operations WHERE tenant_id=? AND in_company(mo_operations.company_id) AND order_id=? AND seq=?",
+                        T,
+                        order,
+                        seq),
+                "id");
     }
 
     private void rates(String machine, String rate, String basis, String overhead) {

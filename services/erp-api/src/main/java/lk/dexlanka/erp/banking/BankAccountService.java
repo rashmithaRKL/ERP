@@ -110,8 +110,8 @@ public class BankAccountService {
                 require(
                         s.list("""
                                         SELECT 1 FROM bank_match_ledger_lines ml JOIN bank_matches m ON m.tenant_id=ml.tenant_id AND m.id=ml.match_id
-                                        JOIN journal_lines l ON l.tenant_id=ml.tenant_id AND l.id=ml.journal_line_id
-                                        JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
+                                        JOIN journal_lines l ON l.tenant_id=ml.tenant_id AND in_company(l.company_id) AND l.id=ml.journal_line_id
+                                        JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
                                         WHERE ml.tenant_id=? AND m.bank_account_id=? AND e.posting_date<=? LIMIT 1""", a.tenant(), id, opening).isEmpty(),
                         "Matched ledger lines are dated on or before " + opening + "; unmatch them first");
             }

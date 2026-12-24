@@ -53,7 +53,7 @@ final class EntryOwner {
             UNION ALL SELECT 'supplier write-off ' || number FROM supplier_write_offs
                 WHERE tenant_id=:t AND in_company(supplier_write_offs.company_id) AND (entry_id=:e OR reversal_entry_id=:e)
             UNION ALL SELECT 'year-end close ' || number FROM fiscal_year_closings
-                WHERE tenant_id=:t AND (entry_id=:e OR reversal_entry_id=:e)
+                WHERE tenant_id=:t AND in_company(fiscal_year_closings.company_id) AND (entry_id=:e OR reversal_entry_id=:e)
             LIMIT 1""";
 
     /** Names the document of a SYSTEM entry without an entry link, from its reference (document number). */

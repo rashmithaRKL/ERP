@@ -227,8 +227,8 @@ public class CostingQuery {
     BigDecimal lastPurchasePrice(String tenant, String itemId) {
         var rows = s.list("""
                 SELECT l.base_unit_cost FROM purchase_order_lines l
-                JOIN purchase_orders p ON p.tenant_id=l.tenant_id AND p.id=l.purchase_order_id
-                WHERE l.tenant_id=? AND l.item_id=? AND p.status IN ('APPROVED','PARTIAL','RECEIVED','CLOSED')
+                JOIN purchase_orders p ON p.tenant_id=l.tenant_id AND in_company(p.company_id) AND p.id=l.purchase_order_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND p.status IN ('APPROVED','PARTIAL','RECEIVED','CLOSED')
                 ORDER BY COALESCE(p.approved_at,p.created_at) DESC,l.line_no DESC LIMIT 1""", tenant, itemId);
         return rows.isEmpty() ? null : dec(rows.getFirst().get("base_unit_cost"));
     }
@@ -237,7 +237,7 @@ public class CostingQuery {
     BigDecimal averageCost(String tenant, String itemId) {
         var r = s.one("""
                 SELECT COALESCE(SUM(b.quantity),0) AS q,COALESCE(SUM(b.value_amount),0) AS v FROM stock_balances b
-                JOIN lots l ON l.tenant_id=b.tenant_id AND l.id=b.lot_id WHERE b.tenant_id=? AND l.item_id=? AND b.quantity>0""", tenant, itemId);
+                JOIN lots l ON l.tenant_id=b.tenant_id AND in_company(l.company_id) AND l.id=b.lot_id WHERE b.tenant_id=? AND in_company(b.company_id) AND l.item_id=? AND b.quantity>0""", tenant, itemId);
         BigDecimal q = dec(r.get("q"));
         return q.signum() == 0 ? null : dec(r.get("v")).divide(q, 6, RoundingMode.HALF_UP);
     }
@@ -344,7 +344,7 @@ public class CostingQuery {
                         + " AND (?::date IS NULL OR (x.last_output_at AT TIME ZONE 'Asia/Colombo')::date<=?::date)"
                         + " AND (?::text IS NULL OR o.product_id=?)"
                         + " AND (?::text IS NULL OR (x.last_output_at,o.id) <"
-                        + " ((SELECT MAX(p.created_at) FROM production_actuals p WHERE p.tenant_id=o.tenant_id AND p.order_id=?),?))"
+                        + " ((SELECT MAX(p.created_at) FROM production_actuals p WHERE p.tenant_id=o.tenant_id AND in_company(p.company_id) AND p.order_id=?),?))"
                         + " ORDER BY x.last_output_at DESC,o.id DESC LIMIT ?",
                 a.tenant(),
                 a.tenant(),
@@ -392,7 +392,10 @@ public class CostingQuery {
     /** One order's variance drill-down: totals by type, materials, operations and every driver line. */
     public Map<String, Object> order(Actor a, String id) {
         a.allow(READ);
-        var o = s.one("SELECT id,number,status FROM manufacturing_orders WHERE tenant_id=? AND id=?", a.tenant(), id);
+        var o = s.one(
+                "SELECT id,number,status FROM manufacturing_orders WHERE tenant_id=? AND in_company(manufacturing_orders.company_id) AND id=?",
+                a.tenant(),
+                id);
         var rows = s.list(VarianceEngine.ORDERS + " WHERE o.tenant_id=? AND o.id=?", a.tenant(), a.tenant(), id);
         if (rows.isEmpty()) {
             var out = new LinkedHashMap<String, Object>();

@@ -98,7 +98,7 @@ class CodPickupIntegration {
         var out = new HashMap<Integer, List<PosSaleService.DeliveredLot>>();
         for (var lot : s.list("""
                 SELECT c.pickup_line_id,c.lot_id,l.item_id,c.quantity
-                FROM pos_cod_custody c JOIN lots l ON l.tenant_id=c.tenant_id AND l.id=c.lot_id
+                FROM pos_cod_custody c JOIN lots l ON l.tenant_id=c.tenant_id AND in_company(l.company_id) AND l.id=c.lot_id
                 WHERE c.tenant_id=? AND c.delivery_id=? ORDER BY c.pickup_line_id,c.lot_id
                 """, a.tenant(), deliveryId)) {
             int line = pickupLines.indexOf(Integer.parseInt(str(lot, "pickup_line_id"))) + 1;
@@ -118,8 +118,8 @@ class CodPickupIntegration {
                         AND (l.expiry_date IS NULL OR l.expiry_date>=?)
                         AND b.reserved>=h.quantity AND b.quantity>=b.reserved) AS eligible
                 FROM pos_pickup_lots h
-                JOIN lots l ON l.tenant_id=h.tenant_id AND l.id=h.lot_id
-                JOIN stock_balances b ON b.tenant_id=h.tenant_id AND b.lot_id=h.lot_id
+                JOIN lots l ON l.tenant_id=h.tenant_id AND in_company(l.company_id) AND l.id=h.lot_id
+                JOIN stock_balances b ON b.tenant_id=h.tenant_id AND in_company(b.company_id) AND b.lot_id=h.lot_id
                 WHERE h.tenant_id=? AND h.pickup_id=?
                 ORDER BY l.item_id,l.expiry_date NULLS LAST,l.created_at,l.id
                 FOR UPDATE OF h,b

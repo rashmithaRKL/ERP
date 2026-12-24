@@ -522,7 +522,7 @@ public class PosQuery {
                 FROM pos_sales p JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
                 JOIN pos_sessions x ON x.tenant_id=p.tenant_id AND x.id=p.session_id
                 JOIN users u ON u.id=p.cashier_id JOIN tenants tn ON tn.id=p.tenant_id
-                LEFT JOIN customer_invoices i ON i.tenant_id=p.tenant_id AND i.id=p.invoice_id
+                LEFT JOIN customer_invoices i ON i.tenant_id=p.tenant_id AND in_company(i.company_id) AND i.id=p.invoice_id
                 LEFT JOIN users vb ON vb.id=p.voided_by
                 LEFT JOIN pos_pickup_collections pc ON pc.tenant_id=p.tenant_id AND pc.sale_id=p.id
                 LEFT JOIN pos_pickup_orders pickup ON pickup.tenant_id=pc.tenant_id AND pickup.id=pc.pickup_id
@@ -635,7 +635,7 @@ public class PosQuery {
         out.put("refunds", s.list("""
                 SELECT f.line_no,m.code,m.name,f.type,f.amount,f.reference,cr.number AS receipt_number
                 FROM pos_refunds f JOIN pos_payment_methods m ON m.tenant_id=f.tenant_id AND m.id=f.method_id
-                LEFT JOIN customer_receipts cr ON cr.tenant_id=f.tenant_id AND cr.id=f.receipt_id
+                LEFT JOIN customer_receipts cr ON cr.tenant_id=f.tenant_id AND in_company(cr.company_id) AND cr.id=f.receipt_id
                 WHERE f.tenant_id=? AND f.return_id=? ORDER BY f.line_no""", t, id));
         out.put("snapshot", DocumentSnapshots.printed(snapshot));
         return out;

@@ -664,7 +664,10 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         if (!s.list("SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE ? LIMIT 1", t, K + "%")
                 .isEmpty()) return;
         LocalDate today = Store.today();
-        if (!s.list("SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?", t, today)
+        if (!s.list(
+                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
+                        t,
+                        today)
                 .isEmpty()) return;
         String shop = t + "-finished";
         Actor owner = p.owner();

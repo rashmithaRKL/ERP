@@ -66,7 +66,7 @@ public class YearEndQuery {
      * Expects the entry alias {@code e}.
      */
     static final String NOT_CLOSING =
-            " NOT EXISTS (SELECT 1 FROM journal_entries c WHERE c.tenant_id=e.tenant_id AND c.source='CLOSING'"
+            " NOT EXISTS (SELECT 1 FROM journal_entries c WHERE c.tenant_id=e.tenant_id AND in_company(c.company_id) AND c.source='CLOSING'"
                     + " AND (c.id=e.id OR c.id=e.reverses_entry_id)) ";
 
     private final Store s;
@@ -109,7 +109,7 @@ public class YearEndQuery {
         int first = current.key();
         for (int key : entries.keySet()) first = Math.min(first, key);
         for (var r : s.list(
-                "SELECT start_date FROM fiscal_years WHERE tenant_id=? AND EXTRACT(MONTH FROM start_date)=?",
+                "SELECT start_date FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND EXTRACT(MONTH FROM start_date)=?",
                 a.tenant(),
                 month))
             first = Math.min(
@@ -147,7 +147,7 @@ public class YearEndQuery {
             items.add(item);
         }
         var locked = s.list(
-                "SELECT label FROM fiscal_years WHERE tenant_id=? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
+                "SELECT label FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
                 a.tenant());
         var settings = new LinkedHashMap<String, Object>();
         settings.put("startMonth", month);
@@ -181,9 +181,9 @@ public class YearEndQuery {
                        c.approved_at,(SELECT name FROM users u WHERE u.id=c.approved_by) AS approved_by_name,
                        c.cancelled_at,c.cancel_reason,(SELECT name FROM users u WHERE u.id=c.cancelled_by) AS cancelled_by_name,
                        c.reversed_at,c.reversal_reason,(SELECT name FROM users u WHERE u.id=c.reversed_by) AS reversed_by_name,
-                       (SELECT reference FROM journal_entries e WHERE e.tenant_id=c.tenant_id AND e.id=c.entry_id) AS entry_reference
-                FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND f.id=c.fiscal_year_id
-                WHERE c.tenant_id=? AND f.start_date=?
+                       (SELECT reference FROM journal_entries e WHERE e.tenant_id=c.tenant_id AND in_company(e.company_id) AND e.id=c.entry_id) AS entry_reference
+                FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND in_company(f.company_id) AND f.id=c.fiscal_year_id
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND f.start_date=?
                 ORDER BY c.prepared_at DESC,c.number DESC""", a.tenant(), y.start());
         Map<String, Object> active = history.stream()
                 .filter(c -> List.of("PENDING", "POSTED").contains(str(c, "status")))
@@ -225,8 +225,8 @@ public class YearEndQuery {
         var y = year(a.tenant(), key);
         String status = status(a, y);
         var stored = s.list("""
-                SELECT c.* FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND f.id=c.fiscal_year_id
-                WHERE c.tenant_id=? AND f.start_date=? AND c.status IN ('PENDING','POSTED')""", a.tenant(), y.start());
+                SELECT c.* FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND in_company(f.company_id) AND f.id=c.fiscal_year_id
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND f.start_date=? AND c.status IN ('PENDING','POSTED')""", a.tenant(), y.start());
         var out = new LinkedHashMap<String, Object>(y.toMap());
         out.put("status", status);
         var re = s.list(
@@ -239,7 +239,7 @@ public class YearEndQuery {
             var lines = s.list("""
                     SELECT l.line_no,l.account,g.name,l.account_type,l.balance,l.debit,l.credit
                     FROM fiscal_year_closing_lines l JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                    WHERE l.tenant_id=? AND l.closing_id=? ORDER BY l.line_no""", a.tenant(), c.get("id"));
+                    WHERE l.tenant_id=? AND in_company(l.company_id) AND l.closing_id=? ORDER BY l.line_no""", a.tenant(), c.get("id"));
             out.put("prepared", true);
             out.put("number", c.get("number"));
             out.put("closingStatus", c.get("status"));
@@ -322,7 +322,7 @@ public class YearEndQuery {
         var rows = s.list("""
                 SELECT f.*,(SELECT name FROM users u WHERE u.id=f.closed_by) AS closed_by_name,
                        (SELECT name FROM users u WHERE u.id=f.reopened_by) AS reopened_by_name
-                FROM fiscal_years f WHERE f.tenant_id=? AND f.start_date=?""", a.tenant(), y.start());
+                FROM fiscal_years f WHERE f.tenant_id=? AND in_company(f.company_id) AND f.start_date=?""", a.tenant(), y.start());
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
@@ -355,8 +355,9 @@ public class YearEndQuery {
         var open = new ArrayList<String>();
         Integer firstOpen = null;
         var closed = new HashSet<LocalDate>();
-        for (var r : s.list("SELECT start_date FROM fiscal_years WHERE tenant_id=? AND status='CLOSED'", tenant))
-            closed.add(LocalDate.parse(r.get("start_date").toString()));
+        for (var r : s.list(
+                "SELECT start_date FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status='CLOSED'",
+                tenant)) closed.add(LocalDate.parse(r.get("start_date").toString()));
         for (var e : entriesByYear(a, month).entrySet()) {
             if (e.getKey() >= y.key()) continue;
             var earlier = FiscalCalendar.of(e.getKey(), month);
@@ -381,8 +382,8 @@ public class YearEndQuery {
         var closedMonths = new HashSet<LocalDate>();
         for (var r : s.list("""
                 SELECT p.end_date FROM financial_periods p
-                WHERE p.tenant_id=? AND p.closed AND p.end_date BETWEEN ? AND ?
-                  AND EXISTS (SELECT 1 FROM period_closings c WHERE c.tenant_id=p.tenant_id AND c.period_end=p.end_date
+                WHERE p.tenant_id=? AND in_company(p.company_id) AND p.closed AND p.end_date BETWEEN ? AND ?
+                  AND EXISTS (SELECT 1 FROM period_closings c WHERE c.tenant_id=p.tenant_id AND in_company(c.company_id) AND c.period_end=p.end_date
                               AND c.closed_at>=p.closed_at)""", tenant, y.start(), y.end()))
             closedMonths.add(LocalDate.parse(r.get("end_date").toString()));
         var missing = new ArrayList<LocalDate>();
@@ -409,16 +410,16 @@ public class YearEndQuery {
                 "No manual journal is in draft or awaiting approval",
                 s.one("""
                         SELECT COUNT(*) AS n,COALESCE(SUM(total_debit),0) AS amount FROM manual_journals
-                        WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND posting_date BETWEEN ? AND ?""", tenant, y.start(), y.end()),
+                        WHERE tenant_id=? AND in_company(manual_journals.company_id) AND status IN ('DRAFT','SUBMITTED') AND posting_date BETWEEN ? AND ?""", tenant, y.start(), y.end()),
                 "manual journal",
                 "/accounting?tab=journals&status=open",
                 "Open manual journals");
         var customer = s.one("""
                 SELECT COUNT(*) AS n,COALESCE(SUM(amount),0) AS amount FROM customer_write_offs
-                WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND write_off_date BETWEEN ? AND ?""", tenant, y.start(), y.end());
+                WHERE tenant_id=? AND in_company(customer_write_offs.company_id) AND status IN ('DRAFT','SUBMITTED') AND write_off_date BETWEEN ? AND ?""", tenant, y.start(), y.end());
         var supplier = s.one("""
                 SELECT COUNT(*) AS n,COALESCE(SUM(amount),0) AS amount FROM supplier_write_offs
-                WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND write_off_date BETWEEN ? AND ?""", tenant, y.start(), y.end());
+                WHERE tenant_id=? AND in_company(supplier_write_offs.company_id) AND status IN ('DRAFT','SUBMITTED') AND write_off_date BETWEEN ? AND ?""", tenant, y.start(), y.end());
         long customerCount = ((Number) customer.get("n")).longValue();
         var writeOffs = new HashMap<String, Object>();
         writeOffs.put("n", customerCount + ((Number) supplier.get("n")).longValue());
@@ -432,9 +433,9 @@ public class YearEndQuery {
                 customerCount > 0 ? "/receivables?tab=write-offs" : "/payables?tab=write-offs",
                 customerCount > 0 ? "Open customer write-offs" : "Open supplier write-offs");
         var refunds = s.one("""
-                SELECT (SELECT COUNT(*) FROM customer_refunds WHERE tenant_id=t.id AND status NOT IN ('POSTED','REVERSED')
+                SELECT (SELECT COUNT(*) FROM customer_refunds WHERE tenant_id=t.id AND in_company(customer_refunds.company_id) AND status NOT IN ('POSTED','REVERSED')
                           AND refund_date BETWEEN ? AND ?)
-                     + (SELECT COUNT(*) FROM supplier_refunds WHERE tenant_id=t.id AND status NOT IN ('POSTED','REVERSED')
+                     + (SELECT COUNT(*) FROM supplier_refunds WHERE tenant_id=t.id AND in_company(supplier_refunds.company_id) AND status NOT IN ('POSTED','REVERSED')
                           AND refund_date BETWEEN ? AND ?) AS n,
                        0 AS amount
                 FROM tenants t WHERE t.id=?""", y.start(), y.end(), y.start(), y.end(), tenant);
@@ -452,7 +453,7 @@ public class YearEndQuery {
                 "No supplier payment or payment run is in draft or awaiting approval",
                 s.one("""
                         SELECT COUNT(*) AS n,COALESCE(SUM(amount),0) AS amount FROM supplier_payments
-                        WHERE tenant_id=? AND status IN ('DRAFT','SUBMITTED') AND payment_date BETWEEN ? AND ?""", tenant, y.start(), y.end()),
+                        WHERE tenant_id=? AND in_company(supplier_payments.company_id) AND status IN ('DRAFT','SUBMITTED') AND payment_date BETWEEN ? AND ?""", tenant, y.start(), y.end()),
                 "supplier payment",
                 "/payables?tab=payments",
                 "Open supplier payments");
@@ -478,8 +479,8 @@ public class YearEndQuery {
         var blocked = s.list("""
                 SELECT g.code FROM gl_accounts g
                 WHERE g.tenant_id=? AND g.type IN ('INCOME','EXPENSE') AND NOT (g.active AND g.postable)
-                  AND EXISTS (SELECT 1 FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                              WHERE l.tenant_id=g.tenant_id AND l.account=g.code AND e.posting_date BETWEEN ? AND ? AND""" + NOT_CLOSING + """
+                  AND EXISTS (SELECT 1 FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                              WHERE l.tenant_id=g.tenant_id AND in_company(l.company_id) AND l.account=g.code AND e.posting_date BETWEEN ? AND ? AND""" + NOT_CLOSING + """
                               GROUP BY l.account HAVING SUM(l.debit-l.credit)<>0)
                 ORDER BY g.code""", tenant, y.start(), y.end());
         var problems = new ArrayList<String>();
@@ -513,9 +514,9 @@ public class YearEndQuery {
         var rows = s.list("""
                 SELECT g.code,g.name,g.type,SUM(l.debit-l.credit) AS balance
                 FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
                 JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                WHERE l.tenant_id=? AND e.posting_date BETWEEN ? AND ? AND g.type IN ('INCOME','EXPENSE') AND""" + NOT_CLOSING + """
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND e.posting_date BETWEEN ? AND ? AND g.type IN ('INCOME','EXPENSE') AND""" + NOT_CLOSING + """
 
                 GROUP BY g.code,g.name,g.type
                 HAVING SUM(l.debit-l.credit)<>0
@@ -560,7 +561,7 @@ public class YearEndQuery {
         var out = new java.util.TreeMap<Integer, Long>();
         for (var r : s.list("""
                 SELECT EXTRACT(YEAR FROM (posting_date - make_interval(months => ?)))::int AS key,COUNT(*) AS n
-                FROM journal_entries WHERE tenant_id=? GROUP BY 1""", month - 1, a.tenant()))
+                FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) GROUP BY 1""", month - 1, a.tenant()))
             out.put(((Number) r.get("key")).intValue(), ((Number) r.get("n")).longValue());
         return out;
     }
@@ -646,7 +647,7 @@ public class YearEndQuery {
         else if (!CLOSED.equals(status)) reopen = "The fiscal year is not closed";
         else {
             var later = s.list(
-                    "SELECT label,status FROM fiscal_years WHERE tenant_id=? AND start_date>? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
+                    "SELECT label,status FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND start_date>? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
                     a.tenant(),
                     y.start());
             if (!later.isEmpty())
@@ -663,7 +664,7 @@ public class YearEndQuery {
         var out = new HashMap<LocalDate, Map<String, Object>>();
         for (var r : s.list("""
                 SELECT f.*,(SELECT name FROM users u WHERE u.id=f.closed_by) AS closed_by_name
-                FROM fiscal_years f WHERE f.tenant_id=?""", a.tenant()))
+                FROM fiscal_years f WHERE f.tenant_id=? AND in_company(f.company_id)""", a.tenant()))
             out.put(LocalDate.parse(r.get("start_date").toString()), r);
         return out;
     }
@@ -675,7 +676,7 @@ public class YearEndQuery {
                 SELECT DISTINCT ON (c.fiscal_year_id) c.fiscal_year_id,c.id,c.number,c.status,c.profit,c.prepared_at,c.prepared_by,
                        (SELECT name FROM users u WHERE u.id=c.prepared_by) AS prepared_by_name,c.approved_at,
                        (SELECT name FROM users u WHERE u.id=c.approved_by) AS approved_by_name
-                FROM fiscal_year_closings c WHERE c.tenant_id=?
+                FROM fiscal_year_closings c WHERE c.tenant_id=? AND in_company(c.company_id)
                 ORDER BY c.fiscal_year_id,c.prepared_at DESC,c.number DESC""", a.tenant())) out.put(str(r, "fiscal_year_id"), r);
         return out;
     }

@@ -41,13 +41,14 @@ class YearEndStateSections implements StateContributor {
         LocalDate today = Store.today();
         var overdue = new ArrayList<Map<String, Object>>();
         var first = s.db().queryForObject(
-                        "SELECT MIN(posting_date)::text FROM journal_entries WHERE tenant_id=?",
+                        "SELECT MIN(posting_date)::text FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id)",
                         String.class,
                         a.tenant());
         if (first != null) {
             var closed = new HashSet<LocalDate>();
-            for (var row :
-                    s.list("SELECT start_date FROM fiscal_years WHERE tenant_id=? AND status='CLOSED'", a.tenant()))
+            for (var row : s.list(
+                    "SELECT start_date FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status='CLOSED'",
+                    a.tenant()))
                 closed.add(LocalDate.parse(row.get("start_date").toString()));
             var y = FiscalCalendar.containing(LocalDate.parse(first), month);
             for (int guard = 0;
@@ -55,7 +56,7 @@ class YearEndStateSections implements StateContributor {
                     guard++, y = y.next()) {
                 if (closed.contains(y.start())) continue;
                 boolean postings = !s.list(
-                                "SELECT 1 FROM journal_entries WHERE tenant_id=? AND posting_date BETWEEN ? AND ? LIMIT 1",
+                                "SELECT 1 FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND posting_date BETWEEN ? AND ? LIMIT 1",
                                 a.tenant(),
                                 y.start(),
                                 y.end())
@@ -69,8 +70,8 @@ class YearEndStateSections implements StateContributor {
         var pending = s.list("""
                 SELECT EXTRACT(YEAR FROM f.start_date)::int AS key,f.label,c.number,c.prepared_by,c.prepared_at,
                        (SELECT name FROM users u WHERE u.id=c.prepared_by) AS prepared_by_name
-                FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND f.id=c.fiscal_year_id
-                WHERE c.tenant_id=? AND c.status='PENDING'
+                FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND in_company(f.company_id) AND f.id=c.fiscal_year_id
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND c.status='PENDING'
                 ORDER BY c.prepared_at""", a.tenant());
         var mine = new ArrayList<Map<String, Object>>();
         for (var p : pending)

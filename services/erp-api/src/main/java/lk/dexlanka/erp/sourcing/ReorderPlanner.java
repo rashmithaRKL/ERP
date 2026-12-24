@@ -49,8 +49,8 @@ public class ReorderPlanner {
             + """
             LEFT JOIN LATERAL (
                 SELECT SUM(b.quantity) AS on_hand,SUM(b.reserved) AS reserved
-                FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                WHERE lt.tenant_id=l.tenant_id AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
+                FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                WHERE lt.tenant_id=l.tenant_id AND in_company(lt.company_id) AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
                   AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
             WHERE l.tenant_id=? AND w.active
             ORDER BY l.item_id,w.code,l.id""";
@@ -62,8 +62,8 @@ public class ReorderPlanner {
             + "FROM items i " + ITEM_JOINS + """
             LEFT JOIN LATERAL (
                 SELECT SUM(b.quantity) AS on_hand,SUM(b.reserved) AS reserved
-                FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                WHERE lt.tenant_id=i.tenant_id AND lt.item_id=i.id AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
+                FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                WHERE lt.tenant_id=i.tenant_id AND in_company(lt.company_id) AND lt.item_id=i.id AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
             WHERE i.tenant_id=? AND item_type_is_stocked(i.type)
               AND (COALESCE(i.reorder_point,0)>0 OR i.reorder_level>0)
               AND NOT EXISTS (SELECT 1 FROM item_stock_levels x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id)
@@ -73,8 +73,8 @@ public class ReorderPlanner {
                    COALESCE(SUM(l.base_quantity-l.received) FILTER (WHERE po.status IN ('APPROVED','PARTIAL')),0) AS on_order,
                    COALESCE(SUM(l.base_quantity-l.received) FILTER (WHERE po.status IN ('DRAFT','SUBMITTED')),0) AS pending
             FROM purchase_order_lines l
-            JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
-            WHERE l.tenant_id=? AND po.status IN ('DRAFT','SUBMITTED','APPROVED','PARTIAL')
+            JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND in_company(po.company_id) AND po.id=l.purchase_order_id
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND po.status IN ('DRAFT','SUBMITTED','APPROVED','PARTIAL')
             GROUP BY l.item_id""";
     private static final String LINKS = """
             SELECT s.id,s.item_id,s.supplier_id,p.name AS supplier,s.preferred,s.supplier_item_code,
@@ -92,8 +92,8 @@ public class ReorderPlanner {
     private static final String LAST_PRICES = """
             SELECT DISTINCT ON (l.item_id,po.supplier_id) l.item_id,po.supplier_id,l.base_unit_cost
             FROM purchase_order_lines l
-            JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
-            WHERE l.tenant_id=? AND po.supplier_id IS NOT NULL AND po.status NOT IN ('DRAFT','CANCELLED')
+            JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND in_company(po.company_id) AND po.id=l.purchase_order_id
+            WHERE l.tenant_id=? AND in_company(l.company_id) AND po.supplier_id IS NOT NULL AND po.status NOT IN ('DRAFT','CANCELLED')
               AND l.item_id=ANY(string_to_array(?,','))
             ORDER BY l.item_id,po.supplier_id,po.created_at DESC,po.id DESC,l.line_no""";
 

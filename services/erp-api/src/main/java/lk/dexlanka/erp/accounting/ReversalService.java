@@ -86,7 +86,10 @@ public class ReversalService {
      * the reopen is the closing journal's own (audited, ADMIN-only) correction.
      */
     Map<String, Object> reverseClosing(Actor a, String entryId, LocalDate date, String reason) {
-        var entry = s.one("SELECT * FROM journal_entries WHERE tenant_id=? AND id=? FOR UPDATE", a.tenant(), entryId);
+        var entry = s.one(
+                "SELECT * FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND id=? FOR UPDATE",
+                a.tenant(),
+                entryId);
         require(
                 Store.CLOSING.equals(entry.get("source")),
                 "Entry " + str(entry, "reference") + " is no closing journal");
@@ -101,7 +104,7 @@ public class ReversalService {
                 !Store.REVERSAL.equals(entry.get("source")),
                 "Entry " + reference + " is itself a reversal; post a new manual journal instead");
         var earlier = s.list(
-                "SELECT reference,posting_date::text AS posting_date FROM journal_entries WHERE tenant_id=? AND reverses_entry_id=?",
+                "SELECT reference,posting_date::text AS posting_date FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND reverses_entry_id=?",
                 a.tenant(),
                 entryId);
         require(
@@ -118,7 +121,7 @@ public class ReversalService {
         var lines = new ArrayList<Store.JournalLine>();
         BigDecimal total = BigDecimal.ZERO;
         for (var l : s.list(
-                "SELECT * FROM journal_lines WHERE tenant_id=? AND entry_id=? ORDER BY debit DESC,id",
+                "SELECT * FROM journal_lines WHERE tenant_id=? AND in_company(journal_lines.company_id) AND entry_id=? ORDER BY debit DESC,id",
                 a.tenant(),
                 entryId)) {
             String account = str(l, "account");

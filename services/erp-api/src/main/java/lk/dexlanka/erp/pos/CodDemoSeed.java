@@ -85,7 +85,10 @@ public class CodDemoSeed implements ApplicationRunner {
         if (!s.list("SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v116-%' LIMIT 1", T)
                 .isEmpty()) return;
         LocalDate today = Store.today();
-        if (!s.list("SELECT 1 FROM financial_periods WHERE tenant_id=? AND closed AND end_date>=?", T, today)
+        if (!s.list(
+                        "SELECT 1 FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed AND end_date>=?",
+                        T,
+                        today)
                 .isEmpty()) return;
         var sessions = s.list("""
                 SELECT x.id,x.register_id FROM pos_sessions x

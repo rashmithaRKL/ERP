@@ -71,8 +71,9 @@ public class BackdatingDemoSeed implements ApplicationRunner {
                         .isEmpty()) return;
         LocalDate start = Store.today().minusDays(BackdatingControl.DEFAULT_WINDOW_DAYS);
         LocalDate date = Store.today().minusDays(45);
-        var closed =
-                s.list("SELECT MAX(end_date)::text AS end_date FROM financial_periods WHERE tenant_id=? AND closed", t);
+        var closed = s.list(
+                "SELECT MAX(end_date)::text AS end_date FROM financial_periods WHERE tenant_id=? AND in_company(financial_periods.company_id) AND closed",
+                t);
         Object lastClosed = closed.getFirst().get("end_date");
         if (lastClosed != null) {
             LocalDate firstOpen = LocalDate.parse(lastClosed.toString()).plusDays(1);
@@ -80,7 +81,7 @@ public class BackdatingDemoSeed implements ApplicationRunner {
         }
         if (!date.isBefore(start)
                 || !s.list(
-                                "SELECT 1 FROM fiscal_years WHERE tenant_id=? AND status='CLOSED' AND start_date<=? AND end_date>=?",
+                                "SELECT 1 FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status='CLOSED' AND start_date<=? AND end_date>=?",
                                 t,
                                 date,
                                 date)

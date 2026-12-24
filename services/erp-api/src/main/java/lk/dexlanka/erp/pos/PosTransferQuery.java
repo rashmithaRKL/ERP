@@ -191,14 +191,14 @@ public class PosTransferQuery {
             out.put(
                     "entry_reference",
                     s.one(
-                                    "SELECT reference FROM journal_entries WHERE tenant_id=? AND id=?",
+                                    "SELECT reference FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND id=?",
                                     a.tenant(),
                                     t.get("entry_id"))
                             .get("reference"));
             out.put(
                     "journal",
                     s.list(
-                            "SELECT account,debit,credit FROM journal_lines WHERE tenant_id=? AND entry_id=? ORDER BY debit DESC,account",
+                            "SELECT account,debit,credit FROM journal_lines WHERE tenant_id=? AND in_company(journal_lines.company_id) AND entry_id=? ORDER BY debit DESC,account",
                             a.tenant(),
                             t.get("entry_id")));
         } else {

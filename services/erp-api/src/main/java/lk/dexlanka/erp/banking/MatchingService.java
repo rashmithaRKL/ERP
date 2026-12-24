@@ -87,8 +87,8 @@ public class MatchingService {
                     require(seenLedger.add(id), "A ledger line is listed twice");
                     var line = s.one("""
                             SELECT l.*,e.posting_date::text AS d,e.reference FROM journal_lines l
-                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                            WHERE l.tenant_id=? AND l.id=?""", a.tenant(), id);
+                            JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                            WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=?""", a.tenant(), id);
                     require(
                             code.equals(line.get("account")),
                             "Ledger line " + line.get("reference") + " is not on account " + code);
@@ -245,7 +245,7 @@ public class MatchingService {
             require(line.get("match_id") == null, "This statement line is already matched");
             if (line.get("journal_id") != null) {
                 var j = s.one(
-                        "SELECT number,status FROM manual_journals WHERE tenant_id=? AND id=?",
+                        "SELECT number,status FROM manual_journals WHERE tenant_id=? AND in_company(manual_journals.company_id) AND id=?",
                         a.tenant(),
                         line.get("journal_id"));
                 require(

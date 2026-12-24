@@ -62,7 +62,7 @@ public class YearEndService {
             out.put("changed", month != before);
             if (month == before) return out;
             var locked = s.list(
-                    "SELECT label FROM fiscal_years WHERE tenant_id=? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
+                    "SELECT label FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
                     a.tenant());
             require(
                     locked.isEmpty(),
@@ -115,7 +115,7 @@ public class YearEndService {
                                 y.end());
             } else yearId = str(row, "id");
             long earlier = ((Number) s.one(
-                                    "SELECT COUNT(*) AS n FROM fiscal_year_closings WHERE tenant_id=? AND fiscal_year_id=?",
+                                    "SELECT COUNT(*) AS n FROM fiscal_year_closings WHERE tenant_id=? AND in_company(fiscal_year_closings.company_id) AND fiscal_year_id=?",
                                     a.tenant(),
                                     yearId)
                             .get("n"))
@@ -188,7 +188,7 @@ public class YearEndService {
             refuse(y, checklist, "cannot be closed");
             var lines = query.closingLines(a, y);
             var stored = s.list(
-                    "SELECT account,debit,credit FROM fiscal_year_closing_lines WHERE tenant_id=? AND closing_id=? ORDER BY line_no",
+                    "SELECT account,debit,credit FROM fiscal_year_closing_lines WHERE tenant_id=? AND in_company(fiscal_year_closing_lines.company_id) AND closing_id=? ORDER BY line_no",
                     a.tenant(),
                     closing.get("id"));
             require(
@@ -276,7 +276,7 @@ public class YearEndService {
                     row != null && YearEndQuery.CLOSED.equals(row.get("status")),
                     "Fiscal year " + y.label() + " is not closed");
             var later = s.list(
-                    "SELECT label,status FROM fiscal_years WHERE tenant_id=? AND start_date>? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
+                    "SELECT label,status FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND start_date>? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
                     a.tenant(),
                     y.start());
             require(
@@ -289,7 +289,7 @@ public class YearEndService {
                                     .orElse("")
                             + "; only the most recent closed year can be reopened");
             var closing = s.one(
-                    "SELECT * FROM fiscal_year_closings WHERE tenant_id=? AND fiscal_year_id=? AND status='POSTED' FOR UPDATE",
+                    "SELECT * FROM fiscal_year_closings WHERE tenant_id=? AND in_company(fiscal_year_closings.company_id) AND fiscal_year_id=? AND status='POSTED' FOR UPDATE",
                     a.tenant(),
                     row.get("id"));
             String reason = c.reason().strip();
@@ -367,8 +367,8 @@ public class YearEndService {
 
     private Map<String, Object> pending(Actor a, FiscalCalendar.Year y) {
         var rows = s.list("""
-                SELECT c.* FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND f.id=c.fiscal_year_id
-                WHERE c.tenant_id=? AND f.start_date=? AND c.status='PENDING' FOR UPDATE OF c""", a.tenant(), y.start());
+                SELECT c.* FROM fiscal_year_closings c JOIN fiscal_years f ON f.tenant_id=c.tenant_id AND in_company(f.company_id) AND f.id=c.fiscal_year_id
+                WHERE c.tenant_id=? AND in_company(c.company_id) AND f.start_date=? AND c.status='PENDING' FOR UPDATE OF c""", a.tenant(), y.start());
         require(!rows.isEmpty(), "No closing journal of fiscal year " + y.label() + " is awaiting approval");
         return rows.getFirst();
     }

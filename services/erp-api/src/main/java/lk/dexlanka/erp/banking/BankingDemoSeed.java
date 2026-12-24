@@ -96,8 +96,8 @@ public class BankingDemoSeed implements ApplicationRunner {
         var bank = s.one("SELECT id FROM gl_accounts WHERE tenant_id=? AND code='BANK'", T);
         var first = s.list("""
                 SELECT MIN(e.posting_date)::text AS d FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=? AND l.account='BANK'""", T);
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.account='BANK'""", T);
         // Forty days back, or the day before the first bank posting when that is earlier.
         LocalDate opening = today.minusDays(40);
         if (first.getFirst().get("d") != null) {
@@ -108,8 +108,8 @@ public class BankingDemoSeed implements ApplicationRunner {
         BigDecimal openingBalance =
                 dec(s.db().queryForObject("""
                         SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l
-                        JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                        WHERE l.tenant_id=? AND l.account='BANK' AND e.posting_date<=?""", BigDecimal.class, T, opening)).setScale(2, RoundingMode.HALF_UP);
+                        JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.account='BANK' AND e.posting_date<=?""", BigDecimal.class, T, opening)).setScale(2, RoundingMode.HALF_UP);
         String accountId = str(
                 accounts.register(
                         finance,

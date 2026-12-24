@@ -400,7 +400,7 @@ public class Store {
      */
     public void openYear(Actor a, LocalDate postingDate) {
         var years = list(
-                "SELECT label FROM fiscal_years WHERE tenant_id=? AND status='CLOSED' AND start_date<=? AND end_date>=? LIMIT 1",
+                "SELECT label FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status='CLOSED' AND start_date<=? AND end_date>=? LIMIT 1",
                 a.tenant(),
                 postingDate,
                 postingDate);
@@ -546,7 +546,7 @@ public class Store {
         if (CLOSING.equals(source)) return true;
         return REVERSAL.equals(source)
                 && !list(
-                                "SELECT 1 FROM journal_entries WHERE tenant_id=? AND id=? AND source=?",
+                                "SELECT 1 FROM journal_entries WHERE tenant_id=? AND in_company(journal_entries.company_id) AND id=? AND source=?",
                                 a.tenant(),
                                 reversesEntryId,
                                 CLOSING)

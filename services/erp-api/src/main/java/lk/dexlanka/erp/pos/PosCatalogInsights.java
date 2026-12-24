@@ -54,8 +54,7 @@ public class PosCatalogInsights {
 
     /** Sellable base quantity of one item's lots: released, unexpired, free of recall holds, less reservations. */
     private static String lotSellable(String item) {
-        return "(SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l"
-                + " JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id"
+        return "(SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND in_company(l.company_id) AND b.lot_id=l.id"
                 + " WHERE l.tenant_id=i.tenant_id AND l.item_id=" + item
                 + " AND l.warehouse_id=? AND l.status='RELEASED'"
                 + " AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND " + RecallHolds.free("l") + ")";
@@ -215,8 +214,8 @@ public class PosCatalogInsights {
                        """ + SELLABLE + """
                          AS sellable,
                        (SELECT COALESCE(SUM(b.quantity-b.reserved),0) FROM lots l
-                          JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id
-                        WHERE l.tenant_id=i.tenant_id AND l.item_id=i.id AND l.warehouse_id=? AND l.status='RELEASED'
+                          JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
+                        WHERE l.tenant_id=i.tenant_id AND in_company(l.company_id) AND l.item_id=i.id AND l.warehouse_id=? AND l.status='RELEASED'
                           AND l.expiry_date<?) AS expired
                 FROM items i
                 LEFT JOIN item_categories c ON c.tenant_id=i.tenant_id AND c.id=i.category_id

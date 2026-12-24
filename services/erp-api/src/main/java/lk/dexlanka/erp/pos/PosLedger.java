@@ -134,7 +134,10 @@ class PosLedger {
             require(
                     false,
                     "SKU " + sku + ": lot "
-                            + s.one("SELECT number FROM lots WHERE tenant_id=? AND id=?", a.tenant(), lot)
+                            + s.one(
+                                            "SELECT number FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND id=?",
+                                            a.tenant(),
+                                            lot)
                                     .get("number")
                             + " of its serial numbers is on a recall hold or has no free stock at this register");
         return out;
@@ -176,8 +179,7 @@ class PosLedger {
     /** Locks sellable balances in the same order for both issues and pickup holds. */
     List<Map<String, Object>> sellableLots(Actor a, String itemId, String warehouseId, LocalDate date) {
         return s.list(
-                "SELECT l.id,l.number,b.quantity-b.reserved AS available FROM lots l"
-                        + " JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id"
+                "SELECT l.id,l.number,b.quantity-b.reserved AS available FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND in_company(l.company_id) AND b.lot_id=l.id"
                         + " WHERE l.tenant_id=? AND l.item_id=? AND l.warehouse_id=? AND l.status='RELEASED'"
                         + " AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND b.quantity-b.reserved>0 AND "
                         + RecallHolds.free("l")

@@ -30,7 +30,7 @@ public class SerialQuery {
             FROM serial_units u
             JOIN items i ON i.tenant_id=u.tenant_id AND i.id=u.item_id
             LEFT JOIN warehouses w ON w.tenant_id=u.tenant_id AND w.id=u.warehouse_id
-            LEFT JOIN lots l ON l.tenant_id=u.tenant_id AND l.id=u.lot_id
+            LEFT JOIN lots l ON l.tenant_id=u.tenant_id AND in_company(l.company_id) AND l.id=u.lot_id
             """;
 
     private static final String WARRANTY = """
@@ -217,11 +217,11 @@ public class SerialQuery {
                                b.quantity-COALESCE(u.n,0) AS unregistered,l.source_type,l.status AS lot_status,l.created_at
                         FROM lots l
                         JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id AND i.serial_tracked
-                        JOIN stock_balances b ON b.tenant_id=l.tenant_id AND b.lot_id=l.id AND b.quantity>0
+                        JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id AND b.quantity>0
                         JOIN warehouses w ON w.tenant_id=l.tenant_id AND w.id=l.warehouse_id
                         LEFT JOIN (SELECT lot_id,COUNT(*) AS n FROM serial_units WHERE tenant_id=? AND status<>'SOLD'
                                    GROUP BY lot_id) u ON u.lot_id=l.id
-                        WHERE l.tenant_id=? AND l.status<>'REJECTED' AND b.quantity>COALESCE(u.n,0)
+                        WHERE l.tenant_id=? AND in_company(l.company_id) AND l.status<>'REJECTED' AND b.quantity>COALESCE(u.n,0)
                         ORDER BY l.created_at,l.id
                         LIMIT 200""", a.tenant(), a.tenant()));
     }
@@ -245,7 +245,7 @@ public class SerialQuery {
                        l.status AS lot_status,l.expiry_date,u.reserved_transfer_id,""" + RecallHolds.free("l") + """
                  AS recall_free
                 FROM serial_units u
-                JOIN lots l ON l.tenant_id=u.tenant_id AND l.id=u.lot_id
+                JOIN lots l ON l.tenant_id=u.tenant_id AND in_company(l.company_id) AND l.id=u.lot_id
                 LEFT JOIN warehouses w ON w.tenant_id=u.tenant_id AND w.id=u.warehouse_id
                 WHERE u.tenant_id=? AND u.item_id=? AND u.serial_no=?""", a.tenant(), itemId, normalized);
         if (rows.isEmpty()) {
@@ -278,12 +278,15 @@ public class SerialQuery {
 
     /** The serial assignment of a transfer, per line. */
     public Map<String, Object> transfer(Actor a, String transferId) {
-        s.one("SELECT id FROM stock_transfers WHERE tenant_id=? AND id=?", a.tenant(), transferId);
+        s.one(
+                "SELECT id FROM stock_transfers WHERE tenant_id=? AND in_company(stock_transfers.company_id) AND id=?",
+                a.tenant(),
+                transferId);
         var lines = new ArrayList<Map<String, Object>>();
         for (var line : s.list("""
                 SELECT tl.id AS line_id,tl.line_no,tl.item_id,i.sku,i.serial_tracked,i.serial_format,tl.quantity
                 FROM stock_transfer_lines tl JOIN items i ON i.tenant_id=tl.tenant_id AND i.id=tl.item_id
-                WHERE tl.tenant_id=? AND tl.transfer_id=? ORDER BY tl.line_no""", a.tenant(), transferId)) {
+                WHERE tl.tenant_id=? AND in_company(tl.company_id) AND tl.transfer_id=? ORDER BY tl.line_no""", a.tenant(), transferId)) {
             var row = new LinkedHashMap<>(line);
             row.put("serials", s.db().queryForList("""
                                     SELECT u.serial_no FROM serial_transfer_units x

@@ -36,8 +36,8 @@ final class SubledgerBalances {
         var ledger = new HashMap<String, BigDecimal>();
         for (var r : named.queryForList("""
                 SELECT l.account,COALESCE(SUM(l.debit-l.credit),0) AS balance
-                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=:t AND e.posting_date<=:e AND l.account IN (:accounts)
+                FROM journal_lines l JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=:t AND in_company(l.company_id) AND e.posting_date<=:e AND l.account IN (:accounts)
                 GROUP BY l.account""", params(tenant, asOf).addValue("accounts", CONTROL_ACCOUNTS)))
             ledger.put(str(r, "account"), dec(r.get("balance")));
         return ledger;
@@ -70,29 +70,29 @@ final class SubledgerBalances {
     static Receivables receivables(NamedParameterJdbcTemplate named, MapSqlParameterSource p) {
         var r = named.queryForMap("""
                 SELECT COALESCE((SELECT SUM(gross_amount) FROM customer_invoices
-                                 WHERE tenant_id=:t AND posted_at IS NOT NULL AND invoice_date<=:e),0)
-                     - COALESCE((SELECT SUM(gross_amount) FROM customer_credit_notes WHERE tenant_id=:t AND credit_date<=:e),0)
-                     - COALESCE((SELECT SUM(amount) FROM customer_receipts WHERE tenant_id=:t AND receipt_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(customer_invoices.company_id) AND posted_at IS NOT NULL AND invoice_date<=:e),0)
+                     - COALESCE((SELECT SUM(gross_amount) FROM customer_credit_notes WHERE tenant_id=:t AND in_company(customer_credit_notes.company_id) AND credit_date<=:e),0)
+                     - COALESCE((SELECT SUM(amount) FROM customer_receipts WHERE tenant_id=:t AND in_company(customer_receipts.company_id) AND receipt_date<=:e),0)
                      + COALESCE((SELECT SUM(amount) FROM customer_receipts
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0)
-                     + COALESCE((SELECT SUM(amount) FROM customer_refunds WHERE tenant_id=:t AND refund_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(customer_receipts.company_id) AND status='REVERSED' AND reversed_on<=:e),0)
+                     + COALESCE((SELECT SUM(amount) FROM customer_refunds WHERE tenant_id=:t AND in_company(customer_refunds.company_id) AND refund_date<=:e),0)
                      - COALESCE((SELECT SUM(amount) FROM customer_refunds
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(customer_refunds.company_id) AND status='REVERSED' AND reversed_on<=:e),0)
                      - COALESCE((SELECT SUM(amount) FROM customer_write_offs
-                                 WHERE tenant_id=:t AND status IN ('POSTED','REVERSED') AND write_off_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(customer_write_offs.company_id) AND status IN ('POSTED','REVERSED') AND write_off_date<=:e),0)
                      + COALESCE((SELECT SUM(amount) FROM customer_write_offs
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversed_on<=:e),0) AS documents,
+                                 WHERE tenant_id=:t AND in_company(customer_write_offs.company_id) AND status='REVERSED' AND reversed_on<=:e),0) AS documents,
                        COALESCE((SELECT SUM(d.revenue_amount) FROM deliveries d
-                                 JOIN sales_orders so ON so.tenant_id=d.tenant_id AND so.id=d.sales_order_id
-                                 WHERE d.tenant_id=:t AND (d.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
+                                 JOIN sales_orders so ON so.tenant_id=d.tenant_id AND in_company(so.company_id) AND so.id=d.sales_order_id
+                                 WHERE d.tenant_id=:t AND in_company(d.company_id) AND (d.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
                      - COALESCE((SELECT SUM(x.credit_amount) FROM customer_returns x
-                                 JOIN sales_orders so ON so.tenant_id=x.tenant_id AND so.id=x.sales_order_id
-                                 WHERE x.tenant_id=:t AND (x.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
+                                 JOIN sales_orders so ON so.tenant_id=x.tenant_id AND in_company(so.company_id) AND so.id=x.sales_order_id
+                                 WHERE x.tenant_id=:t AND in_company(x.company_id) AND (x.created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
                      - COALESCE((SELECT SUM(delivered_net) FROM customer_invoices
-                                 WHERE tenant_id=:t AND posted_at IS NOT NULL AND invoice_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(customer_invoices.company_id) AND posted_at IS NOT NULL AND invoice_date<=:e),0)
                      + COALESCE((SELECT SUM(x.credit_amount) FROM customer_credit_notes cn
-                                 JOIN customer_returns x ON x.tenant_id=cn.tenant_id AND x.id=cn.return_id
-                                 WHERE cn.tenant_id=:t AND cn.credit_date<=:e),0) AS unbilled""", p);
+                                 JOIN customer_returns x ON x.tenant_id=cn.tenant_id AND in_company(x.company_id) AND x.id=cn.return_id
+                                 WHERE cn.tenant_id=:t AND in_company(cn.company_id) AND cn.credit_date<=:e),0) AS unbilled""", p);
         return new Receivables(dec(r.get("documents")), dec(r.get("unbilled")));
     }
 
@@ -114,29 +114,29 @@ final class SubledgerBalances {
 
     static Payables payables(NamedParameterJdbcTemplate named, MapSqlParameterSource p) {
         var r = named.queryForMap("""
-                SELECT COALESCE((SELECT SUM(total_amount) FROM supplier_invoices WHERE tenant_id=:t AND posting_date<=:e),0)
+                SELECT COALESCE((SELECT SUM(total_amount) FROM supplier_invoices WHERE tenant_id=:t AND in_company(supplier_invoices.company_id) AND posting_date<=:e),0)
                      - COALESCE((SELECT SUM(total_amount) FROM supplier_debit_notes
-                                 WHERE tenant_id=:t AND (created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(supplier_debit_notes.company_id) AND (created_at AT TIME ZONE 'Asia/Colombo')::date<=:e),0)
                      - COALESCE((SELECT SUM(applied_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status IN ('POSTED','REVERSED') AND payment_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(supplier_payments.company_id) AND status IN ('POSTED','REVERSED') AND payment_date<=:e),0)
                      - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='ADVANCE' AND amount>0 AND allocation_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(payable_allocations.company_id) AND source_type='ADVANCE' AND amount>0 AND allocation_date<=:e),0)
                      + COALESCE((SELECT SUM(reversal_ap_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversal_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(supplier_payments.company_id) AND status='REVERSED' AND reversal_date<=:e),0)
                      - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='WRITE_OFF' AND invoice_id IS NOT NULL
+                                 WHERE tenant_id=:t AND in_company(payable_allocations.company_id) AND source_type='WRITE_OFF' AND invoice_id IS NOT NULL
                                    AND allocation_date<=:e),0)
                      + COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='REFUND' AND debit_note_id IS NOT NULL
+                                 WHERE tenant_id=:t AND in_company(payable_allocations.company_id) AND source_type='REFUND' AND debit_note_id IS NOT NULL
                                    AND allocation_date<=:e),0) AS payables,
                        COALESCE((SELECT SUM(advance_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status IN ('POSTED','REVERSED') AND payment_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(supplier_payments.company_id) AND status IN ('POSTED','REVERSED') AND payment_date<=:e),0)
                      - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type='ADVANCE' AND amount>0 AND allocation_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(payable_allocations.company_id) AND source_type='ADVANCE' AND amount>0 AND allocation_date<=:e),0)
                      - COALESCE((SELECT SUM(reversal_advance_amount) FROM supplier_payments
-                                 WHERE tenant_id=:t AND status='REVERSED' AND reversal_date<=:e),0)
+                                 WHERE tenant_id=:t AND in_company(supplier_payments.company_id) AND status='REVERSED' AND reversal_date<=:e),0)
                      - COALESCE((SELECT SUM(amount) FROM payable_allocations
-                                 WHERE tenant_id=:t AND source_type IN ('REFUND','WRITE_OFF') AND payment_id IS NOT NULL
+                                 WHERE tenant_id=:t AND in_company(payable_allocations.company_id) AND source_type IN ('REFUND','WRITE_OFF') AND payment_id IS NOT NULL
                                    AND allocation_date<=:e),0) AS advances""", p);
         return new Payables(dec(r.get("payables")), dec(r.get("advances")));
     }
@@ -170,7 +170,7 @@ final class SubledgerBalances {
         for (var r : named.queryForList(
                 "SELECT CASE WHEN i.type='FINISHED_GOOD' THEN 'FG_INVENTORY' ELSE 'RAW_INVENTORY' END AS account,"
                         + " COALESCE(SUM(l.value_delta),0) AS value"
-                        + " FROM stock_ledger l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id "
+                        + " FROM stock_ledger l JOIN items i ON i.tenant_id=l.tenant_id AND in_company(l.company_id) AND i.id=l.item_id "
                         + STOCK_DATE_JOINS + " WHERE l.tenant_id=:t AND " + STOCK_DATE + "<=:e GROUP BY 1",
                 p)) split.put(str(r, "account"), dec(r.get("value")));
         return new Stock(

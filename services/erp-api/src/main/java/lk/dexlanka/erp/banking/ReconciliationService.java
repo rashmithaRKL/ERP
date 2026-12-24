@@ -291,7 +291,7 @@ public class ReconciliationService {
         LocalDate from = last == null ? BankingRules.opening(account) : last;
         return s.list("""
                         SELECT DISTINCT j.number FROM bank_statement_lines l
-                        JOIN manual_journals j ON j.tenant_id=l.tenant_id AND j.id=l.journal_id
+                        JOIN manual_journals j ON j.tenant_id=l.tenant_id AND in_company(j.company_id) AND j.id=l.journal_id
                         WHERE l.tenant_id=? AND l.bank_account_id=? AND l.txn_date>? AND l.txn_date<=?
                           AND j.created_by=? AND j.status='POSTED'
                         ORDER BY j.number""", a.tenant(), account.get("id"), from, end, userId).stream()

@@ -20,8 +20,8 @@ public class SourcingQuery {
     static final String WAREHOUSE_STOCK = """
             LEFT JOIN LATERAL (
                 SELECT COALESCE(SUM(b.quantity),0) AS on_hand,COALESCE(SUM(b.reserved),0) AS reserved
-                FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                WHERE lt.tenant_id=l.tenant_id AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
+                FROM lots lt JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                WHERE lt.tenant_id=l.tenant_id AND in_company(lt.company_id) AND lt.item_id=l.item_id AND lt.warehouse_id=l.warehouse_id
                   AND lt.status IN ('RELEASED','QUARANTINE')) st ON true
             """;
 
@@ -66,8 +66,8 @@ public class SourcingQuery {
                 LEFT JOIN LATERAL (
                     SELECT l.unit_cost,l.unit,po.created_at,po.number
                     FROM purchase_order_lines l
-                    JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND po.id=l.purchase_order_id
-                    WHERE l.tenant_id=s.tenant_id AND l.item_id=s.item_id AND po.supplier_id=s.supplier_id
+                    JOIN purchase_orders po ON po.tenant_id=l.tenant_id AND in_company(po.company_id) AND po.id=l.purchase_order_id
+                    WHERE l.tenant_id=s.tenant_id AND in_company(l.company_id) AND l.item_id=s.item_id AND po.supplier_id=s.supplier_id
                       AND po.status NOT IN ('DRAFT','CANCELLED')
                     ORDER BY po.created_at DESC,po.id DESC,l.line_no LIMIT 1) lp ON true
                 WHERE s.tenant_id=? AND s.item_id=?
@@ -85,8 +85,8 @@ public class SourcingQuery {
         out.put("substitutes", s.list("""
                 SELECT x.id,x.substitute_item_id,i.sku,i.name,i.uom,x.priority,x.notes,i.lifecycle_status,i.active,
                        COALESCE((SELECT SUM(b.quantity-b.reserved) FROM lots lt
-                                 JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND b.lot_id=lt.id
-                                 WHERE lt.tenant_id=x.tenant_id AND lt.item_id=x.substitute_item_id
+                                 JOIN stock_balances b ON b.tenant_id=lt.tenant_id AND in_company(b.company_id) AND b.lot_id=lt.id
+                                 WHERE lt.tenant_id=x.tenant_id AND in_company(lt.company_id) AND lt.item_id=x.substitute_item_id
                                    AND lt.status='RELEASED'),0) AS available
                 FROM item_substitutes x
                 JOIN items i ON i.tenant_id=x.tenant_id AND i.id=x.substitute_item_id

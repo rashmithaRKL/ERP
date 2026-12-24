@@ -258,8 +258,8 @@ public class AnnualStatementsQuery {
         var out = new HashMap<String, BigDecimal>();
         for (var r : s.list("""
                 SELECT l.account,SUM(l.debit-l.credit) AS balance FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=? AND e.posting_date<=? GROUP BY l.account""", a.tenant(), date)) out.put(str(r, "account"), dec(r.get("balance")));
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND e.posting_date<=? GROUP BY l.account""", a.tenant(), date)) out.put(str(r, "account"), dec(r.get("balance")));
         return out;
     }
 
@@ -268,8 +268,8 @@ public class AnnualStatementsQuery {
         var out = new HashMap<String, BigDecimal>();
         for (var r : s.list("""
                 SELECT l.account,SUM(l.debit-l.credit) AS movement FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
-                WHERE l.tenant_id=? AND e.posting_date BETWEEN ? AND ? AND""" + YearEndQuery.NOT_CLOSING + """
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND e.posting_date BETWEEN ? AND ? AND""" + YearEndQuery.NOT_CLOSING + """
                 GROUP BY l.account""", a.tenant(), y.start(), y.end()))
             out.put(str(r, "account"), dec(r.get("movement")));
         return out;

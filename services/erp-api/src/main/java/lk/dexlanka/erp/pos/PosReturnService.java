@@ -557,7 +557,7 @@ public class PosReturnService {
         var byComponent = new LinkedHashMap<String, List<Map<String, Object>>>();
         for (var lot : s.list("""
                 SELECT sl.*,l.item_id,i.type AS item_type FROM pos_sale_line_lots sl
-                JOIN lots l ON l.tenant_id=sl.tenant_id AND l.id=sl.lot_id
+                JOIN lots l ON l.tenant_id=sl.tenant_id AND in_company(l.company_id) AND l.id=sl.lot_id
                 JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id
                 WHERE sl.tenant_id=? AND sl.sale_line_id=? ORDER BY sl.id FOR UPDATE OF sl""", a.tenant(), d.saleLine.get("id")))
             byComponent

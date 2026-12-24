@@ -613,10 +613,10 @@ public class StatementsQuery {
         var closing = s.list("""
                 SELECT g.id,SUM(l.debit-l.credit) AS amount
                 FROM journal_lines l
-                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND e.id=l.entry_id
+                JOIN journal_entries e ON e.tenant_id=l.tenant_id AND in_company(e.company_id) AND e.id=l.entry_id
                 JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
-                WHERE l.tenant_id=? AND e.posting_date BETWEEN ? AND ?
-                  AND EXISTS (SELECT 1 FROM journal_entries c WHERE c.tenant_id=e.tenant_id AND c.source='CLOSING'
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND e.posting_date BETWEEN ? AND ?
+                  AND EXISTS (SELECT 1 FROM journal_entries c WHERE c.tenant_id=e.tenant_id AND in_company(c.company_id) AND c.source='CLOSING'
                               AND (c.id=e.id OR c.id=e.reverses_entry_id))
                 GROUP BY g.id""", a.tenant(), from, to);
         if (closing.isEmpty()) return movements;
