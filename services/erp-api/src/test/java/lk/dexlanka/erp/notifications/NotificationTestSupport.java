@@ -55,6 +55,21 @@ public final class NotificationTestSupport {
         return NotificationHooks.money(amount);
     }
 
+    /** Runs the CakeRBakers notifications demo seed as a demo start would ({@code app.demo=true}). */
+    public static void runDemoSeed(ApplicationContext context) {
+        new NotificationDemoSeed(
+                        context.getBean(lk.dexlanka.erp.platform.Store.class),
+                        true,
+                        context.getBean(lk.dexlanka.erp.platform.WorkspaceLookup.class),
+                        context.getBean(NotificationChannels.class),
+                        context.getBean(NotificationService.class),
+                        context.getBean(NotificationQueue.class),
+                        context.getBean(NotificationSendJob.class),
+                        context.getBean(NotificationDailyJob.class),
+                        context.getBean(PlatformTransactionManager.class))
+                .run(null);
+    }
+
     /** Sends a queued message now, in its workspace and a transaction. */
     public static void send(ApplicationContext context, String tenant, String messageId) {
         var job = context.getBean(NotificationSendJob.class);
