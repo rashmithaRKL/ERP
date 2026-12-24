@@ -114,7 +114,10 @@ the property. The accounts keep their passwords; the owner hands them out. The p
 session cookie has no `max-age`, so it ends with the browser (`DemoAccountsTest`, `signIn.test.tsx`,
 `ProfileDialog.test.tsx`). The public repository publishes the sample passwords, so `app.demo.passwords.operator`, `.admin`,
 `.cakerbakers-owner`, `.cakerbakers-cashier`, `.cakerbakers-accounts` (12+ characters) and `.cakerbakers-pin` (6 digits)
-replace them at every start, also on an existing demo database (README, "Private demo passwords").
+replace them at every start, also on an existing demo database (README, "Private demo passwords"). Only the sample
+sign-ins listed in `app.demo.sample-accounts` (default `cakerbakers-owner`) work; every other one still on a sample
+password gets a random password and a session-version bump at start, and the operator needs a private password to be
+listed at all (README, "Which sample sign-ins work").
 
 Hosted deployments can serve a public read-only demo on a separate database and hostname alongside private client
 workspaces. Operators can apply a starter package at provisioning and set each workspace's logo and accent.

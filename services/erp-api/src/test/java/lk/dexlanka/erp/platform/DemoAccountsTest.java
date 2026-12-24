@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.operations.BuildVersion;
 import org.junit.jupiter.api.Test;
@@ -141,7 +145,7 @@ class DemoAccountsTest extends IntegrationTestBase {
         var op = OperatorFixture.operator(s.db(), passwords.encode("demo-accounts-operator-password"));
         String operatorRow = "SELECT email,password_hash,session_version FROM platform_operators WHERE id=?";
         var operatorBefore = row(operatorRow, op.id());
-        var accounts = new DemoAccounts(s, passwords);
+        var accounts = new DemoAccounts(s, passwords, DemoAccounts.Overrides.NONE, Set.of("admin"));
 
         accounts.apply("no-such-operator", tenant, admin.id());
         String userRow = "SELECT password_hash,must_change_password,session_version FROM users WHERE id=?";
@@ -177,7 +181,8 @@ class DemoAccountsTest extends IntegrationTestBase {
         String userRow = "SELECT password_hash,must_change_password,session_version FROM users WHERE id=?";
 
         // Unset: the committed default, as before.
-        new DemoAccounts(s, passwords, DemoAccounts.Overrides.NONE).apply("no-such-operator", tenant, admin.id());
+        new DemoAccounts(s, passwords, DemoAccounts.Overrides.NONE, Set.of("admin"))
+                .apply("no-such-operator", tenant, admin.id());
         assertThat(passwords.matches(DemoAccounts.ADMIN_PASSWORD, str(row(userRow, admin.id()), "password_hash")))
                 .isTrue();
 
@@ -185,8 +190,8 @@ class DemoAccountsTest extends IntegrationTestBase {
         // working.
         String secret = "Private-Demo-Admin-7f3c";
         var before = row(userRow, admin.id());
-        var overridden =
-                new DemoAccounts(s, passwords, new DemoAccounts.Overrides(null, secret, null, null, null, null));
+        var overridden = new DemoAccounts(
+                s, passwords, new DemoAccounts.Overrides(null, secret, null, null, null, null), Set.of("admin"));
         overridden.apply("no-such-operator", tenant, admin.id());
         var after = row(userRow, admin.id());
         assertThat(passwords.matches(secret, str(after, "password_hash"))).isTrue();
@@ -229,7 +234,7 @@ class DemoAccountsTest extends IntegrationTestBase {
                     .hasMessageNotContaining(pin);
         var good = new DemoAccounts.Overrides("Operator-Override-1", null, null, null, null, "482916");
         assertThat(good.toString()).doesNotContain("Operator-Override-1", "482916");
-        assertThat(new DemoAccounts(s, passwords, good).clientPin()).isEqualTo("482916");
+        assertThat(new DemoAccounts(s, passwords, good, Set.of()).clientPin()).isEqualTo("482916");
         assertThat(new DemoAccounts(s, passwords).clientPin()).isEqualTo("560731");
         new ApplicationContextRunner()
                 .withBean(Store.class, () -> mock(Store.class))
@@ -239,12 +244,82 @@ class DemoAccountsTest extends IntegrationTestBase {
                 .run(c -> assertThat(c.getBean(DemoAccounts.class).clientPin()).isEqualTo("482916"));
     }
 
+    private void refused(String email, String password) throws Exception {
+        var random = ThreadLocalRandom.current();
+        String address = "10." + random.nextInt(256) + "." + random.nextInt(256) + "." + random.nextInt(1, 255);
+        mvc.perform(post("/api/auth/login")
+                        .with(csrf())
+                        .with(request -> {
+                            request.setRemoteAddr(address);
+                            return request;
+                        })
+                        .param("email", email)
+                        .param("password", password))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void onlyTheListedSampleSignInsWorkAndTheOthersAreDisabledWithTheirSessions() throws Exception {
+        assertThat(DemoAccounts.enabled(null)).isEmpty();
+        assertThat(DemoAccounts.enabled(DemoAccounts.DEFAULT_ENABLED)).containsExactly("cakerbakers-owner");
+        assertThat(DemoAccounts.enabled(" admin , CakeRBakers-Cashier,")).containsOnly("admin", "cakerbakers-cashier");
+        assertThatThrownBy(() -> DemoAccounts.enabled("admin,root"))
+                .hasMessageContaining("app.demo.sample-accounts")
+                .hasMessageContaining("root");
+        // The operator needs a private password: the committed one never works.
+        assertThatThrownBy(() -> new DemoAccounts(s, passwords, DemoAccounts.Overrides.NONE, Set.of("operator")))
+                .hasMessageContaining("app.demo.passwords.operator");
+
+        var tenant = createTenant("Demo disabled sample").id();
+        var admin = createUser(tenant, "ADMIN");
+        String userRow = "SELECT password_hash,session_version FROM users WHERE id=?";
+        var listed = new DemoAccounts(s, passwords, DemoAccounts.Overrides.NONE, Set.of("admin"));
+        listed.apply("no-such-operator", tenant, admin.id());
+        var session = login(admin.email(), DemoAccounts.ADMIN_PASSWORD);
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
+        long version = ((Number) row(userRow, admin.id()).get("session_version")).longValue();
+
+        // The default (only the CakeRBakers owner): the next start disables it on this existing database.
+        var shared = new DemoAccounts(s, passwords);
+        shared.apply("no-such-operator", tenant, admin.id());
+        var disabled = row(userRow, admin.id());
+        assertThat(passwords.matches(DemoAccounts.ADMIN_PASSWORD, str(disabled, "password_hash")))
+                .isFalse();
+        assertThat(((Number) disabled.get("session_version")).longValue()).isGreaterThan(version);
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
+        refused(admin.email(), DemoAccounts.ADMIN_PASSWORD);
+        assertThat(shared.describe()).isEmpty();
+        assertThat(count("SELECT count(*) FROM users WHERE id=? AND active", admin.id()))
+                .isEqualTo(1);
+
+        // Listed again: back on its password.
+        listed.apply("no-such-operator", tenant, admin.id());
+        login(admin.email(), DemoAccounts.ADMIN_PASSWORD);
+
+        // The operator is disabled the same way when it is not listed.
+        var op = OperatorFixture.operator(s.db(), passwords.encode(DemoAccounts.OPERATOR_PASSWORD));
+        String opRow = "SELECT password_hash,session_version FROM platform_operators WHERE id=?";
+        long opVersion = ((Number) row(opRow, op.id()).get("session_version")).longValue();
+        try {
+            shared.apply(op.id(), "no-such-tenant", "no-such-user");
+            var after = row(opRow, op.id());
+            assertThat(passwords.matches(DemoAccounts.OPERATOR_PASSWORD, str(after, "password_hash")))
+                    .isFalse();
+            assertThat(((Number) after.get("session_version")).longValue()).isGreaterThan(opVersion);
+            assertThat(shared.describe()).isEmpty();
+        } finally {
+            OperatorFixture.operator(s.db(), passwords.encode("unused"));
+        }
+    }
+
     @Test
     void outsideTheDemoTheSampleOperatorPasswordStillNeedsTwoStepSignIn() throws Exception {
         var op = OperatorFixture.operator(s.db(), passwords.encode("demo-accounts-operator-password"));
         String email = op.email();
+        String secret = "Private-Operator-Pass-42";
         try {
-            var accounts = new DemoAccounts(s, passwords);
+            var accounts = new DemoAccounts(
+                    s, passwords, new DemoAccounts.Overrides(secret, null, null, null, null, null), Set.of("operator"));
             accounts.apply(op.id(), "no-such-tenant", "no-such-user");
             assertThat(str(row("SELECT email FROM platform_operators WHERE id=?", op.id()), "email"))
                     .isEqualTo(DemoAccounts.OPERATOR_EMAIL);
@@ -252,8 +327,10 @@ class DemoAccountsTest extends IntegrationTestBase {
                     .singleElement()
                     .satisfies(account -> assertThat(account.get("role")).isEqualTo("platform"));
 
-            var result = mvc.perform(OperatorHardeningTest.signInRequest(
-                                    DemoAccounts.OPERATOR_EMAIL, DemoAccounts.OPERATOR_PASSWORD)
+            mvc.perform(OperatorHardeningTest.signInRequest(DemoAccounts.OPERATOR_EMAIL, DemoAccounts.OPERATOR_PASSWORD)
+                            .with(OperatorHardeningTest.anywhere()))
+                    .andExpect(status().isUnauthorized());
+            var result = mvc.perform(OperatorHardeningTest.signInRequest(DemoAccounts.OPERATOR_EMAIL, secret)
                             .with(OperatorHardeningTest.anywhere()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.kind").value("OPERATOR"))

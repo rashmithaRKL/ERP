@@ -2,8 +2,11 @@ package lk.dexlanka.erp.platform;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
@@ -38,13 +41,21 @@ import org.springframework.transaction.annotation.Transactional;
  * .cakerbakers-cashier}, {@code .cakerbakers-accounts} (at least 12 characters) and {@code .cakerbakers-pin} (6 digits);
  * env {@code APP_DEMO_PASSWORDS_OPERATOR} and so on. A set value is applied at every start, also on an existing demo
  * database, exactly like the defaults; an unset one keeps the committed default. The values are never logged.
+ *
+ * <p>Only the sample sign-ins named in {@code app.demo.sample-accounts} ({@code APP_DEMO_SAMPLE_ACCOUNTS}; default
+ * {@value #DEFAULT_ENABLED}, of {@link #KEYS}) work. At every start, also on an existing database, every other one that
+ * still opens with its committed (or overridden) password gets a random, unknown password hash and a session version
+ * bump, so that password stops working and its sessions end; the users stay (seeds and history reference them, and they still act as staff in the seeded data). The operator
+ * is enabled only together with a private {@code app.demo.passwords.operator}: its committed password never works.
  */
 @Component
 @ConditionalOnExpression("${app.demo:false} and !${app.hosted-demo:false}")
 @Order(DemoSeed.ORDER + 2)
 public class DemoAccounts implements ApplicationRunner {
     static final String OPERATOR_EMAIL = OperatorBootstrap.DEMO_EMAIL;
+    /** The committed super-admin password: published, so never accepted (the operator needs a private one). */
     static final String OPERATOR_PASSWORD = "DexDemo-SuperAdmin-2026";
+
     static final String ADMIN_PASSWORD = "DexDemo-Admin-2026";
 
     /** The sample client workspace ({@code tenants.name}), also the panel's client label. */
@@ -61,6 +72,27 @@ public class DemoAccounts implements ApplicationRunner {
             new ClientAccount("cakerbakers-owner", "Owner (administrator)", CLIENT_OWNER_EMAIL, "CakeR-Owner-2026"),
             new ClientAccount("cakerbakers-cashier", "Cashier", CLIENT_CASHIER_EMAIL, "CakeR-Cashier-2026"),
             new ClientAccount("cakerbakers-accounts", "Accountant", CLIENT_ACCOUNTS_EMAIL, "CakeR-Accounts-2026"));
+
+    /** The sample sign-ins {@code app.demo.sample-accounts} can name. */
+    public static final List<String> KEYS =
+            List.of("operator", "admin", "cakerbakers-owner", "cakerbakers-cashier", "cakerbakers-accounts");
+
+    /** The shared client demo keeps only the shop owner's sign-in. */
+    public static final String DEFAULT_ENABLED = "cakerbakers-owner";
+
+    /** Parses {@code app.demo.sample-accounts}: a comma list of {@link #KEYS}; empty enables none. */
+    public static Set<String> enabled(String list) {
+        var result = new LinkedHashSet<String>();
+        for (String part : (list == null ? "" : list).split(",")) {
+            String key = part.strip().toLowerCase(Locale.ROOT);
+            if (key.isEmpty()) continue;
+            if (!KEYS.contains(key))
+                throw new IllegalStateException(
+                        "app.demo.sample-accounts names an unknown sample account '" + key + "'; use " + KEYS);
+            result.add(key);
+        }
+        return Set.copyOf(result);
+    }
 
     /** The client owner's committed supervisor PIN (the seed sets it; {@code pos.CakeRBakersDemoSeed#PIN}). */
     static final String CLIENT_PIN = "560731";
@@ -113,6 +145,7 @@ public class DemoAccounts implements ApplicationRunner {
     private final String adminPassword;
     private final List<ClientAccount> clientAccounts;
     private final String pinOverride;
+    private final Set<String> enabled;
     /** The accounts and sample password hashes set or confirmed at start, so the page's list needs no hashing. */
     private volatile List<String> operator;
 
@@ -122,7 +155,7 @@ public class DemoAccounts implements ApplicationRunner {
     private volatile List<List<String>> clients = List.of();
 
     public DemoAccounts(Store s, PasswordEncoder passwords) {
-        this(s, passwords, Overrides.NONE);
+        this(s, passwords, Overrides.NONE, enabled(DEFAULT_ENABLED));
     }
 
     @Autowired
@@ -134,14 +167,19 @@ public class DemoAccounts implements ApplicationRunner {
             @Value("${app.demo.passwords.cakerbakers-owner:}") String owner,
             @Value("${app.demo.passwords.cakerbakers-cashier:}") String cashier,
             @Value("${app.demo.passwords.cakerbakers-accounts:}") String accounts,
-            @Value("${app.demo.passwords.cakerbakers-pin:}") String pin) {
-        this(s, passwords, new Overrides(operator, admin, owner, cashier, accounts, pin));
+            @Value("${app.demo.passwords.cakerbakers-pin:}") String pin,
+            @Value("${app.demo.sample-accounts:" + DEFAULT_ENABLED + "}") String sampleAccounts) {
+        this(s, passwords, new Overrides(operator, admin, owner, cashier, accounts, pin), enabled(sampleAccounts));
     }
 
-    public DemoAccounts(Store s, PasswordEncoder passwords, Overrides overrides) {
+    public DemoAccounts(Store s, PasswordEncoder passwords, Overrides overrides, Set<String> enabled) {
+        if (enabled.contains("operator") && overrides.operator() == null)
+            throw new IllegalStateException("app.demo.sample-accounts lists operator, which also needs a private"
+                    + " app.demo.passwords.operator: the committed super-admin password never works");
         this.s = s;
         this.passwords = passwords;
-        this.operatorPassword = overrides.operator() != null ? overrides.operator() : OPERATOR_PASSWORD;
+        this.enabled = Set.copyOf(enabled);
+        this.operatorPassword = overrides.operator();
         this.adminPassword = overrides.admin() != null ? overrides.admin() : ADMIN_PASSWORD;
         var replaced = new String[] {overrides.owner(), overrides.cashier(), overrides.accounts()};
         var list = new ArrayList<ClientAccount>();
@@ -176,7 +214,8 @@ public class DemoAccounts implements ApplicationRunner {
     @Transactional
     public void applyClient() {
         var result = new ArrayList<List<String>>();
-        for (var account : clientAccounts) {
+        for (int i = 0; i < clientAccounts.size(); i++) {
+            var account = clientAccounts.get(i);
             var rows = s.list("""
                     SELECT u.id,u.tenant_id,u.password_hash,u.must_change_password
                     FROM users u JOIN tenants t ON t.id=u.tenant_id
@@ -188,6 +227,12 @@ public class DemoAccounts implements ApplicationRunner {
             var row = rows.getFirst();
             String tenant = String.valueOf(row.get("tenant_id"));
             String id = String.valueOf(row.get("id"));
+            if (pinOverride != null && CLIENT_OWNER_EMAIL.equals(account.email())) applyPin(tenant, id);
+            if (!enabled.contains(account.role())) {
+                if (known(hash(row), CLIENT_ACCOUNTS.get(i).password(), account.password())) disableUser(tenant, id);
+                result.add(null);
+                continue;
+            }
             String hash = hash(row);
             if (Boolean.TRUE.equals(row.get("must_change_password")) || !passwords.matches(account.password(), hash)) {
                 hash = passwords.encode(account.password());
@@ -197,9 +242,26 @@ public class DemoAccounts implements ApplicationRunner {
                         WHERE tenant_id=? AND id=?""", hash, tenant, id);
             }
             result.add(List.of(tenant, id, hash));
-            if (pinOverride != null && CLIENT_OWNER_EMAIL.equals(account.email())) applyPin(tenant, id);
         }
         this.clients = java.util.Collections.unmodifiableList(result);
+    }
+
+    /**
+     * Whether {@code hash} still opens with the committed or the overridden password. A sample sign-in that is not
+     * enabled is disabled only then, so a database whose account never had (or no longer has) a sample password keeps
+     * its session version, and a restart changes nothing.
+     */
+    private boolean known(String hash, String committed, String effective) {
+        return passwords.matches(committed, hash)
+                || (effective != null && !effective.equals(committed) && passwords.matches(effective, hash));
+    }
+
+    /** A sample sign-in that is not enabled: an unknown password, and its sessions end. */
+    private void disableUser(String tenant, String id) {
+        s.db().update("""
+                UPDATE users
+                SET password_hash=?,password_changed_at=now(),session_version=session_version+1,updated_at=now()
+                WHERE tenant_id=? AND id=?""", passwords.encode(Store.id() + Store.id()), tenant, id);
     }
 
     /** An overridden owner PIN replaces the one the seed set (an existing demo database); before the seed, nothing. */
@@ -215,8 +277,8 @@ public class DemoAccounts implements ApplicationRunner {
     }
 
     /**
-     * Sets the sample sign-ins of the operator {@code operatorId} and the user {@code adminId} when they exist. Runs at
-     * start, before any session, so the session versions stay (the demo's persona sessions and seeds keep working).
+     * Sets the sample sign-ins of the operator {@code operatorId} and the user {@code adminId} when they exist and are
+     * enabled (session versions stay), and disables them otherwise. Runs at start, before any session.
      */
     void apply(String operatorId, String adminTenant, String adminId) {
         s.lockPlatform();
@@ -224,7 +286,13 @@ public class DemoAccounts implements ApplicationRunner {
         this.admin = null;
         var operator = s.list(
                 "SELECT email,password_hash FROM platform_operators WHERE id=? AND retired_at IS NULL", operatorId);
-        if (!operator.isEmpty()) {
+        if (!operator.isEmpty() && !enabled.contains("operator")) {
+            if (known(hash(operator.getFirst()), OPERATOR_PASSWORD, operatorPassword))
+                s.db().update("""
+                    UPDATE platform_operators
+                    SET password_hash=?,password_changed_at=now(),session_version=session_version+1,updated_at=now()
+                    WHERE id=?""", passwords.encode(Store.id() + Store.id()), operatorId);
+        } else if (!operator.isEmpty()) {
             String hash = hash(operator.getFirst());
             if (!OPERATOR_EMAIL.equals(operator.getFirst().get("email"))
                     || !passwords.matches(operatorPassword, hash)) {
@@ -240,7 +308,9 @@ public class DemoAccounts implements ApplicationRunner {
                 "SELECT password_hash,must_change_password FROM users WHERE tenant_id=? AND id=?",
                 adminTenant,
                 adminId);
-        if (!admin.isEmpty()) {
+        if (!admin.isEmpty() && !enabled.contains("admin")) {
+            if (known(hash(admin.getFirst()), ADMIN_PASSWORD, adminPassword)) disableUser(adminTenant, adminId);
+        } else if (!admin.isEmpty()) {
             String hash = hash(admin.getFirst());
             if (Boolean.TRUE.equals(admin.getFirst().get("must_change_password"))
                     || !passwords.matches(adminPassword, hash)) {
