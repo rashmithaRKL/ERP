@@ -61,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Demo profile only (never the hosted demo). Two transactions: the workspace and its users (skipped once the owner
  * exists), then the data (skipped once any {@code demo-cakerbakers-} key exists in the workspace or today's period is
- * closed).
+ * closed). {@link CakeRBakersDayRollover} carries the till over to each new day.
  */
 @Component
 @Profile("!hosted-demo")
