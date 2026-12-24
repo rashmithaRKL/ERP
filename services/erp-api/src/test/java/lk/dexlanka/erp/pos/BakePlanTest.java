@@ -1,7 +1,6 @@
 package lk.dexlanka.erp.pos;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -17,8 +16,6 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /**
  * V125 bake plan and recipe margins through the API, on the POS fixture (a till, VAT-inclusive prices, cake orders):
@@ -129,7 +126,7 @@ class BakePlanTest extends PosTestSupport {
                 .isEqualByComparingTo("18");
 
         // A Poya day on the calendar lifts the day's forecast.
-        putJson(
+        post(
                         manager,
                         "/api/bakery/calendar",
                         new BakeryCommands.CalendarDay(day.toString(), "POYA", "Poya", bd("1.5")))
@@ -389,13 +386,13 @@ class BakePlanTest extends PosTestSupport {
         String shortEats = id();
         update("INSERT INTO item_categories(id,tenant_id,name) VALUES(?,?,'Short eats')", shortEats, t.id());
         update("UPDATE items SET category_id=? WHERE tenant_id=? AND id=?", shortEats, t.id(), bun);
-        putJson(finance, "/api/bakery/margin-thresholds", new BakeryCommands.CategoryThreshold(shortEats, bd("80")))
+        post(finance, "/api/bakery/margin-thresholds", new BakeryCommands.CategoryThreshold(shortEats, bd("80")))
                 .andExpect(status().isOk());
         var bunAlert =
                 row("SELECT item_id,threshold_pct FROM margin_alerts WHERE tenant_id=? AND status='OPEN'", t.id());
         assertThat(bunAlert).containsEntry("item_id", bun);
         assertThat(dec(bunAlert.get("threshold_pct"))).isEqualByComparingTo("80");
-        putJson(finance, "/api/bakery/margin-thresholds", new BakeryCommands.CategoryThreshold(shortEats, null))
+        post(finance, "/api/bakery/margin-thresholds", new BakeryCommands.CategoryThreshold(shortEats, null))
                 .andExpect(status().isOk());
         assertThat(count("SELECT count(*) FROM margin_alerts WHERE tenant_id=? AND status='OPEN'", t.id()))
                 .isZero();
@@ -439,7 +436,7 @@ class BakePlanTest extends PosTestSupport {
         query(finance, MARGINS).andExpect(status().isOk());
         query(finance, RECIPES).andExpect(status().isOk());
         post(finance, PLANS, confirm(day, 1, cake, "1", bun, "10")).andExpect(status().isForbidden());
-        putJson(manager, RECIPES, recipeCommand(bun, "40", null, "0", "0", null, "", true, "flour 1"))
+        post(manager, RECIPES, recipeCommand(bun, "40", null, "0", "0", null, "", true, "flour 1"))
                 .andExpect(status().isForbidden());
         post(manager, PRICES, new BakeryCommands.IngredientPrice(flour, bd("1"), null, null))
                 .andExpect(status().isForbidden());
@@ -459,7 +456,7 @@ class BakePlanTest extends PosTestSupport {
         assertThat(list(get(stranger, MARGINS), "products")).isEmpty();
 
         // A recipe cannot use itself, even through a product made from it.
-        putJson(planner, RECIPES, recipeCommand(sponge, "1", null, "0", "0", null, "", false, "cake 1"))
+        post(planner, RECIPES, recipeCommand(sponge, "1", null, "0", "0", null, "", false, "cake 1"))
                 .andExpect(status().isConflict());
         // The plan belongs to the workspace's primary company; cancelling it frees the day.
         assertThat(row("SELECT company_id FROM bake_plans WHERE id=?", plan)).containsEntry("company_id", t.id());
@@ -490,7 +487,7 @@ class BakePlanTest extends PosTestSupport {
             boolean planned,
             String... lines)
             throws Exception {
-        putJson(
+        post(
                         planner,
                         RECIPES,
                         recipeCommand(product, batch, roundTo, labour, overhead, shelfLife, section, planned, lines))
@@ -543,15 +540,6 @@ class BakePlanTest extends PosTestSupport {
         for (int i = 0; i + 1 < itemQuantity.length; i += 2)
             lines.add(new BakeryCommands.PlanLine(itemQuantity[i], new BigDecimal(itemQuantity[i + 1])));
         return new BakeryCommands.ConfirmPlan(day, null, "Test plan", lines, version);
-    }
-
-    private ResultActions putJson(Actor a, String path, Object body) throws Exception {
-        return mvc.perform(MockMvcRequestBuilders.put(path)
-                .with(csrf())
-                .with(as(a))
-                .header("Idempotency-Key", id())
-                .contentType("application/json")
-                .content(toJson(body)));
     }
 
     private static Map<String, Object> byItem(List<Map<String, Object>> rows, String item) {

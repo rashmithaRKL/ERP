@@ -6,11 +6,9 @@ import java.util.List;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -106,7 +104,7 @@ class BakeryController {
         return query.recipes(Actor.of(a));
     }
 
-    @PutMapping("/recipes")
+    @PostMapping("/recipes")
     Map<String, Object> saveRecipe(
             Authentication a,
             @Valid @RequestBody BakeryCommands.Recipe body,
@@ -114,7 +112,7 @@ class BakeryController {
         return bakery.saveRecipe(Actor.of(a), body, key);
     }
 
-    @DeleteMapping("/recipes/{itemId}")
+    @PostMapping("/recipes/{itemId}/remove")
     Map<String, Object> removeRecipe(
             Authentication a, @PathVariable String itemId, @RequestHeader("Idempotency-Key") String key) {
         return bakery.removeRecipe(Actor.of(a), itemId, key);
@@ -126,7 +124,7 @@ class BakeryController {
         return query.calendar(Actor.of(a), from, to);
     }
 
-    @PutMapping("/calendar")
+    @PostMapping("/calendar")
     Map<String, Object> saveDay(
             Authentication a,
             @Valid @RequestBody BakeryCommands.CalendarDay body,
@@ -134,7 +132,7 @@ class BakeryController {
         return bakery.saveDay(Actor.of(a), body, key);
     }
 
-    @DeleteMapping("/calendar/{date}")
+    @PostMapping("/calendar/{date}/remove")
     Map<String, Object> removeDay(
             Authentication a, @PathVariable String date, @RequestHeader("Idempotency-Key") String key) {
         return bakery.removeDay(Actor.of(a), date, key);
@@ -145,7 +143,7 @@ class BakeryController {
         return query.settings(Actor.of(a));
     }
 
-    @PutMapping("/settings")
+    @PostMapping("/settings")
     Map<String, Object> saveSettings(
             Authentication a,
             @Valid @RequestBody BakeryCommands.Settings body,
@@ -191,7 +189,7 @@ class BakeryController {
         return bakery.recordPrice(Actor.of(a), body, key);
     }
 
-    @PutMapping("/margin-thresholds")
+    @PostMapping("/margin-thresholds")
     Map<String, Object> saveThreshold(
             Authentication a,
             @Valid @RequestBody BakeryCommands.CategoryThreshold body,
