@@ -342,6 +342,9 @@ p.pos-sale-more { cursor: default; }
    windows under 600 px tall keep the stacked, scrolling layout above with its pinned pay bar. Other POS sections
    (no `.pos-sale` on screen) keep normal page scrolling. */
 @media (min-width: 600px) and (min-height: 600px) {
+  /* The fixed sidebar's long POS menu otherwise still lets the document scroll. */
+  html:has(.pos-sale), body:has(.pos-sale) { overflow: hidden; height: 100%; }
+  .app-shell:has(.pos-sale) > .sidebar { overflow: hidden; }
   .app-shell > .main-shell:has(> main .pos-sale) {
     display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0;
   }
