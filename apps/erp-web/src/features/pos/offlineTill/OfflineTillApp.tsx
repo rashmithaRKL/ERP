@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LockKeyhole, Search, WifiOff } from 'lucide-react';
 import type { Row } from '../../../lib/api';
@@ -158,7 +158,13 @@ function OfflineCounter({
   onLock: () => void;
   onExit: () => void;
 }) {
-  const [cart, setCart] = useState<Cart>(emptyCart);
+  const [cart, setCartState] = useState<Cart>(emptyCart);
+  // Scans resolve asynchronously: each one adds to the latest cart, not the one its render saw.
+  const cartRef = useRef(cart);
+  const setCart = (next: Cart) => {
+    cartRef.current = next;
+    setCartState(next);
+  };
   const [query, setQuery] = useState('');
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -193,25 +199,27 @@ function OfflineCounter({
     const entry = toEntry(row);
     if (entry.openPrice) return setError(`${entry.description} has an open price: sell it on the full till.`);
     if (unitSerial) {
-      const added = addUnitToCart(cart, entry, unitSerial);
+      const added = addUnitToCart(cartRef.current, entry, unitSerial);
       if (added.problem) return setError(added.problem);
       return setCart(added.cart);
     }
     if (entry.serialTracked)
       return setError(`Scan the code on the ${entry.description} itself (each one sells once).`);
-    setCart(addToCart(cart, entry, quantity ?? '1'));
+    setCart(addToCart(cartRef.current, entry, quantity ?? '1'));
   }
 
   async function scan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const { quantity, rest } = splitQuantity(query);
     if (!rest) return;
+    // Cleared at once: the next scan may arrive before this lookup answers.
+    const only = results.length === 1 ? results[0] : null;
+    setQuery('');
     const found = await till.lookup(rest);
     if ('problem' in found) {
-      if (results.length === 1) add(results[0], undefined, quantity);
+      if (only) add(only, undefined, quantity);
       else setError(found.problem);
     } else add(found.row, found.unitSerial, quantity);
-    setQuery('');
   }
 
   async function pay(tenders: TenderDraft[]) {

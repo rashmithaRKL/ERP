@@ -23,7 +23,9 @@ const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
 const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 const ActivationPage = lazy(() => import('../pages/ActivationPage'));
-const OfflineTillApp = lazy(() => import('../features/pos/offlineTill/OfflineTillApp'));
+const OfflineTillApp = lazy(() =>
+  import('../pages/PosPage').then((page) => ({ default: page.OfflineTillApp })),
+);
 
 /** Shown before the session is known, so it carries no brand: neither the vendor's nor the last workspace's. */
 function OpeningWorkspace() {
