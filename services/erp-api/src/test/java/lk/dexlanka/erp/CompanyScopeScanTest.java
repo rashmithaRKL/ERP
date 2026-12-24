@@ -42,10 +42,13 @@ class CompanyScopeScanTest {
      * (database constraints), so their availability checks read every company (MB-28a: also the product import's lot
      * numbers and the import job's batch numbers). MB-28a: the operator console's last activity and the subscription
      * page's provider notices are workspace-level (they read the audit trail of every company), and a timesheet counts a
-     * person's shop-floor time on the shared work centers whichever company's order it was.
+     * person's shop-floor time on the shared work centers whichever company's order it was. The fiscal-year start month
+     * is one per workspace, so a closed or closing year of any company locks it.
      */
     private static final Map<String, Integer> TENANT_WIDE = Map.ofEntries(
             Map.entry("admin/ImportService.java|import_batches", 1),
+            Map.entry("accounting/YearEndQuery.java|fiscal_years", 1),
+            Map.entry("accounting/YearEndService.java|fiscal_years", 1),
             Map.entry("admin/ImportJobService.java|import_batches", 1),
             Map.entry("admin/OpeningStockImport.java|lots", 1),
             Map.entry("admin/ProductImport.java|lots", 1),

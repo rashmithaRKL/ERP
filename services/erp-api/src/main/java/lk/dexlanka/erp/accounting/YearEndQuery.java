@@ -146,8 +146,9 @@ public class YearEndQuery {
             item.put("closing", row == null ? null : latest.get(str(row, "id")));
             items.add(item);
         }
+        // MB-28a: the start month is one per workspace, so a closed year of any company locks it.
         var locked = s.list(
-                "SELECT label FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
+                "SELECT label FROM fiscal_years WHERE tenant_id=? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
                 a.tenant());
         var settings = new LinkedHashMap<String, Object>();
         settings.put("startMonth", month);

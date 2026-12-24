@@ -61,8 +61,9 @@ public class YearEndService {
             out.put("startMonthName", FiscalCalendar.monthName(month));
             out.put("changed", month != before);
             if (month == before) return out;
+            // MB-28a: the start month is one per workspace, so a closed year of any company locks it.
             var locked = s.list(
-                    "SELECT label FROM fiscal_years WHERE tenant_id=? AND in_company(fiscal_years.company_id) AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
+                    "SELECT label FROM fiscal_years WHERE tenant_id=? AND status IN ('CLOSING','CLOSED') ORDER BY start_date LIMIT 1",
                     a.tenant());
             require(
                     locked.isEmpty(),
