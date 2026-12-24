@@ -155,7 +155,8 @@ public final class DailyDemandForecaster {
         if (quantity.signum() <= 0) return BigDecimal.ZERO;
         BigDecimal s = step == null || step.signum() <= 0 ? BigDecimal.ONE : step;
         BigDecimal batches = quantity.divide(s, 0, RoundingMode.CEILING);
-        return batches.multiply(s).stripTrailingZeros();
+        BigDecimal rounded = batches.multiply(s).stripTrailingZeros();
+        return rounded.scale() < 0 ? rounded.setScale(0) : rounded;
     }
 
     private static BigDecimal pct(BigDecimal percent) {

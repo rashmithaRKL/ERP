@@ -184,6 +184,22 @@ class MarginEngine {
         return out;
     }
 
+    /** The full unit cost of every product with a recipe, by the workspace's cost method (no prices, no tax). */
+    Map<String, BigDecimal> unitCosts(String tenant) {
+        var recipes = book.all(tenant);
+        var out = new HashMap<String, BigDecimal>();
+        if (recipes.isEmpty()) return out;
+        var leafIds = new HashSet<String>();
+        for (var r : recipes.values())
+            for (var l : r.lines()) if (!recipes.containsKey(l.itemId())) leafIds.add(l.itemId());
+        var roll = new Roll(
+                recipes,
+                new HashMap<>(costs.of(tenant, settings.of(tenant).costMethod(), leafIds, Store.today())),
+                new HashMap<>());
+        for (String item : recipes.keySet()) out.put(item, unitCost(roll, item, 0));
+        return out;
+    }
+
     /** The full unit cost of an item: rolled up from its recipe, else its leaf cost (zero when none is recorded). */
     private BigDecimal unitCost(Roll roll, String itemId, int depth) {
         var known = roll.memo().get(itemId);

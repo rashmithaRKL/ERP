@@ -6,7 +6,6 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -39,11 +38,13 @@ class BakePlanner {
     private final Store s;
     private final RecipeBook book;
     private final BakerySettings settings;
+    private final MarginEngine engine;
 
-    BakePlanner(Store s, RecipeBook book, BakerySettings settings) {
+    BakePlanner(Store s, RecipeBook book, BakerySettings settings, MarginEngine engine) {
         this.s = s;
         this.book = book;
         this.settings = settings;
+        this.engine = engine;
     }
 
     /** The plan day's calendar entry or null. */
@@ -342,41 +343,34 @@ class BakePlanner {
     }
 
     /**
-     * After the day: per product of the plan, sold that day at the warehouse (all till sales, cake orders included),
-     * and what was left of the bake at the end of the day (its output lot's balance at midnight when the bake was
-     * recorded; planned − sold otherwise) with its cost.
+     * After the day: per product of the plan, what sold that day at the warehouse (every till sale, cake orders
+     * included) and what was left of what was made (baked, else planned), valued at the bake's cost when it was recorded
+     * here, else at today's recipe cost. Sold out: nothing left and sales reached what was made.
      */
     Map<String, Map<String, Object>> outcome(String tenant, Map<String, Object> plan, List<Map<String, Object>> lines) {
         LocalDate date = ((java.sql.Date) plan.get("plan_date")).toLocalDate();
         var sold = sales(tenant, str(plan, "warehouse_id"), List.of(date), false);
-        OffsetDateTime endOfDay =
-                date.plusDays(1).atStartOfDay(Store.BUSINESS_ZONE).toOffsetDateTime();
         var out = new HashMap<String, Map<String, Object>>();
+        Map<String, BigDecimal> recipeCosts = null;
         for (var l : lines) {
             String item = str(l, "item_id");
             BigDecimal soldQty = sold.getOrDefault(item + "|" + date, BigDecimal.ZERO);
             BigDecimal made =
                     l.get("baked_quantity") != null ? dec(l.get("baked_quantity")) : dec(l.get("planned_quantity"));
-            BigDecimal left;
+            BigDecimal left = made.subtract(soldQty).max(BigDecimal.ZERO);
             BigDecimal unitCost;
-            if (l.get("output_lot_id") != null) {
-                var lot = s.one("""
-                        SELECT COALESCE((SELECT SUM(g.delta) FROM stock_ledger g WHERE g.tenant_id=l.tenant_id AND in_company(g.company_id)
-                                         AND g.lot_id=l.id AND g.created_at<?),0) AS left_qty,l.unit_cost
-                        FROM lots l WHERE l.tenant_id=? AND in_company(l.company_id) AND l.id=?""", endOfDay, tenant, l.get("output_lot_id"));
-                left = dec(lot.get("left_qty")).max(BigDecimal.ZERO);
-                unitCost = dec(lot.get("unit_cost"));
-            } else {
-                left = made.subtract(soldQty).max(BigDecimal.ZERO);
-                unitCost = made.signum() > 0 && l.get("bake_value") != null
-                        ? dec(l.get("bake_value")).divide(made, 6, RoundingMode.HALF_UP)
-                        : BigDecimal.ZERO;
+            if (made.signum() > 0 && l.get("bake_value") != null && l.get("baked_quantity") != null)
+                unitCost = dec(l.get("bake_value")).divide(made, 6, RoundingMode.HALF_UP);
+            else {
+                // Not recorded here (made by a production order, or baked outside the plan): today's recipe cost.
+                if (recipeCosts == null) recipeCosts = engine.unitCosts(tenant);
+                unitCost = recipeCosts.getOrDefault(item, BigDecimal.ZERO);
             }
             var m = new LinkedHashMap<String, Object>();
             m.put("sold_quantity", soldQty);
             m.put("leftover_quantity", left);
             m.put("leftover_cost", left.multiply(unitCost).setScale(2, RoundingMode.HALF_UP));
-            m.put("sold_out", made.signum() > 0 && left.signum() == 0 && soldQty.compareTo(made) >= 0);
+            m.put("sold_out", made.signum() > 0 && left.signum() == 0);
             out.put(item, m);
         }
         return out;

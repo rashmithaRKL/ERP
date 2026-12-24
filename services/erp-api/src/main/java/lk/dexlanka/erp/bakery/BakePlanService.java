@@ -169,13 +169,9 @@ public class BakePlanService {
             }
             long products =
                     c.lines().stream().filter(l -> l.quantity().signum() > 0).count();
-            s.audit(
-                    a,
-                    revised ? "BAKE_PLAN_REVISED" : "BAKE_PLAN_CONFIRMED",
-                    number,
-                    "Bake plan for " + date + ": " + products + " products, " + qty(total) + " units",
-                    "BAKE_PLAN",
-                    planId);
+            String detail = "Bake plan for " + date + ": " + products + " products, " + qty(total) + " units";
+            if (revised) s.audit(a, "BAKE_PLAN_REVISED", number, detail, "BAKE_PLAN", planId);
+            else s.audit(a, "BAKE_PLAN_CONFIRMED", number, detail, "BAKE_PLAN", planId);
             return planner.plan(a.tenant(), planId);
         });
     }
@@ -491,11 +487,10 @@ public class BakePlanService {
         boolean recorded = false;
         for (var line : lines(a, planId)) {
             if (line.get("baked_quantity") != null) recorded = true;
+            if (dec(line.get("planned_quantity")).signum() <= 0) continue;
             var recipe = recipes.get(str(line, "item_id"));
             boolean bom = recipe != null && recipe.source().equals("BOM");
-            if (bom
-                    ? dec(line.get("planned_quantity")).signum() > 0 && line.get("production_order_id") == null
-                    : line.get("baked_quantity") == null) pending = true;
+            if (bom ? line.get("production_order_id") == null : line.get("baked_quantity") == null) pending = true;
         }
         if (value != null)
             s.db().update(

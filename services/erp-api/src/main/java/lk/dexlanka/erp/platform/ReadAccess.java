@@ -74,6 +74,10 @@ public final class ReadAccess {
     public static final Set<String> WORKFORCE_SUPERVISORS = roles("HR", "PLANNER");
     /** V84 point of sale: the till (CASHIER, SALES), sessions and receipts (a cashier: own), setup and reports. */
     public static final Set<String> POS_PAGE = roles("SALES", "FINANCE", "CASHIER");
+    /** V125 Bake plan: planners and the shop manager (SALES) plan, bake and keep recipes and the calendar. */
+    public static final Set<String> BAKE_PLAN_PAGE = roles("PLANNER", "SALES");
+    /** V125 Margins: the bake plan roles and finance (recipe costs, margin alerts, what-if). */
+    public static final Set<String> MARGINS_PAGE = roles("PLANNER", "SALES", "FINANCE");
     /** Administration tabs other than Organization (every role opens Organization, which reads /api/state only). */
     public static final Set<String> ADMINISTRATION = roles();
 
@@ -265,6 +269,15 @@ public final class ReadAccess {
             rule(REPORTS_PAGE, "Costs & reports", "/api/reports/**"),
             // V81: the Costing page; the manufacturing order drawer's variance section shows for the same roles.
             rule(COSTING_PAGE, "Standard costs & variances", "/api/costing/**"),
+            // V125: the Margins page reads recipes and settings (category targets) too; the rest is the Bake plan page.
+            rule(
+                    MARGINS_PAGE,
+                    "Margins (V125)",
+                    "/api/bakery/margins",
+                    "/api/bakery/margins/**",
+                    "/api/bakery/recipes",
+                    "/api/bakery/settings"),
+            rule(BAKE_PLAN_PAGE, "Bake plan (V125)", "/api/bakery/**"),
             // V82 Workforce: every role opens the page for its own time and leave (the services limit other
             // employees' records to supervisors and HR); these tabs are gated by role on the page and in the services.
             rule(
@@ -341,7 +354,9 @@ public final class ReadAccess {
             Map.entry("backdating", roles("FINANCE", "SALES")),
             // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
             Map.entry("replenishment", PURCHASING_PAGE),
-            Map.entry("serials", roles("WAREHOUSE", "QUALITY", "SALES")));
+            Map.entry("serials", roles("WAREHOUSE", "QUALITY", "SALES")),
+            // V125: tomorrow's bake and the products below their margin target.
+            Map.entry("bakery", MARGINS_PAGE));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");
@@ -394,6 +409,8 @@ public final class ReadAccess {
         pages.put("/payables", PAYABLES_PAGE);
         pages.put("/costing", COSTING_PAGE);
         pages.put("/pos", POS_PAGE);
+        pages.put("/bake-plan", BAKE_PLAN_PAGE);
+        pages.put("/margins", MARGINS_PAGE);
         return Map.copyOf(pages);
     }
 
