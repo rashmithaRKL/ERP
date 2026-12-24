@@ -186,9 +186,11 @@ export class Wedge {
 
   private end(input: WedgeKey): WedgeAction {
     const code = this.buffer;
-    const recent = input.time - this.last <= this.options.enterGap;
+    const scan = code.length >= this.options.minLength && input.time - this.last <= this.options.enterGap;
+    // A person's Tab moves focus and leaves any held keys to `flush`, as before Tab suffixes were read.
+    if (!scan && input.key === 'Tab') return { kind: 'pass' };
     this.reset();
-    if (code.length < this.options.minLength || !recent) return { kind: 'pass' };
+    if (!scan) return { kind: 'pass' };
     if (input.target === 'search' && !input.inDialog)
       return input.key === 'Enter' ? { kind: 'pass' } : { kind: 'submit' }; // the search form takes the code
     return this.complete(code, input.target, input.inDialog);

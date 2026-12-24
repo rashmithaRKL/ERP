@@ -227,6 +227,17 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           Till shortcuts: <kbd>F2</kbd> search or scan, <kbd>F4</kbd> review and pay, <kbd>F8</kbd> park the
           sale, <kbd>Esc</kbd> clear the search or close a dialog.
         </p>
+        <p>
+          Barcode scanners, labels and receipt printers: a USB scanner works like a keyboard; set it to US
+          keyboard with an Enter suffix (Tab or no suffix also work) and scan into the till, Add product or
+          the Products search. Products without a barcode get a store EAN-13 code from Add product (No
+          barcode? Generate one), the item&apos;s Barcodes tab, or the Products list (filter Products without
+          barcode, then Generate barcodes). Print labels from the Products list or a barcode in 38 × 25 to 100
+          × 50 mm label-printer sizes, 72 mm wide on an 80 mm receipt printer such as the Xprinter XP-80A, or
+          on A4 sticker sheets; in the print window choose Margins None and Scale 100. A browser cannot open
+          the cash drawer itself: turn on &quot;open cash drawer&quot; in the receipt printer&apos;s Windows
+          driver. The setup guide for the installer is docs/clients/CAKERBAKERS_DEVICES.md.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,
