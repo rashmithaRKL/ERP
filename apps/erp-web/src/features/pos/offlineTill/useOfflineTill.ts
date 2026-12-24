@@ -94,8 +94,9 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     return { savedPack, waiting };
   }, [store, tenantId, userId, registerId]);
 
+  /** A request failed: unreachable when it got no answer, reachable again when the server answered (even a 4xx). */
   const fail = useCallback((error: unknown) => {
-    if (unreachable(error)) setNet((s) => nextConnectivity(s, 'fail'));
+    setNet((s) => nextConnectivity(s, unreachable(error) ? 'fail' : 'reached'));
   }, []);
 
   /** Downloads the pack (reserving a block first when needed) and reports the queue. */
@@ -150,25 +151,28 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     }
   }, [enabled, sessionId, store, tenantId, userId, registerId, fail]);
 
-  /** Sends the waiting sales (only while the server answers). */
+  /**
+   * Sends the waiting sales, then refreshes the pack. Runs without an open shift too: a sale taken offline syncs
+   * even after its shift was closed (the server holds it for a manager).
+   */
   const sync = useCallback(async () => {
-    if (busy.current || !browserOnline()) return;
     const who = { tenantId, userId };
     const waiting = await queuedSales(store, who, registerId);
-    if (!waiting.some((s) => s.state === 'queued')) return;
-    busy.current = true;
-    setSyncing(true);
-    try {
-      const summary = await syncQueue(store, who, registerId, (sale) =>
-        withTimeout(request<ImportResult>('/pos/offline/sales', sale.body, sale.key), 30_000),
-      );
-      if (summary.stopped) setNet((s) => nextConnectivity(s, 'fail'));
-      const text = syncMessage(summary);
-      if (text) message.current?.(text);
-    } finally {
-      busy.current = false;
-      setSyncing(false);
-      setQueue(await queuedSales(store, who, registerId));
+    if (!busy.current && browserOnline() && waiting.some((s) => s.state === 'queued')) {
+      busy.current = true;
+      setSyncing(true);
+      try {
+        const summary = await syncQueue(store, who, registerId, (sale) =>
+          withTimeout(request<ImportResult>('/pos/offline/sales', sale.body, sale.key), 30_000),
+        );
+        setNet((s) => nextConnectivity(s, summary.stopped ? 'fail' : 'reached'));
+        const text = syncMessage(summary);
+        if (text) message.current?.(text);
+      } finally {
+        busy.current = false;
+        setSyncing(false);
+        setQueue(await queuedSales(store, who, registerId));
+      }
     }
     await refresh();
   }, [store, tenantId, userId, registerId, refresh]);
@@ -191,14 +195,23 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
   }, []);
 
   const isConnected = connected(net);
-  // Online: refresh now and every few minutes. Server unreachable while the browser is online: probe it.
+  const waitingCount = queue.filter((s) => s.state === 'queued').length;
+  const hasWaiting = waitingCount > 0;
+  // Connected: send what waits and refresh the pack, now and every few minutes. The browser has a network but the
+  // server stopped answering: probe it every 15 seconds (with the pack, or the waiting sales; with neither there is
+  // nothing offline to protect, so the browser's own state counts again).
   useEffect(() => {
-    if (!enabled || !net.browserOnline) return;
-    if (isConnected) void sync().then(refresh);
-    else void refresh();
-    const timer = window.setInterval(() => void refresh(), isConnected ? PACK_REFRESH_MS : PROBE_MS);
+    if (!net.browserOnline) return;
+    const tick = () => {
+      if (isConnected) void sync();
+      else if (enabled) void refresh();
+      else if (hasWaiting) void sync();
+      else setNet((s) => nextConnectivity(s, 'reached'));
+    };
+    tick();
+    const timer = window.setInterval(tick, isConnected ? PACK_REFRESH_MS : PROBE_MS);
     return () => window.clearInterval(timer);
-  }, [enabled, isConnected, net.browserOnline, sessionId, refresh, sync]);
+  }, [enabled, isConnected, net.browserOnline, sessionId, hasWaiting, refresh, sync]);
 
   const problem = enabled
     ? packProblem(pack, sessionId, pack?.block ? lastUsedNumber(pack.block, counter) : 0, now)
@@ -276,7 +289,7 @@ export function useOfflineTill({ owner, registerId, sessionId, enabled, onMessag
     pack,
     age: packAge(pack?.saved_at, now),
     remaining: pack?.block ? remainingNumbers(pack.block, lastUsedNumber(pack.block, counter)) : 0,
-    queued: queue.filter((s) => s.state === 'queued').length,
+    queued: waitingCount,
     rejected: queue.filter((s) => s.state === 'rejected'),
     syncing,
     markUnreachable: fail,

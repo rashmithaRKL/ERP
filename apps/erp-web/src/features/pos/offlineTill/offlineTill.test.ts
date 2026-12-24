@@ -58,6 +58,7 @@ function pack(overrides: Partial<OfflinePack> = {}): OfflinePack {
     ],
     items: [
       {
+        id: 'bun',
         item_id: 'bun',
         unit: 'pcs',
         sku: 'BUN',
@@ -69,6 +70,7 @@ function pack(overrides: Partial<OfflinePack> = {}): OfflinePack {
         barcodes: [{ barcode: '4790001', unit: 'pcs' }] as never,
       },
       {
+        id: 'cake',
         item_id: 'cake',
         unit: 'pcs',
         sku: 'CAKE',
@@ -76,7 +78,15 @@ function pack(overrides: Partial<OfflinePack> = {}): OfflinePack {
         unit_price: '9000',
         availability: 'MADE_TO_ORDER',
       },
-      { item_id: 'gateau', unit: 'pcs', sku: 'GT', name: 'Gateau', unit_price: '3000', tax_rate: '0' },
+      {
+        id: 'gateau',
+        item_id: 'gateau',
+        unit: 'pcs',
+        sku: 'GT',
+        name: 'Gateau',
+        unit_price: '3000',
+        tax_rate: '0',
+      },
     ],
     units: [
       { item_id: 'gateau', serial: '2900000000017' },
@@ -223,7 +233,7 @@ describe('offline price', () => {
     expect(offlineLookup(p, '2900000000017', [])).toMatchObject({ unitSerial: '2900000000017' });
     expect(offlineLookup(p, '2900000000017', ['2900000000017'])).toMatchObject({ status: 409 });
     expect(offlineLookup(p, 'nothing', [])).toMatchObject({ status: 404 });
-    expect(searchPack(p, 'gat').map((i) => i.item_id)).toEqual(['gateau']);
+    expect(searchPack(p.items, 'gat').map((i) => i.item_id)).toEqual(['gateau']);
   });
 
   it('prints an offline receipt marked to sync', () => {

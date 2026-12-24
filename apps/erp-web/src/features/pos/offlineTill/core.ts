@@ -277,10 +277,10 @@ export function offlineLookup(
 }
 
 /** Catalogue search on the pack: name, SKU or barcode. */
-export function searchPack(pack: OfflinePack, term: string, limit = 60): Row[] {
+export function searchPack(items: Row[], term: string, limit = 60): Row[] {
   const q = term.trim().toLowerCase();
-  if (!q) return pack.items.slice(0, limit);
-  return pack.items
+  if (!q) return items.slice(0, limit);
+  return items
     .filter(
       (i) =>
         text(i.name).toLowerCase().includes(q) ||

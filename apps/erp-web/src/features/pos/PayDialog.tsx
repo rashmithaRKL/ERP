@@ -33,6 +33,7 @@ export function PayDialog({
   storeCredit,
   pickup,
   online,
+  offline = false,
   pending,
   error,
   transferMethods,
@@ -48,6 +49,8 @@ export function PayDialog({
   /** `final: false` (V115) is a partial collection: the rest of the reservation stays booked. */
   pickup?: { number: string; advance: bigint; bookedTotal: bigint; lines: Quote['lines']; final?: boolean };
   online: boolean;
+  /** V123: an offline sale from this device's pack: cash, or card with the terminal's approval code. */
+  offline?: boolean;
   pending: boolean;
   error: string;
   /** V118: the active bank methods that verify transfers (`GET /pos/bank-transfer-methods`). */
@@ -68,7 +71,12 @@ export function PayDialog({
   });
   const check = checkTenders(total, tenders, named, storeCredit);
   const paidByAdvance = pickup != null && total === 0n;
-  const problem = paidByAdvance ? '' : check.problem;
+  const usable = online || offline;
+  const offlineCard = offline && tenders.some((t) => t.type === 'CARD' && !t.approvalCode.trim());
+  const problem = paidByAdvance
+    ? ''
+    : check.problem ||
+      (offlineCard ? 'Type the terminal’s approval code for a card payment taken offline.' : '');
   const unconfirmedCard = tenders.some((t) => t.type === 'CARD' && !t.terminalApproval);
   const update = (key: string, changes: Partial<CheckoutTender>) =>
     setTenders((all) =>
@@ -250,7 +258,7 @@ export function PayDialog({
                           className="button secondary small"
                           disabled={
                             pending ||
-                            !online ||
+                            !usable ||
                             !!t.terminalApproval ||
                             (toCents(t.amount) ?? 0n) <= 0n ||
                             (toCents(t.amount) ?? 0n) > total
@@ -296,7 +304,13 @@ export function PayDialog({
         </span>
         <strong>{posCents(check.change > 0n ? check.change : due)}</strong>
       </div>
-      {!online && (
+      {offline && (
+        <div className="pos-offline" style={{ margin: '0 22px 10px' }}>
+          <WifiOff size={16} /> Offline sale: cash, or card on the terminal with its approval code. The
+          receipt prints now and the sale syncs when the network is back.
+        </div>
+      )}
+      {!usable && (
         <div className="pos-offline" style={{ margin: '0 22px 10px' }}>
           <WifiOff size={16} /> Offline: the sale cannot be completed until the network is back. The cart is
           kept.
@@ -314,7 +328,7 @@ export function PayDialog({
         <button
           type="button"
           className="button primary"
-          disabled={pending || !online || !!problem || unconfirmedCard}
+          disabled={pending || !usable || !!problem || unconfirmedCard}
           onClick={() => onPay(tenders)}
         >
           {pending && <LoaderCircle className="spin" size={15} />}
