@@ -13,6 +13,8 @@ import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,9 +46,12 @@ public class CakeRBakersImageSeed implements ApplicationRunner {
     private final Store s;
     private final ItemImages images;
     private final boolean demo;
+    private final WorkspaceLookup workspaces;
 
-    CakeRBakersImageSeed(Store s, ItemImages images, @Value("${app.demo:false}") boolean demo) {
+    CakeRBakersImageSeed(
+            Store s, ItemImages images, @Value("${app.demo:false}") boolean demo, WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
         this.images = images;
         this.demo = demo;
     }
@@ -91,12 +96,17 @@ public class CakeRBakersImageSeed implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         if (!demo) return;
-        var rows = s.list("""
-                SELECT u.id,u.tenant_id,u.email,u.name,u.role FROM users u JOIN tenants t ON t.id=u.tenant_id
-                WHERE lower(u.email)=? AND t.name=? AND t.demo AND u.active""", DemoAccounts.CLIENT_OWNER_EMAIL, DemoAccounts.CLIENT);
-        if (rows.size() != 1) return;
-        var u = rows.getFirst();
-        add(new Actor(str(u, "id"), str(u, "tenant_id"), str(u, "email"), str(u, "name"), str(u, "role")));
+        // MB-1c: the owner's workspace first, then its rows under that workspace's context.
+        String workspace = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
+        if (workspace == null) return;
+        TenantContext.run(workspace, () -> {
+            var rows = s.list("""
+                    SELECT u.id,u.tenant_id,u.email,u.name,u.role FROM users u JOIN tenants t ON t.id=u.tenant_id
+                    WHERE lower(u.email)=? AND t.name=? AND t.demo AND u.active""", DemoAccounts.CLIENT_OWNER_EMAIL, DemoAccounts.CLIENT);
+            if (rows.size() != 1) return;
+            var u = rows.getFirst();
+            add(new Actor(str(u, "id"), str(u, "tenant_id"), str(u, "email"), str(u, "name"), str(u, "role")));
+        });
     }
 
     /** Uploads every missing sample photo as {@code owner}; returns how many were added. */

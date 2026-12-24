@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import lk.dexlanka.erp.catalog.ItemCommands;
 import lk.dexlanka.erp.concurrency.Race;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.serials.SerialCommands;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -725,28 +726,34 @@ class PosSerialTest extends PosTestSupport {
         String insert =
                 "INSERT INTO serial_sales(id,tenant_id,unit_id,pos_sale_id,pos_sale_line_id,sold_on,created_by) VALUES(?,?,?,?,?,CURRENT_DATE,?)";
         try {
-            var first = pool.submit(() -> tx.execute(st -> {
-                firstPid.set(s.db().queryForObject("SELECT pg_backend_pid()", Long.class));
-                s.db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(0), cashier.id());
-                firstInserted.countDown();
-                long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-                while (s.db().queryForObject(
-                                        "SELECT COUNT(*) FROM pg_locks l WHERE NOT l.granted AND ? = ANY(pg_blocking_pids(l.pid))",
-                                        Long.class,
-                                        firstPid.get())
-                        == 0) {
-                    if (System.nanoTime() > deadline) throw new AssertionError("The second insert never queued");
-                    Thread.onSpinWait();
-                }
-                return "inserted";
-            }));
+            var first = pool.submit(() -> TenantContext.call(
+                    t.id(),
+                    () -> tx.execute(st -> {
+                        firstPid.set(db().queryForObject("SELECT pg_backend_pid()", Long.class));
+                        db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(0), cashier.id());
+                        firstInserted.countDown();
+                        long deadline =
+                                System.nanoTime() + Duration.ofSeconds(20).toNanos();
+                        while (db().queryForObject(
+                                                "SELECT COUNT(*) FROM pg_locks l WHERE NOT l.granted AND ? = ANY(pg_blocking_pids(l.pid))",
+                                                Long.class,
+                                                firstPid.get())
+                                == 0) {
+                            if (System.nanoTime() > deadline)
+                                throw new AssertionError("The second insert never queued");
+                            Thread.onSpinWait();
+                        }
+                        return "inserted";
+                    })));
             var second = pool.submit(() -> {
                 try {
                     if (!firstInserted.await(20, TimeUnit.SECONDS)) throw new AssertionError("No first insert");
-                    return tx.execute(st -> {
-                        s.db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(1), cashier.id());
-                        return "inserted";
-                    });
+                    return TenantContext.call(
+                            t.id(),
+                            () -> tx.execute(st -> {
+                                db().update(insert, id(), t.id(), unit3, saleId, lineIds.get(1), cashier.id());
+                                return "inserted";
+                            }));
                 } catch (RuntimeException e) {
                     return String.valueOf(e.getMessage());
                 }

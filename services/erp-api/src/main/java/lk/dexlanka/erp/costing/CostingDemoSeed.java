@@ -14,6 +14,7 @@ import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.manufacturing.OperationCommands;
 import lk.dexlanka.erp.manufacturing.OperationService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 510)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class CostingDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(CostingDemoSeed.class);
     private static final String T = DemoPersonas.TENANT;

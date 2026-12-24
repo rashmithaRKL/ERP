@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.routing.CalendarService;
 import lk.dexlanka.erp.scheduling.ScheduleCommands;
@@ -36,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 130)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class ScheduleDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(ScheduleDemoSeed.class);
     private static final String T = DemoPersonas.TENANT;

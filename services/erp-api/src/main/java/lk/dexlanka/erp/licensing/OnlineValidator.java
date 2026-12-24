@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
 import lk.dexlanka.erp.licensing.LicenceEvaluator.State;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -109,14 +110,16 @@ class OnlineValidator {
         require(
                 licence != null && licence.onlineCheckUrl() != null,
                 "The installed licence has no online check; it is validated offline only");
-        background.execute(() -> safely(a.tenant()));
+        String tenant = a.tenant();
+        background.execute(() -> TenantContext.run(tenant, () -> safely(tenant))); // MB-1c: a thread of its own
         return Map.of("queued", true);
     }
 
     /** Checks every company whose next check is due (scheduler thread). */
     void runDue() {
         if (!licences.settings().online().enabled()) return;
-        for (String tenant : licences.tenantsToCheckOnline(licences.now())) safely(tenant);
+        for (String tenant : licences.tenantsToCheckOnline(licences.now()))
+            TenantContext.run(tenant, () -> safely(tenant)); // MB-1c
     }
 
     private void safely(String tenant) {

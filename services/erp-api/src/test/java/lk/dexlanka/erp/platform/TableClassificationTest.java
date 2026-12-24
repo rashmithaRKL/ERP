@@ -48,6 +48,27 @@ class TableClassificationTest extends IntegrationTestBase {
      */
     static final Map<String, Set<String>> REVIEWED_PLATFORM_REFERENCES = Map.of("tenants", Set.of("users"));
 
+    /**
+     * MB-1c, reviewed: tables whose owner may read (or, for security_events, insert workspace-less rows) through a
+     * {@code platform_access} policy, which only V120's SECURITY DEFINER functions open (app.platform_access = on).
+     * Value: the policy's command ({@code r} SELECT, {@code a} INSERT). See docs/security/RLS.md.
+     */
+    static final Map<String, String> PLATFORM_ACCESS = Map.ofEntries(
+            Map.entry("users", "r"),
+            Map.entry("account_activation_tokens", "r"),
+            Map.entry("audit_events", "r"),
+            Map.entry("workspace_modules", "r"),
+            Map.entry("workspace_subscriptions", "r"),
+            Map.entry("background_jobs", "r"),
+            Map.entry("outbox_events", "r"),
+            Map.entry("outbox_deliveries", "r"),
+            Map.entry("pos_pickup_orders", "r"),
+            Map.entry("licence_status", "r"),
+            Map.entry("licences", "r"),
+            Map.entry("security_events", "a"));
+
+    static final String PLATFORM_GATE = "(current_setting('app.platform_access'::text, true) = 'on'::text)";
+
     private static final Pattern VIA = Pattern.compile("via `([a-z_][a-z0-9_]*)`");
     private static final Pattern FROM = Pattern.compile("V\\d+|Flyway");
 
@@ -66,9 +87,11 @@ class TableClassificationTest extends IntegrationTestBase {
 
     /**
      * rowSecurity/forceRowSecurity: pg_class.relrowsecurity/relforcerowsecurity; tenantPolicy: the table's only
-     * permissive policy is a FOR ALL policy named tenant_isolation, with exactly section 5's expression (a table with
-     * its own tenant_id) or an EXISTS through the parent without OR (a 'via' table), in USING and WITH CHECK;
-     * securityInvoker: a view created WITH (security_invoker = true).
+     * permissive policy (besides a well-formed platform_access policy) is a FOR ALL policy named tenant_isolation, with
+     * exactly section 5's expression (a table with its own tenant_id) or an EXISTS through the parent without OR (a
+     * 'via' table), in USING and WITH CHECK; securityInvoker: a view created WITH (security_invoker = true);
+     * platformAccess: the command of a well-formed platform_access policy (only the owner, only the gate), "?" for a
+     * malformed one, null for none; ownerSubjectToRls: the owner is neither superuser nor BYPASSRLS.
      */
     record Relation(
             String name,
@@ -79,19 +102,23 @@ class TableClassificationTest extends IntegrationTestBase {
             boolean rowSecurity,
             boolean forceRowSecurity,
             boolean tenantPolicy,
-            boolean securityInvoker) {}
+            boolean securityInvoker,
+            String platformAccess,
+            boolean ownerSubjectToRls) {}
 
     /**
      * parents: foreign-key parents per table; sources: the relations each view reads; contextFunction: section 5's
      * app_current_tenant() exists, which MB-1c creates first, and from then on every tenant-owned table must be
-     * enforced (plan section 5: a tenant-owned table without enabled and forced RLS fails CI).
+     * enforced (plan section 5: a tenant-owned table without enabled and forced RLS fails CI); serverVersion:
+     * server_version_num (security_invoker needs PostgreSQL 15).
      */
     record Catalogue(
             Map<String, Relation> relations,
             Map<String, Set<String>> guards,
             Map<String, Set<String>> parents,
             Map<String, Set<String>> sources,
-            boolean contextFunction) {}
+            boolean contextFunction,
+            int serverVersion) {}
 
     @Test
     void everyTableAndViewIsClassifiedOnceAndMatchesTheCatalogue() throws IOException {
@@ -117,7 +144,9 @@ class TableClassificationTest extends IntegrationTestBase {
                 "| `probe_unforced` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V1 | |",
                 "| `probe_enforced` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V1 | |",
                 "| `probe_leaky` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V1 | |",
-                "| `probe_child` | global | reference | — | no | — | no | platform | V1 | |")));
+                "| `probe_child` | global | reference | — | no | — | no | platform | V1 | |",
+                "| `probe_required` | tenant-owned | business | `tenant_id` | required | — | no | workspace | V1 | |",
+                "| `probe_opened` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V1 | |")));
         List<List<String>> found = new ArrayList<>();
         asOwnerRolledBack(db -> {
             db.execute("CREATE TABLE probe_new (id text PRIMARY KEY, tenant_id text NOT NULL REFERENCES tenants(id))");
@@ -143,6 +172,15 @@ class TableClassificationTest extends IntegrationTestBase {
             db.execute("ALTER TABLE probe_leaky FORCE ROW LEVEL SECURITY");
             db.execute("CREATE TABLE probe_child (id text PRIMARY KEY, item_tenant text, item_id text,"
                     + " FOREIGN KEY (item_tenant, item_id) REFERENCES items(tenant_id, id))");
+            db.execute("CREATE TABLE probe_required (id text PRIMARY KEY, tenant_id text NOT NULL)");
+            // MB-1c: a platform_access policy on a table outside the reviewed list.
+            db.execute("CREATE TABLE probe_opened (id text PRIMARY KEY, tenant_id text NOT NULL)");
+            db.execute("CREATE POLICY tenant_isolation ON probe_opened"
+                    + " USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant())");
+            db.execute("CREATE POLICY platform_access ON probe_opened FOR SELECT TO current_user"
+                    + " USING (current_setting('app.platform_access', true) = 'on')");
+            db.execute("ALTER TABLE probe_opened ENABLE ROW LEVEL SECURITY");
+            db.execute("ALTER TABLE probe_opened FORCE ROW LEVEL SECURITY");
             var catalogue = catalogue(db::queryForList);
             found.add(problems(register, catalogue, false));
             found.add(problems(register, catalogue, true));
@@ -166,16 +204,16 @@ class TableClassificationTest extends IntegrationTestBase {
                                 .formatted(6),
                         ("probe_child (line %d): has a foreign key to tenant-owned items, so it holds workspace data:"
                                         + " Class must be tenant-owned")
-                                .formatted(7));
+                                .formatted(7),
+                        ("probe_opened (line %d): has a platform_access policy, but is not in the reviewed"
+                                        + " PLATFORM_ACCESS list")
+                                .formatted(9));
         assertThat(found.get(1))
                 .contains(
-                        "items (line %d): tenant-owned table without enabled and forced row-level security (plan section 5)"
-                                .formatted(register.stream()
-                                        .filter(e -> e.table().equals("items"))
-                                        .findFirst()
-                                        .orElseThrow()
-                                        .line()))
-                .noneMatch(p -> p.startsWith("probe_enforced"));
+                        "probe_required (line %d): tenant-owned table without enabled and forced row-level security (plan section 5)"
+                                .formatted(8))
+                .noneMatch(p -> p.startsWith("probe_enforced"))
+                .noneMatch(p -> p.startsWith("items "));
     }
 
     static List<String> problems(List<Entry> register, Catalogue catalogue, boolean rlsOnEveryTenantTable) {
@@ -254,7 +292,7 @@ class TableClassificationTest extends IntegrationTestBase {
                 }
             }
 
-            rowLevelSecurity(problems, at, e, r, tenantOwned, rlsOnEveryTenantTable);
+            rowLevelSecurity(problems, at, e, r, tenantOwned, rlsOnEveryTenantTable, catalogue);
 
             String expectedGuards = String.join(", ", guards.getOrDefault(e.table(), new TreeSet<>()));
             if (expectedGuards.isEmpty()) expectedGuards = "—";
@@ -270,7 +308,22 @@ class TableClassificationTest extends IntegrationTestBase {
      * security_invoker), otherwise {@code required} (table) or {@code invoker} (view) with nothing half done.
      */
     private static void rowLevelSecurity(
-            List<String> problems, String at, Entry e, Relation r, boolean tenantOwned, boolean rlsOnEveryTenantTable) {
+            List<String> problems,
+            String at,
+            Entry e,
+            Relation r,
+            boolean tenantOwned,
+            boolean rlsOnEveryTenantTable,
+            Catalogue catalogue) {
+        String access = PLATFORM_ACCESS.get(e.table());
+        if (r.platformAccess() != null && !r.platformAccess().equals(access))
+            problems.add(at
+                    + (access == null
+                            ? "has a platform_access policy, but is not in the reviewed PLATFORM_ACCESS list"
+                            : "platform_access policy must be command " + access
+                                    + ", for the owner only, with the app.platform_access gate"));
+        else if (access != null && r.platformAccess() == null && catalogue.contextFunction())
+            problems.add(at + "the reviewed platform_access policy is missing");
         if (!tenantOwned) {
             if (!e.rls().equals("no")) problems.add(at + "RLS must be no for a " + e.cls() + " relation");
             if (r.rowSecurity() || r.tenantPolicy())
@@ -278,15 +331,28 @@ class TableClassificationTest extends IntegrationTestBase {
             return;
         }
         if (r.view()) {
+            // PostgreSQL 14 (the embedded cluster) has no security_invoker: a view then runs as its owner, which FORCE
+            // subjects to the same policies, provided the owner does not bypass them and no source table has a
+            // platform_access policy (which the owner could open).
+            var leaky = new TreeSet<String>();
+            for (var source : catalogue.sources().getOrDefault(e.table(), Set.of())) {
+                var sourceRelation = catalogue.relations().get(source);
+                if (sourceRelation != null && sourceRelation.platformAccess() != null) leaky.add(source);
+            }
+            if (!leaky.isEmpty())
+                problems.add(at + "reads " + String.join(", ", leaky)
+                        + ", which has a platform_access policy: a view must not read such a table");
+            boolean invoker = r.securityInvoker()
+                    || (catalogue.serverVersion() < 150000 && r.ownerSubjectToRls() && leaky.isEmpty());
             if (!Set.of("invoker", "enforced").contains(e.rls()))
                 problems.add(at + "RLS must be invoker or enforced for a tenant-owned view");
-            else if (r.securityInvoker() != e.rls().equals("enforced"))
+            else if (rlsOnEveryTenantTable && !invoker)
+                problems.add(at + "tenant-owned view without security_invoker (plan section 5)");
+            else if (invoker != e.rls().equals("enforced") && (r.securityInvoker() || catalogue.contextFunction()))
                 problems.add(at
-                        + (r.securityInvoker()
+                        + (invoker
                                 ? "the view runs with security_invoker: mark RLS enforced"
                                 : "RLS enforced needs the view to be re-created WITH (security_invoker = true)"));
-            else if (rlsOnEveryTenantTable && !r.securityInvoker())
-                problems.add(at + "tenant-owned view without security_invoker (plan section 5)");
             return;
         }
         boolean done = r.rowSecurity() && r.forceRowSecurity() && r.tenantPolicy();
@@ -377,8 +443,17 @@ class TableClassificationTest extends IntegrationTestBase {
         boolean contextFunction = !rows.apply("""
                         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
                         WHERE n.nspname=current_schema() AND p.proname='app_current_tenant'""").isEmpty();
+        int serverVersion = ((Number) rows.apply("SELECT current_setting('server_version_num')::integer AS v")
+                        .getFirst()
+                        .get("v"))
+                .intValue();
         return new Catalogue(
-                relations(rows), guards(rows), foreignKeyParents(rows), viewSources(rows), contextFunction);
+                relations(rows),
+                guards(rows),
+                foreignKeyParents(rows),
+                viewSources(rows),
+                contextFunction,
+                serverVersion);
     }
 
     private static Map<String, Relation> relations(Function<String, List<Map<String, Object>>> rows) {
@@ -387,7 +462,8 @@ class TableClassificationTest extends IntegrationTestBase {
                 SELECT c.relname::text AS name, c.relkind IN ('v','m') AS view, c.relkind = 'm' AS materialized,
                        a.attname IS NOT NULL AS has_tenant, coalesce(a.attnotnull, false) AS tenant_not_null,
                        c.relrowsecurity AS row_security, c.relforcerowsecurity AS force_row_security,
-                       (SELECT count(*) FROM pg_policy p WHERE p.polrelid=c.oid AND p.polpermissive) = 1
+                       (SELECT count(*) FROM pg_policy p WHERE p.polrelid=c.oid AND p.polpermissive
+                          AND p.polname<>'platform_access') = 1
                        AND EXISTS (
                            SELECT 1 FROM pg_policy p
                            CROSS JOIN LATERAL (SELECT pg_get_expr(p.polqual, p.polrelid) AS q,
@@ -403,11 +479,21 @@ class TableClassificationTest extends IntegrationTestBase {
                                  END)
                          AS tenant_policy,
                        EXISTS (SELECT 1 FROM unnest(c.reloptions) o WHERE o ~* '^security_invoker=(true|on|yes|1)$')
-                         AS security_invoker
+                         AS security_invoker,
+                       (SELECT CASE WHEN p.polpermissive AND p.polroles = ARRAY[c.relowner]::oid[]
+                                     AND ((p.polcmd = 'r' AND pg_get_expr(p.polqual, p.polrelid) = '{GATE}'
+                                           AND p.polwithcheck IS NULL)
+                                          OR (p.polcmd = 'a' AND p.polqual IS NULL
+                                              AND pg_get_expr(p.polwithcheck, p.polrelid)
+                                                  = '((tenant_id IS NULL) AND {GATE})'))
+                                    THEN p.polcmd::text ELSE '?' END
+                        FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='platform_access') AS platform_access,
+                       NOT (o.rolsuper OR o.rolbypassrls) AS owner_subject_to_rls
                 FROM pg_class c
+                JOIN pg_roles o ON o.oid=c.relowner
                 JOIN pg_namespace n ON n.oid=c.relnamespace
                 LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='tenant_id' AND NOT a.attisdropped
-                WHERE n.nspname=current_schema() AND c.relkind IN ('r','p','v','m')""")) {
+                WHERE n.nspname=current_schema() AND c.relkind IN ('r','p','v','m')""".replace("{GATE}", PLATFORM_GATE.replace("'", "''")))) {
             String name = (String) r.get("name");
             out.put(
                     name,
@@ -420,7 +506,9 @@ class TableClassificationTest extends IntegrationTestBase {
                             (Boolean) r.get("row_security"),
                             (Boolean) r.get("force_row_security"),
                             (Boolean) r.get("tenant_policy"),
-                            (Boolean) r.get("security_invoker")));
+                            (Boolean) r.get("security_invoker"),
+                            (String) r.get("platform_access"),
+                            (Boolean) r.get("owner_subject_to_rls")));
         }
         return out;
     }

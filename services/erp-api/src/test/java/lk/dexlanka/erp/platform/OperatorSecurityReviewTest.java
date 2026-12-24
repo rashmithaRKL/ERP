@@ -75,8 +75,8 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
 
     @Test
     void theOperatorGateAndDelayFollowTheLoadedAccountWhateverSpellingWasTyped() {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
-        int version = s.db().queryForObject(
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
+        int version = db().queryForObject(
                         "SELECT session_version FROM platform_operators WHERE id=?", Integer.class, op.id());
         // A database whose lower() folds 'İ' differently from Java could load the operator for a spelling like this,
         // while every check keyed on the Java folding of the typed name would miss it. Simulate that lookup.
@@ -113,7 +113,7 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
 
     @Test
     void aCompatibilitySpellingOfTheOperatorsNameMeetsTheSameGate() throws Exception {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         String fullWidth = "ＯＰＥＲＡＴＯＲ@platform.test";
         assertThat(SecurityEvents.account(fullWidth)).isEqualTo(op.email());
         access.configure("", "203.0.113.0/24");
@@ -137,7 +137,7 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
         assertThat(SignInProtection.addressKey("203.0.113.5")).isEqualTo("203.0.113.5");
         assertThat(SignInProtection.addressKey(null)).isEqualTo("unknown");
 
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         var random = ThreadLocalRandom.current();
         String network = "2001:db8:" + Integer.toHexString(random.nextInt(1, 0xffff)) + ":"
                 + Integer.toHexString(random.nextInt(1, 0xffff));
@@ -153,7 +153,7 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
 
     @Test
     void aDistributedAttackDelaysEveryAddressButTheOperatorsOwn() {
-        OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         // A ceiling of two failures an hour, then three failures from three addresses.
         var ceiling = new SignInProtection(s, events, platformAudit, access, transactions, 5, 15, 15, 3, 60, 2);
         for (int i = 0; i < 3; i++)
@@ -182,7 +182,7 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
 
     @Test
     void theChainedAuditGetsOnlyTheStartOfAWaitAndOneGlobalEntryAnHour() {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         String attacker = SignInProtectionTest.address();
         var req = current(attacker);
         Instant start = Instant.now();
@@ -224,15 +224,15 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
 
     @Test
     void theOperatorsPasswordChangeNeedsAFreshStepUp() throws Exception {
-        var op = OperatorFixture.operator(s.db(), passwords.encode(PASSWORD));
+        var op = OperatorFixture.operator(db(), passwords.encode(PASSWORD));
         var change = Map.of("currentPassword", PASSWORD, "newPassword", "operator-review-password-2");
         mvc.perform(commandRequest("/api/auth/password", change)
-                        .session(OperatorFixture.sessionWithoutStepUp(s.db(), op)))
+                        .session(OperatorFixture.sessionWithoutStepUp(db(), op)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(OperatorStepUp.CODE));
         assertThat(passwords.matches(PASSWORD, hash(op))).isTrue();
 
-        mvc.perform(commandRequest("/api/auth/password", change).session(OperatorFixture.session(s.db(), op)))
+        mvc.perform(commandRequest("/api/auth/password", change).session(OperatorFixture.session(db(), op)))
                 .andExpect(status().isOk());
         assertThat(passwords.matches("operator-review-password-2", hash(op))).isTrue();
     }
@@ -259,10 +259,10 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
 
     @Test
     void anAnchoredHeadIsCheckedOnVerify() throws Exception {
-        var op = OperatorFixture.operator(s.db(), "unused");
+        var op = OperatorFixture.operator(db(), "unused");
         platformAudit.log(op, "TEST_ANCHOR", null, "test", "Anchor row");
         var head = row("SELECT chain_no,row_hash FROM platform_audit_events ORDER BY chain_no DESC LIMIT 1");
-        var session = OperatorFixture.session(s.db(), op);
+        var session = OperatorFixture.session(db(), op);
         String verify = "/api/operator/audit/verify?anchorChainNo=" + head.get("chain_no") + "&anchorHash=";
         mvc.perform(get(verify + head.get("row_hash")).session(session))
                 .andExpect(status().isOk())
@@ -291,7 +291,7 @@ class OperatorSecurityReviewTest extends IntegrationTestBase {
     // ------------------------------------------------------------------ helpers
 
     private String hash(Operator op) {
-        return s.db().queryForObject("SELECT password_hash FROM platform_operators WHERE id=?", String.class, op.id());
+        return db().queryForObject("SELECT password_hash FROM platform_operators WHERE id=?", String.class, op.id());
     }
 
     private static UsernamePasswordAuthenticationToken token(String name) {

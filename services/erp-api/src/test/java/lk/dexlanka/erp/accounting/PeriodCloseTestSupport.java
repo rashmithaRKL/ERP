@@ -52,7 +52,7 @@ abstract class PeriodCloseTestSupport extends AccountingTestSupport {
 
     @BeforeEach
     void closeFixture() {
-        String db = s.db().queryForObject("SELECT CURRENT_DATE::text", String.class);
+        String db = db().queryForObject("SELECT CURRENT_DATE::text", String.class);
         assumeTrue(today.toString().equals(db), "the database date and the business date differ around midnight");
         salesRep = createUser(t, "SALES");
         warehouse = createUser(t, "WAREHOUSE");

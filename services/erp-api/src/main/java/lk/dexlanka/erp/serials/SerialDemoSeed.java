@@ -11,6 +11,7 @@ import lk.dexlanka.erp.catalog.ItemService;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosCommands;
 import lk.dexlanka.erp.pos.PosSaleService;
@@ -36,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 1120)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class SerialDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(SerialDemoSeed.class);
     private static final String T = DemoPersonas.TENANT;

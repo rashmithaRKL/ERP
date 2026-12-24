@@ -17,6 +17,11 @@ import org.springframework.stereotype.Component;
  * scopes every read of a company-owned table to the session company (no setting = every company of the tenant), and the
  * {@code company_fill} trigger stamps new rows with it. Company-owned tables are listed in {@code docs/database/MODEL.md};
  * {@code CompanyScopeScanTest} fails when a query reads one of them without {@code in_company}.
+ *
+ * <p>MB-1c: the company is a scope inside the workspace, never instead of it. {@link TenantContextDataSource} wraps the
+ * same data source and sets {@code app.tenant_id} before each statement; the two wrappers work in either order, because
+ * {@link #apply} touches no tenant-owned table (a {@code set_config} only), so it needs no workspace context and, inside
+ * the tenant wrapper's own transaction, commits with it.
  */
 public final class CompanyContext {
     private static final ThreadLocal<String> CURRENT = new ThreadLocal<>();

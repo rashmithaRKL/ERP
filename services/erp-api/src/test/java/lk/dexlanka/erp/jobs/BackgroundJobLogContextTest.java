@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.operations.LogContext;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
@@ -51,8 +52,15 @@ class BackgroundJobLogContextTest extends IntegrationTestBase {
     void aJobRunsWithItsIdWorkspaceAndKindInTheLoggingContext() {
         String tenant = createTenant().id();
         String kind = "TEST_JOB_LOG_CONTEXT";
-        var job = queue.enqueue(
-                tenant, kind, id(), JsonNodeFactory.instance.objectNode().put("name", "log"), Instant.EPOCH, 2);
+        var job = TenantContext.call(
+                tenant,
+                () -> queue.enqueue(
+                        tenant,
+                        kind,
+                        id(),
+                        JsonNodeFactory.instance.objectNode().put("name", "log"),
+                        Instant.EPOCH,
+                        2));
         var seen = new AtomicReference<Map<String, String>>();
         MDC.put(LogContext.REQUEST_ID, "worker-thread-before");
 
@@ -71,8 +79,15 @@ class BackgroundJobLogContextTest extends IntegrationTestBase {
     void aFailingJobAlsoRestoresTheLoggingContext() {
         String tenant = createTenant().id();
         String kind = "TEST_JOB_LOG_CONTEXT_FAIL";
-        var job = queue.enqueue(
-                tenant, kind, id(), JsonNodeFactory.instance.objectNode().put("name", "fail"), Instant.EPOCH, 1);
+        var job = TenantContext.call(
+                tenant,
+                () -> queue.enqueue(
+                        tenant,
+                        kind,
+                        id(),
+                        JsonNodeFactory.instance.objectNode().put("name", "fail"),
+                        Instant.EPOCH,
+                        1));
         var seen = new AtomicReference<Map<String, String>>();
 
         new BackgroundJobRunner(queue, List.of(handler(kind, () -> {

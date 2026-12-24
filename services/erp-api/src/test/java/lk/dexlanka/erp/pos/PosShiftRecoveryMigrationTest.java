@@ -118,7 +118,7 @@ class PosShiftRecoveryMigrationTest extends IntegrationTestBase {
     }
 
     private void run(String schema, String sql) {
-        s.db().execute((ConnectionCallback<Void>) connection -> {
+        db().execute((ConnectionCallback<Void>) connection -> {
             String originalSchema = connection.getSchema();
             connection.setSchema(schema);
             try (var statement = connection.createStatement()) {
@@ -131,7 +131,7 @@ class PosShiftRecoveryMigrationTest extends IntegrationTestBase {
     }
 
     private void seedPreviousRelease(String schema) {
-        s.db().execute((ConnectionCallback<Void>) connection -> {
+        db().execute((ConnectionCallback<Void>) connection -> {
             String originalSchema = connection.getSchema();
             connection.setSchema(schema);
             try (var statement = connection.createStatement()) {

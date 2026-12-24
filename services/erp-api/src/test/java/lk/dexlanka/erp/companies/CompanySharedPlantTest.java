@@ -14,6 +14,7 @@ import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.manufacturing.OperationCommands;
 import lk.dexlanka.erp.manufacturing.OperationService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -55,10 +56,12 @@ class CompanySharedPlantTest extends RoutingTestBase {
         Actor technicianB = member(adminB, companyB, technician, "MAINTENANCE");
 
         // B's own released order on the same routing (shared master data), with B's own material.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            s.lock(adminB);
-            openingStock(adminB, resin, tenant.rawWarehouse(), "500", "100");
-        });
+        TenantContext.run(
+                t,
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    s.lock(adminB);
+                    openingStock(adminB, resin, tenant.rawWarehouse(), "500", "100");
+                }));
         String orderB = str(
                 mo.create(
                         plannerB,

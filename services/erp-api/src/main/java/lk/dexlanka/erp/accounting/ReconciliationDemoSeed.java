@@ -7,6 +7,7 @@ import java.util.List;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 1190)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class ReconciliationDemoSeed implements ApplicationRunner {
     /** The journal's narration starts with this label (tests and the docs find the difference by it). */
     public static final String LABEL = "MB-27f demo: deliberate reconciliation difference";

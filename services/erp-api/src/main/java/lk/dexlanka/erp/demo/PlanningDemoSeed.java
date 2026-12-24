@@ -12,6 +12,7 @@ import lk.dexlanka.erp.catalog.CatalogService;
 import lk.dexlanka.erp.manufacturing.ManufacturingCommands;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.manufacturing.OrderTreeService;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 70)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class PlanningDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(PlanningDemoSeed.class);
     private static final String T = DemoPersonas.TENANT;

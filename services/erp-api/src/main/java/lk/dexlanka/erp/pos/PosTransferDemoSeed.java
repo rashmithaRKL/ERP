@@ -14,6 +14,7 @@ import lk.dexlanka.erp.banking.StatementImportService;
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 1090)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class PosTransferDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(PosTransferDemoSeed.class);
     private static final String T = DemoPersonas.TENANT;

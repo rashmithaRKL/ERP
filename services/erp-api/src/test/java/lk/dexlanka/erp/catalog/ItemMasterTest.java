@@ -451,6 +451,23 @@ class ItemMasterTest extends IntegrationTestBase {
         // The item list search matches an exact barcode.
         var page = json(query(warehouse, "/api/items?q=14790001000012").andExpect(status().isOk()));
         assertThat(((Number) page.get("total")).intValue()).isEqualTo(1);
+        // Labels: the list filters items with or without a barcode and carries the base-unit barcode to print.
+        @SuppressWarnings("unchecked")
+        var without = (List<Map<String, Object>>)
+                json(query(warehouse, "/api/items?barcode=none&limit=200").andExpect(status().isOk()))
+                        .get("items");
+        assertThat(without).extracting(r -> r.get("id")).contains(cap).doesNotContain(bottle);
+        @SuppressWarnings("unchecked")
+        var with = (List<Map<String, Object>>)
+                json(query(warehouse, "/api/items?barcode=any&limit=200").andExpect(status().isOk()))
+                        .get("items");
+        assertThat(with).extracting(r -> r.get("id")).contains(bottle).doesNotContain(cap);
+        assertThat(with.stream()
+                        .filter(r -> bottle.equals(r.get("id")))
+                        .findFirst()
+                        .orElseThrow())
+                .containsEntry("label_barcode", "4790001000015");
+        query(warehouse, "/api/items?barcode=maybe").andExpect(status().isBadRequest());
 
         // A conversion used by a barcode cannot be removed.
         command(planner, "/api/items/" + bottle + "/conversions/box/remove", null)
@@ -920,7 +937,7 @@ class ItemMasterTest extends IntegrationTestBase {
 
     /** Runs {@code work} on one pooled connection whose search_path is {@code schema}, then restores it. */
     private void inSchema(String schema, java.util.function.Consumer<JdbcTemplate> work) throws Exception {
-        try (var connection = s.db().getDataSource().getConnection()) {
+        try (var connection = db().getDataSource().getConnection()) {
             String previous;
             try (var st = connection.createStatement();
                     var rs = st.executeQuery("SHOW search_path")) {

@@ -40,8 +40,8 @@ class CompanyScopeScanTest {
      * OEE and its quality losses per work center, the routing usage count, the busy check of a work center (Shop floor
      * start and maintenance start; another company's order is not named). Import and lot numbers are unique per tenant
      * (database constraints), so their availability checks read every company (MB-28a: also the product import's lot
-     * numbers and the import job's batch numbers). MB-28a: the operator console's last activity and the subscription
-     * page's provider notices are workspace-level (they read the audit trail of every company), and a timesheet counts a
+     * numbers and the import job's batch numbers). MB-28a: the subscription page's provider notices are workspace-level
+     * (they read the audit trail of every company), and a timesheet counts a
      * person's shop-floor time on the shared work centers whichever company's order it was. The fiscal-year start month
      * is one per workspace, so a closed or closing year of any company locks it.
      */
@@ -56,7 +56,6 @@ class CompanyScopeScanTest {
             Map.entry("maintenance/MaintenanceRules.java|mo_operations", 1),
             Map.entry("manufacturing/OperationService.java|mo_operation_time_logs", 1),
             Map.entry("manufacturing/OperationService.java|mo_operations", 1),
-            Map.entry("operator/OperatorQuery.java|audit_events", 1),
             Map.entry("operator/SubscriptionStateSections.java|audit_events", 1),
             Map.entry("performance/OeeEngine.java|manufacturing_orders", 3),
             Map.entry("performance/OeeEngine.java|mo_operation_reports", 1),

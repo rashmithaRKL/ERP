@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { REGISTER, check, migratedRelations, registerRows } from './table-classes.mjs';
+import { REGISTER, check, migratedRelations, registerRows, rowLevelSecurity } from './table-classes.mjs';
 
 function migrations(t, files) {
   const dir = mkdtempSync(join(tmpdir(), 'table-classes-'));
@@ -87,7 +87,42 @@ test('reports unclassified, stale, duplicated and misdated rows', () => {
   ]);
 });
 
+test('MB-1c: after app_current_tenant() every tenant-owned row is enforced and later tables bring their own RLS', (t) => {
+  const dir = migrations(t, {
+    'V1__first.sql': 'CREATE TABLE items (id text, tenant_id text);',
+    'V2__rls.sql': [
+      'CREATE FUNCTION app_current_tenant() RETURNS text LANGUAGE sql AS $$ SELECT 1 $$;',
+      "-- ALTER TABLE commented ENABLE ROW LEVEL SECURITY;",
+    ].join('\n'),
+    'V3__later.sql': [
+      'CREATE TABLE companies (id text, tenant_id text);',
+      'ALTER TABLE companies ENABLE ROW LEVEL SECURITY;',
+      'ALTER TABLE companies FORCE ROW LEVEL SECURITY;',
+      'CREATE POLICY tenant_isolation ON public.companies USING (tenant_id = app_current_tenant());',
+      'CREATE TABLE half (id text, tenant_id text);',
+      'ALTER TABLE half ENABLE ROW LEVEL SECURITY;',
+      'CREATE TABLE commented (id text, tenant_id text);',
+    ].join('\n'),
+  });
+  const security = rowLevelSecurity(dir);
+  assert.equal(security.version, 'V2');
+  assert.deepEqual([...security.tables], ['companies']);
+  const enforced = (table, from) => row(table, from).replace('| required |', '| enforced |');
+  const platform = flyway.replace('tenant-owned', 'platform-owned').replace('| required |', '| no |');
+  const rows = registerRows(
+    [platform, row('items', 'V1'), enforced('companies', 'V3'), enforced('half', 'V3'), enforced('commented', 'V3')].join('\n'),
+  );
+  assert.deepEqual(check(migratedRelations(dir), rows, security), [
+    'items (line 2): RLS is "required" but V2 enforces row-level security on every tenant-owned table: use "enforced".',
+    'half (line 4) is tenant-owned and created after V2: its migration must ENABLE and FORCE ROW LEVEL SECURITY and CREATE POLICY tenant_isolation (docs/security/RLS.md).',
+    'commented (line 5) is tenant-owned and created after V2: its migration must ENABLE and FORCE ROW LEVEL SECURITY and CREATE POLICY tenant_isolation (docs/security/RLS.md).',
+  ]);
+  // Before MB-1c nothing is required.
+  assert.deepEqual(check(new Map([['items', 'V1']]), registerRows([flyway, row('items', 'V1')].join('\n'))), []);
+});
+
 test('the committed register classifies every migrated table', () => {
-  const problems = check(migratedRelations(), registerRows(readFileSync(REGISTER, 'utf8')));
+  const problems = check(migratedRelations(), registerRows(readFileSync(REGISTER, 'utf8')), rowLevelSecurity());
   assert.deepEqual(problems, []);
+  assert.equal(rowLevelSecurity().version, 'V120');
 });

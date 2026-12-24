@@ -11,6 +11,7 @@ import lk.dexlanka.erp.platform.ModuleCatalog;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.PlatformAudit;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -20,17 +21,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class OperatorQuery {
+    /** MB-1c: the per-workspace figures come from V120's {@code platform_workspace_overview}, across workspaces. */
     private static final String WORKSPACES = """
             SELECT t.id,t.name,t.currency,t.tax_regime AS "taxRegime",t.status,t.created_at AS "createdAt",
                    p.plan_code AS "planCode",p.plan_name AS "planName",p.seat_limit AS "seatLimit",
-                   p.trial_ends_on AS "trialEndsOn",
-                   (SELECT count(*) FROM users u WHERE u.tenant_id=t.id AND u.active) AS "seatsUsed",
-                   p.modules,
-                   CASE WHEN EXISTS (SELECT 1 FROM workspace_modules m WHERE m.tenant_id=t.id AND m.modules IS NOT NULL)
-                        THEN 'CUSTOM' ELSE 'PLAN' END AS "modulesSource",
-                   GREATEST((SELECT max(a.created_at) FROM audit_events a WHERE a.tenant_id=t.id),
-                            (SELECT max(u.last_login_at) FROM users u WHERE u.tenant_id=t.id)) AS "lastActivityAt"
-            FROM tenants t CROSS JOIN LATERAL workspace_plan(t.id,platform_business_date()) p
+                   p.trial_ends_on AS "trialEndsOn",p.seats_used AS "seatsUsed",p.modules,
+                   p.modules_source AS "modulesSource",p.last_activity_at AS "lastActivityAt"
+            FROM tenants t CROSS JOIN LATERAL platform_workspace_overview(t.id,platform_business_date(),CAST(? AS text)) p
             """;
 
     record Page(List<Map<String, Object>> rows, String nextCursor) {}
@@ -59,7 +56,7 @@ class OperatorQuery {
 
     /**
      * One page of workspaces, newest first. Security review 22 December 2026 (integration): {@code q} (a part of the
-     * name, code, package or an administrator's email, case ignored) and {@code status} ({@code ACTIVE} or {@code
+     * name, code, package, or an administrator's whole e-mail address, case ignored) and {@code status} ({@code ACTIVE} or {@code
      * SUSPENDED}) are applied here, before paging, so every page holds only matching workspaces.
      */
     @Transactional
@@ -73,6 +70,7 @@ class OperatorQuery {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a status of ACTIVE or SUSPENDED");
         var where = new ArrayList<String>();
         var args = new ArrayList<Object>();
+        args.add(needle); // the overview's administrator e-mail search: a whole address only
         if (state != null) {
             where.add("t.status=?");
             args.add(state);
@@ -81,9 +79,8 @@ class OperatorQuery {
             where.add("""
                     (strpos(lower(t.name),?)>0 OR strpos(lower(t.id),?)>0 OR strpos(lower(p.plan_code),?)>0
                      OR strpos(lower(p.plan_name),?)>0
-                     OR EXISTS (SELECT 1 FROM users u WHERE u.tenant_id=t.id AND u.role='ADMIN'
-                                AND strpos(lower(u.email),?)>0))""");
-            for (int i = 0; i < 5; i++) args.add(needle);
+                     OR p.admin_match)""");
+            for (int i = 0; i < 4; i++) args.add(needle);
         }
         if (cursor != null) {
             where.add("(t.created_at,t.id) < (SELECT created_at,id FROM tenants WHERE id=?)");
@@ -107,13 +104,14 @@ class OperatorQuery {
      * afterwards, outside it (L1, security review 22 December 2026: the audit chain needs {@code READ COMMITTED}).
      */
     public Map<String, Object> workspace(Operator op, String id) {
-        var result = snapshot.execute(status -> read(id));
+        // MB-1c: the operator reads one workspace's rows under that workspace's context.
+        var result = TenantContext.call(id, () -> snapshot.execute(status -> read(id)));
         audit.log(op, "WORKSPACE_VIEWED", id, Store.str(result, "name"), "Viewed workspace subscription history");
         return result;
     }
 
     private Map<String, Object> read(String id) {
-        var result = withModules(s.one(WORKSPACES + "WHERE t.id=?", id));
+        var result = withModules(s.one(WORKSPACES + "WHERE t.id=?", null, id));
         var admins = s.list("""
                 SELECT u.id,u.name,u.email,u.active,u.must_change_password AS "mustChangePassword",
                        (t.status='ACTIVE' AND u.active AND u.role='ADMIN' AND u.must_change_password

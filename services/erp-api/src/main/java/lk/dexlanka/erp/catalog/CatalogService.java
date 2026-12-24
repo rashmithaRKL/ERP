@@ -10,6 +10,7 @@ import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Passwords;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WorkspaceLookup;
 import lk.dexlanka.erp.sites.SiteDirectory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -23,9 +24,17 @@ public class CatalogService {
     private final ItemService items;
     private final BomService bomRules;
     private final SiteDirectory sites;
+    private final WorkspaceLookup workspaces;
 
-    CatalogService(Store s, PasswordEncoder passwords, ItemService items, BomService bomRules, SiteDirectory sites) {
+    CatalogService(
+            Store s,
+            PasswordEncoder passwords,
+            ItemService items,
+            BomService bomRules,
+            SiteDirectory sites,
+            WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
         this.passwords = passwords;
         this.items = items;
         this.bomRules = bomRules;
@@ -49,9 +58,8 @@ public class CatalogService {
                 c.email(), c.name(), c.role(), Passwords.fingerprint(a.tenant() + ":" + key, c.password()));
         return s.once(a, key, "user", payload, () -> {
             String email = c.email().strip().toLowerCase(Locale.ROOT);
-            require(
-                    s.list("SELECT 1 FROM users WHERE lower(email)=?", email).isEmpty(),
-                    "A user with this email address already exists");
+            // MB-1c: sign-in names are unique across workspaces, so the check looks beyond this one.
+            require(workspaces.ofAccount(email) == null, "A user with this email address already exists");
             Passwords.requireAcceptable(c.password(), email);
             String id = id();
             s.db().update(

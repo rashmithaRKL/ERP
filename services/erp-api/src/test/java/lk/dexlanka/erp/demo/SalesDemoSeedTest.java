@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.catalog.CatalogService;
 import lk.dexlanka.erp.catalog.PartnerService;
@@ -20,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * demo seed, run against the shared test database's {@code demo} tenant. The seeds commit their own transactions (the
  * drifted-database check needs that), so the tenant is removed afterwards: the other demo seed tests expect none.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class SalesDemoSeedTest extends IntegrationTestBase {
     @Autowired
     ManufacturingService mo;

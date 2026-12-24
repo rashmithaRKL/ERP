@@ -14,6 +14,7 @@ import lk.dexlanka.erp.manufacturing.ManufacturingService;
 import lk.dexlanka.erp.manufacturing.OperationCommands;
 import lk.dexlanka.erp.manufacturing.OperationService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.routing.CalendarCommands;
 import lk.dexlanka.erp.routing.CalendarService;
@@ -53,6 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 100)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class RoutingDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(RoutingDemoSeed.class);
     private static final String T = DemoPersonas.TENANT;

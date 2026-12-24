@@ -30,7 +30,9 @@ import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.platform.WorkspaceBranding;
+import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -508,6 +510,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
     private final ObjectMapper json;
     private final TransactionTemplate tx;
     private final boolean demo;
+    private final WorkspaceLookup workspaces;
 
     CakeRBakersDemoSeed(
             Store s,
@@ -534,8 +537,10 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             StatementImportService imports,
             ObjectMapper json,
             PlatformTransactionManager transactions,
-            @Value("${app.demo:false}") boolean demo) {
+            @Value("${app.demo:false}") boolean demo,
+            WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
         this.passwords = passwords;
         this.provisioning = provisioning;
         this.activations = activations;
@@ -584,7 +589,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         var sample = accounts.getIfAvailable();
         if (sample != null) sample.applyClient();
         try {
-            tx.executeWithoutResult(status -> data(people));
+            TenantContext.run(people.tenant(), () -> tx.executeWithoutResult(status -> data(people)));
         } catch (RuntimeException e) {
             log.warn("CakeRBakers demo data was not added: {}", e.getMessage());
         }
@@ -592,28 +597,42 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
 
     /** The workspace and its users, provisioned once by the platform operator; returns its people (or null). */
     People workspace() {
-        if (s.list("SELECT 1 FROM users WHERE lower(email)=?", DemoAccounts.CLIENT_OWNER_EMAIL)
-                .isEmpty()) {
-            var operators = s.list("SELECT id,email,name FROM platform_operators WHERE retired_at IS NULL");
-            if (operators.size() != 1) return null;
-            var row = operators.getFirst();
-            var op = new Operator(str(row, "id"), str(row, "email"), str(row, "name"));
-            var workspace = provisioning.provision(
-                    op,
-                    new OperatorCommands.Provision(
-                            DemoAccounts.CLIENT,
-                            "LKR",
-                            "LK",
-                            "STANDARD",
-                            "Dilini Wijesekera",
-                            DemoAccounts.CLIENT_OWNER_EMAIL,
-                            null,
-                            "Nugegoda, Sri Lanka",
-                            null,
-                            MODULES),
-                    K + "workspace");
-            String tenant = str(workspace, "id");
-            String owner = str(workspace, "adminId");
+        // MB-1c: the workspace is found by its owner's sign-in name, then read under its own context.
+        String existing = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
+        String tenant = existing != null ? existing : provisioned();
+        if (tenant == null) return null;
+        return TenantContext.call(tenant, () -> {
+            var owner = actor(DemoAccounts.CLIENT_OWNER_EMAIL);
+            var cashier = actor(DemoAccounts.CLIENT_CASHIER_EMAIL);
+            var finance = actor(DemoAccounts.CLIENT_ACCOUNTS_EMAIL);
+            if (owner == null || cashier == null || finance == null) return null;
+            return new People(owner.tenant(), owner, cashier, finance);
+        });
+    }
+
+    /** Provisions the workspace through the only platform operator; its id, or null without exactly one operator. */
+    private String provisioned() {
+        var operators = s.list("SELECT id,email,name FROM platform_operators WHERE retired_at IS NULL");
+        if (operators.size() != 1) return null;
+        var row = operators.getFirst();
+        var op = new Operator(str(row, "id"), str(row, "email"), str(row, "name"));
+        var workspace = provisioning.provision(
+                op,
+                new OperatorCommands.Provision(
+                        DemoAccounts.CLIENT,
+                        "LKR",
+                        "LK",
+                        "STANDARD",
+                        "Dilini Wijesekera",
+                        DemoAccounts.CLIENT_OWNER_EMAIL,
+                        null,
+                        "Nugegoda, Sri Lanka",
+                        null,
+                        MODULES),
+                K + "workspace");
+        String tenant = str(workspace, "id");
+        String owner = str(workspace, "adminId");
+        TenantContext.run(tenant, () -> {
             // A sample workspace: it signs in with the published password, so no activation link stays open.
             s.db().update("UPDATE users SET must_change_password=false WHERE tenant_id=? AND id=?", tenant, owner);
             activations.revokeOpen(tenant, owner);
@@ -630,12 +649,8 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             branding.save(op, tenant, new WorkspaceBranding.Appearance(ACCENT, null), K + "branding");
             user(tenant, DemoAccounts.CLIENT_CASHIER_EMAIL, "Tharindu Silva", "CASHIER");
             user(tenant, DemoAccounts.CLIENT_ACCOUNTS_EMAIL, "Malsha Fernando", "FINANCE");
-        }
-        var owner = actor(DemoAccounts.CLIENT_OWNER_EMAIL);
-        var cashier = actor(DemoAccounts.CLIENT_CASHIER_EMAIL);
-        var finance = actor(DemoAccounts.CLIENT_ACCOUNTS_EMAIL);
-        if (owner == null || cashier == null || finance == null) return null;
-        return new People(owner.tenant(), owner, cashier, finance);
+        });
+        return tenant;
     }
 
     private void user(String tenant, String email, String name, String role) {

@@ -70,6 +70,11 @@
   font-variant-numeric: tabular-nums;
   outline: none;
 }
+.qp-barcode-input .qp-generate {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
+}
 .qp-barcode-input:focus-within {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -156,6 +161,13 @@
   .qp-fields {
     grid-template-columns: 1fr;
     padding: 18px 16px;
+  }
+  .qp-barcode-input {
+    flex-wrap: wrap;
+    padding-bottom: 8px;
+  }
+  .qp-barcode-input input {
+    flex: 1 1 60%;
   }
   .qp-footer {
     position: sticky;

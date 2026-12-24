@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.catalog.RetailDemoSeed;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * stages and payment states, a partly collected reservation and a reservation with a deadline, balanced books, and a
  * second run adds nothing. The demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class CakeDemoSeedTest extends IntegrationTestBase {
     private static final String T = DemoPersonas.TENANT;
 

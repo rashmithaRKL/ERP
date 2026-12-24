@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -144,6 +145,7 @@ class AssistantEvalSetTest extends IntegrationTestBase {
             Authentication auth = new UsernamePasswordAuthenticationToken(new ErpUser(who, "unused"), null, List.of());
             Map<String, Object> answer;
             int status = 200;
+            SecurityContextHolder.getContext().setAuthentication(auth);
             try {
                 var reply = controller.ask(
                         auth,
@@ -156,6 +158,8 @@ class AssistantEvalSetTest extends IntegrationTestBase {
             } catch (ResponseStatusException e) {
                 status = e.getStatusCode().value();
                 answer = Map.of();
+            } finally {
+                SecurityContextHolder.clearContext();
             }
             var problems = score(question, answer, status);
             var tally = passed.computeIfAbsent(question.path("category").asText(), k -> new int[2]);

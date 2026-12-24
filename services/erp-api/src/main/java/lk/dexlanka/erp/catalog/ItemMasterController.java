@@ -56,9 +56,10 @@ class ItemMasterController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String active,
             @RequestParam(required = false) String brand,
+            @RequestParam(required = false) String barcode,
             @RequestParam(defaultValue = "25") int limit,
             @RequestParam(required = false) String after) {
-        return query.page(Actor.of(a), q, type, category, active, brand, limit, after);
+        return query.page(Actor.of(a), q, type, category, active, brand, barcode, limit, after);
     }
 
     @GetMapping("/items/by-barcode")

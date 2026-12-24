@@ -5,6 +5,7 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.sales.SalesCommands;
 import lk.dexlanka.erp.sales.SalesService;
@@ -26,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 90)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class IntegrationDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(IntegrationDemoSeed.class);
 

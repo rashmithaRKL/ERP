@@ -1,5 +1,5 @@
 -- MB-28a (V121): companies (legal entities) inside a workspace, user memberships per company, and company-owned
--- business tables. Rebased from MB-28a (V72 on phase2-ep2, never applied to a supported environment) onto V79-V120.
+-- business tables. Rebased from EP-2a (V72 on phase2-ep2, never applied to a supported environment) onto V79-V120 (after MB-1c row-level security).
 --
 -- No visible change for an existing workspace: every tenant gets one primary company whose id equals the tenant id,
 -- every user a membership in it with today's role, and every company-owned row is backfilled to it. The web shows no
@@ -18,19 +18,18 @@
 SET LOCAL lock_timeout = '30s';
 
 -- ------------------------------------------------------------------ migration-only helpers (dropped at the end)
--- Row-level security forced on a table (MB-1c) applies to its owner too, so the backfill below would see no rows of
--- any workspace. For the length of this migration the owner reads every workspace; the forced tables are forced again
--- at the end, in the same transaction.
-SELECT set_config('mb28a.forced', COALESCE(string_agg(c.oid::regclass::text, ' '), ''), true)
-FROM pg_class c
-WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r' AND c.relforcerowsecurity;
-
-DO $$
-DECLARE v_table text;
+-- Row-level security forced on a table (MB-1c, V120) applies to its owner, the migration role, too: without a
+-- workspace context app_current_tenant() refuses the backfill of every workspace's rows, and the validation of a new
+-- foreign key (which reads the table as the owner). So FORCE is lifted from each table this migration changes, just
+-- before its own statements, and restored at the end, in the same transaction (docs/security/RLS.md, "Adding a
+-- table"). Tables this migration does not change keep FORCE throughout.
+SELECT set_config('mb28a.lifted', '', true);
+CREATE FUNCTION mb28a_lift_force(p_table regclass) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-  FOREACH v_table IN ARRAY COALESCE(string_to_array(NULLIF(current_setting('mb28a.forced'), ''), ' '), '{}') LOOP
-    EXECUTE format('ALTER TABLE %s NO FORCE ROW LEVEL SECURITY', v_table);
-  END LOOP;
+  IF (SELECT relforcerowsecurity FROM pg_class WHERE oid = p_table) THEN
+    EXECUTE format('ALTER TABLE %s NO FORCE ROW LEVEL SECURITY', p_table);
+    PERFORM set_config('mb28a.lifted', btrim(current_setting('mb28a.lifted') || ' ' || p_table::text), true);
+  END IF;
 END $$;
 
 -- Runs "UPDATE <table> SET <assignment>" with the table's enabled triggers off (the history guards refuse any update
@@ -153,6 +152,7 @@ END $$;
 CREATE FUNCTION mb28a_company_owned(p_table text, p_parent text DEFAULT NULL, p_parent_column text DEFAULT NULL)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
+  PERFORM mb28a_lift_force(p_table::regclass);
   PERFORM mb28a_quiet_update(p_table::regclass, 'company_id = tenant_id');
   EXECUTE format('ALTER TABLE %I ALTER COLUMN company_id SET NOT NULL, ADD CONSTRAINT %I FOREIGN KEY (tenant_id, '
                  'company_id) REFERENCES companies(tenant_id, id)', p_table, p_table || '_company_fk');
@@ -169,6 +169,7 @@ BEGIN
 END $$;
 
 -- ------------------------------------------------------------------ users and memberships
+SELECT mb28a_lift_force('users');
 ALTER TABLE users ADD COLUMN default_company_id text;
 SELECT mb28a_quiet_update('users', 'default_company_id = tenant_id');
 ALTER TABLE users ALTER COLUMN default_company_id SET NOT NULL,
@@ -563,30 +564,27 @@ CREATE OR REPLACE FUNCTION customer_dunning_hold(p_tenant text, p_customer text)
                    AND lifted_at IS NULL)
 $$;
 
--- ------------------------------------------------------------------ row-level security (MB-1c)
--- companies and company_memberships are tenant-owned like every other workspace table. When MB-1c's
--- app_current_tenant() exists (V120), they get the same section 5 policy as the rest; without it (a schema before
--- MB-1c) they stay without row-level security, like every other table there.
-DO $$
-DECLARE v_table text;
-BEGIN
-  IF to_regprocedure('app_current_tenant()') IS NOT NULL THEN
-    FOREACH v_table IN ARRAY ARRAY['companies', 'company_memberships'] LOOP
-      EXECUTE format('CREATE POLICY tenant_isolation ON %I USING (tenant_id = app_current_tenant()) '
-                     'WITH CHECK (tenant_id = app_current_tenant())', v_table);
-      EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', v_table);
-      EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', v_table);
-    END LOOP;
-  END IF;
-END $$;
+-- ------------------------------------------------------------------ row-level security (MB-1c, docs/security/RLS.md)
+-- companies and company_memberships are tenant-owned like every other workspace table: the section 5 policy on
+-- tenant_id, after their backfill. A company is a permission scope inside the workspace, not an RLS boundary. The new
+-- workspace trigger (a0_tenant_primary_company) and the users triggers write them in the workspace's own context.
+ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE companies FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON companies
+  USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant());
+ALTER TABLE company_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE company_memberships FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON company_memberships
+  USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant());
 
 -- ------------------------------------------------------------------ clean-up
 DO $$
 DECLARE v_table text;
 BEGIN
-  FOREACH v_table IN ARRAY COALESCE(string_to_array(NULLIF(current_setting('mb28a.forced'), ''), ' '), '{}') LOOP
+  FOREACH v_table IN ARRAY COALESCE(string_to_array(NULLIF(current_setting('mb28a.lifted'), ''), ' '), '{}') LOOP
     EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', v_table);
   END LOOP;
 END $$;
 DROP FUNCTION mb28a_company_owned(text, text, text);
 DROP FUNCTION mb28a_quiet_update(regclass, text);
+DROP FUNCTION mb28a_lift_force(regclass);

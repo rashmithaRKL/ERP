@@ -23,9 +23,11 @@ public class OperatorRecovery {
     private final Store s;
     private final AccountActivation activations;
     private final PlatformAudit audit;
+    private final WorkspaceLookup workspaces;
 
-    OperatorRecovery(Store s, AccountActivation activations, PlatformAudit audit) {
+    OperatorRecovery(Store s, AccountActivation activations, PlatformAudit audit, WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
         this.activations = activations;
         this.audit = audit;
     }
@@ -49,7 +51,7 @@ public class OperatorRecovery {
                          AS codes
                 FROM platform_operators o WHERE o.retired_at IS NULL FOR UPDATE""");
         if (email != null)
-            if (!s.list("SELECT 1 FROM users WHERE lower(email)=?", email).isEmpty())
+            if (workspaces.ofAccount(email) != null)
                 throw new IllegalArgumentException(
                         "app.operator.recovery.email belongs to a workspace user; choose another address");
         String id;

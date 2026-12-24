@@ -1611,12 +1611,16 @@ erDiagram
 ```
 
 **Migration (V121 on a live database).** Additive. For each existing tenant it creates the primary company and a home
-membership per user with the user's role (`CompanyMigrationTest`: from V119 with data, every row of the 86 company-owned
-tables backfilled to the primary company). The backfill runs with each table's enabled triggers off and restores each
-trigger's exact state (enabled, `ALWAYS`, `REPLICA` or disabled); tables under forced row-level security (MB-1c) are
-un-forced for the backfill and forced again; the helper functions are dropped. When `app_current_tenant()` exists (V120
-merged first), `companies` and `company_memberships` get the `tenant_isolation` policy, enabled and forced; otherwise
-MB-1c's own sweep covers them.
+membership per user with the user's role (`CompanyMigrationTest`: V119 with data, then V120, then V121; every row of
+the 86 company-owned tables backfilled to the primary company). The backfill runs with each table's enabled triggers off
+and restores each trigger's exact state (enabled, `ALWAYS`, `REPLICA` or disabled). Row-level security (MB-1c, V120)
+forced on a table applies to the migration role too, so V121 lifts `FORCE` from each table it changes (`users` and the
+86 company-owned tables) just before its own statements, for the backfill and the new foreign keys' validation, and
+forces all of them again at the end of the same transaction; tables it does not change keep `FORCE` throughout
+([RLS.md](../security/RLS.md)). The helper functions are dropped. `companies` and `company_memberships` are enabled,
+forced and get the plain `tenant_isolation` policy (TABLE_CLASSES.md `enforced`). The primary company of a new
+workspace is written by the `tenants` trigger inside the new workspace's context (`TenantSetup`), and the home
+membership by the `users` triggers in the context of the request or seed that writes the user.
 
 **Workspace-level in MB-28a (not company-owned yet).** POS (registers, shifts, sales, returns, pickups, cake orders, COD,
 transfers), bank accounts and bank reconciliation, workforce, serial numbers, sourcing, costing, product imports, document

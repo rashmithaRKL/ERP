@@ -12,6 +12,7 @@ import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.payables.PayableInvoiceService;
 import lk.dexlanka.erp.payables.PayablesCommands;
 import lk.dexlanka.erp.payables.SupplierPaymentService;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Fictional V41 supplier, invoice, WHT profile and certificate. The newer LK version remains available for preview. */
 @Component
 @Order(DemoSeed.ORDER + 410)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class StatutoryDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(StatutoryDemoSeed.class);
     private static final String TENANT = DemoPersonas.TENANT;

@@ -118,6 +118,7 @@ account or workspace signs in. A copy without a readable owner (the V110 bare th
 | localStorage | `dex-locale` | `features/i18n/locale.ts` | device | never (also translates the sign-in screen) |
 | localStorage | `dex-motion` | `motion/motion.tsx` | device | never |
 | localStorage | `dex-app-style` | `app/platform.ts` | device | never (Settings → Appearance → App style) |
+| localStorage | `dex-label-size` | `features/products/ProductLabelDialog.tsx` | device | never (the label printer size picked last) |
 | localStorage | `dex-workspace-theme` = `{tenant, user, value}` | `features/branding/themeTokens.ts` (`useWorkspaceTheme`) | session cache | sign-out rule above, a 401, an operator, any other account |
 | localStorage | `dex-favorites:<tenant>:<user>` | `app/workspace.tsx` | account | sign-out rule above |
 | localStorage | `dex-shopfloor-work-center:<tenant>:<user>` | `pages/ShopFloorPage.tsx` | account | sign-out rule above |

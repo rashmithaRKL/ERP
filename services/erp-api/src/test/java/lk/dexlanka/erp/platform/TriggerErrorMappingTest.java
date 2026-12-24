@@ -44,7 +44,10 @@ class TriggerErrorMappingTest extends IntegrationTestBase {
 
         @PostMapping("/probe/immutable-history/{tenant}")
         void rewriteHistory(@PathVariable String tenant) {
-            s.db().update("UPDATE audit_events SET detail='rewritten' WHERE tenant_id=?", tenant);
+            // MB-1c: application code runs in the workspace's row-level security context.
+            TenantContext.run(
+                    tenant,
+                    () -> s.db().update("UPDATE audit_events SET detail='rewritten' WHERE tenant_id=?", tenant));
         }
 
         @PostMapping("/probe/missing-table")
@@ -76,19 +79,21 @@ class TriggerErrorMappingTest extends IntegrationTestBase {
     @Test
     void theDeferredJournalBalanceCheckAtCommitIsAConflictToo() {
         var tenant = createTenant();
-        var failure = catchThrowable(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            String entry = Store.id();
-            update(
-                    "INSERT INTO journal_entries(id,tenant_id,reference,description,actor) VALUES(?,?,'UNBALANCED','Test','Test')",
-                    entry,
-                    tenant.id());
-            update(
-                    "INSERT INTO journal_lines(id,tenant_id,entry_id,account,debit,credit) VALUES(?,?,?,'RAW_INVENTORY',?,0)",
-                    Store.id(),
-                    tenant.id(),
-                    entry,
-                    BigDecimal.TEN);
-        }));
+        var failure = catchThrowable(() -> TenantContext.run(
+                tenant.id(),
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    String entry = Store.id();
+                    update(
+                            "INSERT INTO journal_entries(id,tenant_id,reference,description,actor) VALUES(?,?,'UNBALANCED','Test','Test')",
+                            entry,
+                            tenant.id());
+                    update(
+                            "INSERT INTO journal_lines(id,tenant_id,entry_id,account,debit,credit) VALUES(?,?,?,'RAW_INVENTORY',?,0)",
+                            Store.id(),
+                            tenant.id(),
+                            entry,
+                            BigDecimal.TEN);
+                })));
         assertThat(failure).isNotNull();
         var response = new ApiErrors().database((Exception) failure);
         assertThat(response.getStatusCode().value()).isEqualTo(409);

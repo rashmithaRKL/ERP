@@ -13,6 +13,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import lk.dexlanka.erp.backdating.BackdatingCommands;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -190,16 +191,18 @@ class BackdatingApprovalTest extends ReceivablesFixture {
         String id = ask(finance, "CUSTOMER_RECEIPT", null);
         approve(id);
         var tx = new TransactionTemplate(transactions);
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
-                    var receipt = receipts.record(finance, receipt(customer, old()), id());
-                    update(
-                            "INSERT INTO journal_entries(id,tenant_id,reference,description,actor,posting_date) VALUES(?,?,?,'Unapproved',?,?)",
-                            id(),
-                            t,
-                            receipt.get("number"),
-                            finance.name(),
-                            old());
-                }))
+        assertThatThrownBy(() -> TenantContext.run(
+                        t,
+                        () -> tx.executeWithoutResult(status -> {
+                            var receipt = receipts.record(finance, receipt(customer, old()), id());
+                            update(
+                                    "INSERT INTO journal_entries(id,tenant_id,reference,description,actor,posting_date) VALUES(?,?,?,'Unapproved',?,?)",
+                                    id(),
+                                    t,
+                                    receipt.get("number"),
+                                    finance.name(),
+                                    old());
+                        })))
                 .hasMessageContaining("needs an approved backdating request");
         assertThat(approval(id)).containsEntry("status", "APPROVED");
         assertThat(count("SELECT count(*) FROM journal_entries WHERE tenant_id=?", t))

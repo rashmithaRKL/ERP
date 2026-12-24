@@ -11,6 +11,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -95,6 +96,7 @@ public class AccountActivation {
     private final SecurityEvents events;
     private final ActivationAttemptLimit limit;
     private final TransactionTemplate tx;
+    private final WorkspaceLookup workspaces;
 
     AccountActivation(
             Store s,
@@ -102,8 +104,10 @@ public class AccountActivation {
             PlatformAudit audit,
             SecurityEvents events,
             ActivationAttemptLimit limit,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions,
+            WorkspaceLookup workspaces) {
         this.s = s;
+        this.workspaces = workspaces;
         this.passwords = passwords;
         this.audit = audit;
         this.events = events;
@@ -165,7 +169,12 @@ public class AccountActivation {
         return issue(op, tenant, userId, ADMIN_PURPOSE);
     }
 
+    /** MB-1c: the operator writes into one workspace, under that workspace's context. */
     private Link issue(Operator op, String tenant, String userId, String purpose) {
+        return TenantContext.call(tenant, () -> issueIn(op, tenant, userId, purpose));
+    }
+
+    private Link issueIn(Operator op, String tenant, String userId, String purpose) {
         String email = str(s.one("SELECT email FROM users WHERE tenant_id=? AND id=?", tenant, userId), "email");
         int revoked = revokeOpen(tenant, userId);
         String token = newToken();
@@ -202,10 +211,12 @@ public class AccountActivation {
 
     /** Revokes the user's unused links (also expired ones); returns how many. Joins the caller's transaction. */
     public int revokeOpen(String tenant, String userId) {
-        return s.db().update(
-                        "UPDATE account_activation_tokens SET revoked_at=now() WHERE tenant_id=? AND user_id=? AND used_at IS NULL AND revoked_at IS NULL",
-                        tenant,
-                        userId);
+        return TenantContext.call(
+                tenant,
+                () -> s.db().update(
+                                "UPDATE account_activation_tokens SET revoked_at=now() WHERE tenant_id=? AND user_id=? AND used_at IS NULL AND revoked_at IS NULL",
+                                tenant,
+                                userId));
     }
 
     /**
@@ -213,13 +224,30 @@ public class AccountActivation {
      * must not come back to life when it is reactivated. Joins the caller's transaction.
      */
     public int revokeOpenInWorkspace(String tenant) {
-        return s.db().update(
-                        "UPDATE account_activation_tokens SET revoked_at=now() WHERE tenant_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>now()",
-                        tenant);
+        return TenantContext.call(
+                tenant,
+                () -> s.db().update(
+                                "UPDATE account_activation_tokens SET revoked_at=now() WHERE tenant_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>now()",
+                                tenant));
+    }
+
+    /**
+     * MB-1c: a link arrives before sign-in. Its workspace (V120 {@code workspace_of_activation_token}) is found first and
+     * the rest runs under that workspace's context; without one (malformed, unknown or an operator's link) it runs
+     * without a workspace context.
+     */
+    private <T> T inLinkWorkspace(String token, Supplier<T> work) {
+        String workspace =
+                token == null || !TOKEN.matcher(token).matches() ? null : workspaces.ofActivationToken(hash(token));
+        return workspace == null ? work.get() : TenantContext.call(workspace, work);
     }
 
     /** {@code {email, workspaceName, expiresAt}} of a usable link; 400 {@code ACTIVATION_INVALID} otherwise. */
     public Map<String, Object> check(String token, HttpServletRequest req) {
+        return inLinkWorkspace(token, () -> checkIn(token, req));
+    }
+
+    private Map<String, Object> checkIn(String token, HttpServletRequest req) {
         var found = find(token, false);
         if (found.row() == null) found = findOperator(token, false, found);
         if (!found.valid()) throw refuse(found, req);
@@ -236,6 +264,13 @@ public class AccountActivation {
      * {@link Passwords} rule is a 409 that leaves the link usable.
      */
     public void activate(String token, String password, HttpServletRequest req) {
+        inLinkWorkspace(token, () -> {
+            activateIn(token, password, req);
+            return null;
+        });
+    }
+
+    private void activateIn(String token, String password, HttpServletRequest req) {
         var refused = tx.execute(status -> {
             var found = find(token, true);
             if (found.row() == null) found = findOperator(token, true, found);
@@ -365,9 +400,13 @@ public class AccountActivation {
      */
     private Found find(String token, boolean lock) {
         if (token == null || !TOKEN.matcher(token).matches()) return new Found(null, "Malformed activation link");
+        // No workspace holds the token (inLinkWorkspace found none): not a workspace link, so no workspace table is
+        // read.
+        if (TenantContext.current() == null) return new Found(null, "Unknown activation link");
         String hash = hash(token);
         if (lock) {
             var owner = s.list("SELECT tenant_id FROM account_activation_tokens WHERE token_hash=?", hash);
+            // Under row-level security this finds the token only in the context inLinkWorkspace set.
             if (owner.isEmpty()) return new Found(null, "Unknown activation link");
             s.list(
                     "SELECT id FROM tenants WHERE id=? FOR UPDATE",

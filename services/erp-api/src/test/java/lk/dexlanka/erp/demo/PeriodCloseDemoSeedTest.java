@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.AccountingDemoSeed;
 import lk.dexlanka.erp.accounting.PeriodCloseDemoSeed;
@@ -35,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * checklist shows the seeded sign-offs and at least one warning, nothing is closed, and the seed is idempotent. The
  * demo tenant is removed afterwards.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class PeriodCloseDemoSeedTest extends IntegrationTestBase {
     @Autowired
     ManufacturingService mo;

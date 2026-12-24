@@ -12,11 +12,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Persists jobs, leases and attempts. No request can supply a handler or execute a job directly. */
 @Service
@@ -25,15 +29,19 @@ public class BackgroundJobQueue {
     private static final int LEASE_SECONDS = 120;
     private static final int MAX_EXPIRED_PER_CLAIM = 10;
     private static final int MAX_PAYLOAD_BYTES = 64 * 1024;
+    private static final int MAX_WORKSPACES_PER_CLAIM = 10;
 
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate named;
     private final ObjectMapper json;
+    private final TransactionTemplate claims;
 
-    BackgroundJobQueue(JdbcTemplate db, ObjectMapper json) {
+    BackgroundJobQueue(JdbcTemplate db, ObjectMapper json, PlatformTransactionManager transactions) {
         this.db = db;
         this.named = new NamedParameterJdbcTemplate(db);
         this.json = json;
+        this.claims = new TransactionTemplate(transactions);
+        this.claims.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /** Adds a job in the caller's transaction. A replay of the same workspace/kind/key keeps the first request. */
@@ -83,9 +91,25 @@ public class BackgroundJobQueue {
 
     private record Candidate(UUID id, String tenantId, String kind, String status, int attempts, int maxAttempts) {}
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /**
+     * MB-1c: the workspaces with a due job come from V120's {@code platform_job_workspaces} (the most overdue first);
+     * each claim attempt is its own transaction under that workspace's row-level security context.
+     */
     Optional<Lease> claim(Set<String> kinds) {
         if (kinds.isEmpty()) return Optional.empty();
+        var workspaces = db.queryForList(
+                "SELECT * FROM platform_job_workspaces(string_to_array(?, ','), ?)",
+                String.class,
+                String.join(",", kinds),
+                MAX_WORKSPACES_PER_CLAIM);
+        for (String workspace : workspaces) {
+            var lease = TenantContext.call(workspace, () -> claims.execute(status -> claimIn(kinds)));
+            if (lease != null && lease.isPresent()) return lease;
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Lease> claimIn(Set<String> kinds) {
         for (int expired = 0; expired < MAX_EXPIRED_PER_CLAIM; expired++) {
             var candidates = named.query(
                     """
@@ -129,8 +153,13 @@ public class BackgroundJobQueue {
     }
 
     /** Keeps the job row locked while the handler and completion record commit together. */
+    /** Runs under the job's workspace context (MB-1c), so the handler's own statements do too. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void run(Lease lease, BackgroundJobHandler handler) {
+        TenantContext.run(lease.tenantId(), () -> runIn(lease, handler));
+    }
+
+    private void runIn(Lease lease, BackgroundJobHandler handler) {
         var jobs = db.query(
                 """
                 SELECT tenant_id, kind, payload FROM background_jobs
@@ -152,6 +181,10 @@ public class BackgroundJobQueue {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void failed(Lease lease) {
+        TenantContext.run(lease.tenantId(), () -> failedIn(lease));
+    }
+
+    private void failedIn(Lease lease) {
         var limits = db.query(
                 "SELECT max_attempts FROM background_jobs WHERE id=? AND lease_token=? FOR UPDATE",
                 (rs, row) -> rs.getInt(1),
@@ -165,18 +198,11 @@ public class BackgroundJobQueue {
 
     /**
      * MB-14a, operator metrics: jobs across every workspace that are queued (and of those, due now, with the oldest
-     * due time), running, and dead (retries exhausted). Never a payload or a workspace name.
+     * due time), running, and dead (retries exhausted). Never a payload or a workspace name. MB-1c: counted by V120's
+     * {@code platform_job_depth}, which alone sees every workspace.
      */
     public Map<String, Object> depth() {
-        return db.queryForMap("""
-                SELECT count(*) FILTER (WHERE status='QUEUED') AS queued,
-                       count(*) FILTER (WHERE status='QUEUED' AND next_action_at <= statement_timestamp()) AS due,
-                       min(next_action_at) FILTER (WHERE status='QUEUED' AND next_action_at <= statement_timestamp())
-                           AS oldest_due_at,
-                       count(*) FILTER (WHERE status='RUNNING') AS running,
-                       count(*) FILTER (WHERE status='DEAD') AS dead
-                FROM background_jobs WHERE status IN ('QUEUED', 'RUNNING', 'DEAD')
-                """);
+        return db.queryForMap("SELECT queued, due, oldest_due_at, running, dead FROM platform_job_depth()");
     }
 
     private void finishRun(UUID id, int attempt, String outcome, String code) {

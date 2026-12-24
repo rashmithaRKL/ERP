@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +20,7 @@ import lk.dexlanka.erp.licensing.LicenceEvaluator.Inputs;
 import lk.dexlanka.erp.licensing.LicenceEvaluator.State;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -326,14 +328,17 @@ public class LicenceService {
      * with the real clock. Never blocks data access.
      */
     void tickAll() {
-        Timestamp now = Timestamp.from(clock.instant());
-        s.db().update("UPDATE licence_status SET latest_trusted_at=? WHERE latest_trusted_at<?", now, now);
-        for (String tenant : s.db().queryForList("SELECT tenant_id FROM licence_status", String.class))
-            recordState(tenant);
+        // MB-1c: one transaction per company, under its row-level security context.
+        for (String tenant : s.db().queryForList("SELECT id FROM tenants ORDER BY id", String.class))
+            TenantContext.run(tenant, () -> tx.executeWithoutResult(t -> tick(tenant)));
     }
 
-    /** {@link #tickAll} for one company (tests use it with a fixed clock). */
+    /** {@link #tickAll} for one company (tests use it with a fixed clock), under its context. */
     void tick(String tenant) {
+        TenantContext.run(tenant, () -> tickIn(tenant));
+    }
+
+    private void tickIn(String tenant) {
         Timestamp now = Timestamp.from(clock.instant());
         s.db().update(
                         "UPDATE licence_status SET latest_trusted_at=? WHERE tenant_id=? AND latest_trusted_at<?",
@@ -390,10 +395,20 @@ public class LicenceService {
      * at startup, so changing {@code app.licensing.enforce} takes effect on restart.
      */
     void syncUserLimits() {
+        // MB-1c: the companies with a licence or a limit come from V120's platform_licensed_workspaces.
+        for (String workspace : licensedWorkspaces()) TenantContext.run(workspace, () -> syncUserLimit(workspace));
+    }
+
+    /** V120 {@code platform_licensed_workspaces}: companies with a current licence or an enforced user limit. */
+    private List<String> licensedWorkspaces() {
+        return s.db().queryForList("SELECT * FROM platform_licensed_workspaces()", String.class);
+    }
+
+    private void syncUserLimit(String workspace) {
         for (var r : s.list("""
                 SELECT st.tenant_id,st.user_limit,l.document FROM licence_status st
                 LEFT JOIN licences l ON l.tenant_id=st.tenant_id AND l.status='CURRENT'
-                WHERE l.id IS NOT NULL OR st.user_limit IS NOT NULL""")) {
+                WHERE st.tenant_id=? AND (l.id IS NOT NULL OR st.user_limit IS NOT NULL)""", workspace)) {
             String tenant = str(r, "tenant_id");
             Integer limit = null;
             if (settings.enforce() && r.get("document") != null) {
@@ -608,10 +623,14 @@ public class LicenceService {
     }
 
     List<String> tenantsToCheckOnline(Instant now) {
-        return s.db().queryForList("""
-                        SELECT st.tenant_id FROM licence_status st
-                        JOIN licences l ON l.tenant_id=st.tenant_id AND l.status='CURRENT' AND l.online_check_url IS NOT NULL
-                        WHERE st.online_next_check_at IS NOT NULL AND st.online_next_check_at<=?""", String.class, Timestamp.from(now));
+        var due = new ArrayList<String>();
+        for (String workspace : licensedWorkspaces())
+            due.addAll(TenantContext.call(
+                    workspace, () -> s.db().queryForList("""
+                                    SELECT st.tenant_id FROM licence_status st
+                                    JOIN licences l ON l.tenant_id=st.tenant_id AND l.status='CURRENT' AND l.online_check_url IS NOT NULL
+                                    WHERE st.tenant_id=? AND st.online_next_check_at IS NOT NULL AND st.online_next_check_at<=?""", String.class, workspace, Timestamp.from(now))));
+        return due;
     }
 
     LicensingSettings settings() {

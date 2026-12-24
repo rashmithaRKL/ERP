@@ -33,7 +33,7 @@ class ProvisioningDemoSeedTest extends IntegrationTestBase {
     @Test
     void theTrialPersonaHasNoPasswordNoOpenLinkAndNoForcedPasswordChange() throws Exception {
         // V114: the seed runs as the database's one platform operator.
-        OperatorFixture.operator(s.db(), "unused");
+        OperatorFixture.operator(db(), "unused");
         var seed = new ProvisioningDemoSeed(s, subscriptions, provisioning, activations);
         var tx = new TransactionTemplate(transactions);
         tx.executeWithoutResult(status -> seed.run(null));

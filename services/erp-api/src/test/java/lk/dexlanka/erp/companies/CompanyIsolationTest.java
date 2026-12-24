@@ -10,6 +10,7 @@ import java.util.Map;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -395,11 +396,13 @@ class CompanyIsolationTest extends IntegrationTestBase {
                 "company_id");
     }
 
-    /** Runs {@code work} in one transaction whose database company is {@code who}'s (as a command does). */
+    /** Runs {@code work} in one transaction whose workspace and database company are {@code who}'s, as a command does. */
     private void inCompany(Actor who, Runnable work) {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            s.lock(who);
-            work.run();
-        });
+        TenantContext.run(
+                who.tenant(),
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    s.lock(who);
+                    work.run();
+                }));
     }
 }

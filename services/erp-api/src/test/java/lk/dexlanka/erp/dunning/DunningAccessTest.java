@@ -47,7 +47,7 @@ class DunningAccessTest extends DunningFixture {
                 .containsEntry("holds_placed", 1);
         assertThat(row("SELECT hold_placed FROM dunning_letters WHERE tenant_id=? AND id=?", t, x.get("letter")))
                 .containsEntry("hold_placed", true);
-        assertThat(s.db().queryForObject("SELECT customer_dunning_hold(?,?)", Boolean.class, t, c))
+        assertThat(db().queryForObject("SELECT customer_dunning_hold(?,?)", Boolean.class, t, c))
                 .isTrue();
         query(salesRep, "/api/dunning/customers/" + c + "/hold")
                 .andExpect(status().isOk())
@@ -72,7 +72,7 @@ class DunningAccessTest extends DunningFixture {
                 .andExpect(status().isConflict());
         query(salesRep, "/api/dunning/customers/" + c + "/hold")
                 .andExpect(jsonPath("$.dunning_hold").value(false));
-        assertThat(s.db().queryForObject("SELECT customer_dunning_hold(?,?)", Boolean.class, t, c))
+        assertThat(db().queryForObject("SELECT customer_dunning_hold(?,?)", Boolean.class, t, c))
                 .isFalse();
         assertThat(list(json(query(salesRep, "/api/dunning/holds")), "items")).isEmpty();
         assertThat(list(json(query(salesRep, "/api/dunning/holds?status=all")), "items"))
@@ -251,7 +251,7 @@ class DunningAccessTest extends DunningFixture {
                         "/api/dunning/blocks",
                         new DunningCommands.Block(x.get("customer"), "Not our customer", today.toString()))
                 .andExpect(status().isNotFound());
-        assertThat(s.db().queryForObject("SELECT customer_dunning_hold(?,?)", Boolean.class, t, x.get("customer")))
+        assertThat(db().queryForObject("SELECT customer_dunning_hold(?,?)", Boolean.class, t, x.get("customer")))
                 .isTrue();
     }
 

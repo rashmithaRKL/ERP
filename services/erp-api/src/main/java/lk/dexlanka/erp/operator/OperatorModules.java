@@ -13,6 +13,7 @@ import lk.dexlanka.erp.platform.ModuleCatalog;
 import lk.dexlanka.erp.platform.Operator;
 import lk.dexlanka.erp.platform.PlatformAudit;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.WorkspaceId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
@@ -74,14 +75,15 @@ class OperatorModules {
     }
 
     /** The module state, read in one snapshot; the audit entry is written after it (L1, see {@link PlatformAudit}). */
-    public Map<String, Object> read(Operator op, String id) {
+    public Map<String, Object> read(Operator op, @WorkspaceId String id) {
         var state = snapshot.execute(status -> state(id));
         audit.log(op, "WORKSPACE_MODULES_VIEWED", id, str(state, "workspaceName"), "Viewed the workspace's modules");
         return state;
     }
 
     @Transactional
-    public Map<String, Object> set(Operator op, String id, OperatorModuleCommands.SetModules c, String key) {
+    public Map<String, Object> set(
+            Operator op, @WorkspaceId String id, OperatorModuleCommands.SetModules c, String key) {
         return s.once(op, key, "set-workspace-modules:" + id, c, () -> {
             WorkspaceSubscriptions.lock(s, id);
             var wanted = validated(catalog, c.modules());
@@ -91,7 +93,7 @@ class OperatorModules {
 
     @Transactional
     public Map<String, Object> applyTemplate(
-            Operator op, String id, OperatorModuleCommands.ApplyTemplate c, String key) {
+            Operator op, @WorkspaceId String id, OperatorModuleCommands.ApplyTemplate c, String key) {
         return s.once(op, key, "apply-workspace-module-template:" + id, c, () -> {
             WorkspaceSubscriptions.lock(s, id);
             var plan = ProvisioningService.activePlan(s, c.planCode());
@@ -110,7 +112,8 @@ class OperatorModules {
     }
 
     @Transactional
-    public Map<String, Object> usePlan(Operator op, String id, OperatorModuleCommands.UsePlan c, String key) {
+    public Map<String, Object> usePlan(
+            Operator op, @WorkspaceId String id, OperatorModuleCommands.UsePlan c, String key) {
         return s.once(op, key, "use-plan-workspace-modules:" + id, c, () -> {
             WorkspaceSubscriptions.lock(s, id);
             return change(op, id, null, null, false, c.expectedRevision(), c.reason(), "Modules follow the plan again");
@@ -251,7 +254,7 @@ class OperatorModules {
      * The modules chosen when the workspace is provisioned (V113): {@code null} or the plan's own set follow the plan;
      * any other set becomes the workspace's own (revision 1). Returns the effective modules for the audit detail.
      */
-    List<String> provisioned(Operator op, String tenant, List<String> chosen, Map<String, Object> plan) {
+    List<String> provisioned(Operator op, @WorkspaceId String tenant, List<String> chosen, Map<String, Object> plan) {
         var planModules = catalog.ordered(Entitlements.strings(plan.get("modules")));
         if (chosen == null) return planModules;
         var wanted = validated(catalog, chosen);

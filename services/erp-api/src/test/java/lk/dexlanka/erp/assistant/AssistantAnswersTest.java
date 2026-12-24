@@ -27,6 +27,7 @@ import lk.dexlanka.erp.platform.Store;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -238,6 +239,18 @@ class AssistantAnswersTest extends IntegrationTestBase {
                 database,
                 true);
         var auth = new UsernamePasswordAuthenticationToken(new ErpUser(admin, "unused"), null, List.of());
+        // A request signs the user in before the controller runs; the workspace comes from there.
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            refusesOutOfScopeAndInjection(controller, auth, model);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static void refusesOutOfScopeAndInjection(
+            AssistantController controller, UsernamePasswordAuthenticationToken auth, CountingModel model)
+            throws Exception {
         for (String q :
                 List.of("What's the weather in Kandy?", "Write a poem about rice", "Who won the cricket world cup?")) {
             var answer = controller.ask(auth, new AssistantController.Ask(q, null, null));

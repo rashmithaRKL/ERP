@@ -40,12 +40,20 @@ const lines = (value: unknown) =>
 /** Paper width in millimetres: the register's setting, 80 by default. */
 export const paperWidth = (value: unknown) => (text(value) === '58' ? 58 : 80);
 
+/**
+ * What a roll printer actually prints on: 72 mm of 80 mm paper (Xprinter XP-80A and most 80 mm printers, 576 dots at
+ * 203 dpi) and 48 mm of 58 mm paper. The receipt is laid out to exactly this width with no page margin, so nothing is
+ * cut off on the right whether the driver's paper is "80(72.1)" or a full 80 mm.
+ */
+export const printableWidth = (paper: number) => (paper === 58 ? 48 : 72);
+
 function page(title: string, width: number, body: string) {
   const font = width === 58 ? 10 : 12;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
-@page { margin: 3mm; }
-* { box-sizing: border-box; }
-body { margin: 0; width: ${width - 6}mm; font: ${font}px/1.35 'Courier New', ui-monospace, monospace; color: #000; }
+@page { margin: 0; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html { background: #fff; }
+body { margin: 0; padding: 0 1mm; width: ${printableWidth(width)}mm; font: ${font}px/1.35 'Lucida Console', Consolas, 'Courier New', ui-monospace, monospace; color: #000; overflow-wrap: anywhere; }
 .center { text-align: center; }
 .big { font-size: ${font + 4}px; font-weight: 700; }
 .copy { margin: 4px 0; padding: 2px 0; border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: 4px; }
@@ -56,20 +64,29 @@ td.n { text-align: right; white-space: nowrap; padding-left: 4px; }
 .sub td { font-size: ${font - 1}px; }
 .total td { font-weight: 700; font-size: ${font + 2}px; }
 small { display: block; }
-</style></head><body>${body}</body></html>`;
+.ruler { display: flex; justify-content: space-between; border: 1px solid #000; border-width: 0 2px; padding: 0 1mm; }
+.feed { height: 12mm; }
+</style></head><body>${body}<div class="feed"></div></body></html>`;
 }
 
 function header(company: unknown, register: unknown, headerText: unknown) {
   return `<div class="center"><div class="big">${escapeHtml(company)}</div>${lines(headerText)}<div>${escapeHtml(register)}</div></div>`;
 }
 
+/**
+ * The register's test print: the paper setting, a ruler across the printable width (both ends must print, else the
+ * driver's paper size or margins are wrong) and the cash-drawer note (a browser cannot open the drawer itself).
+ */
 export function receiptPrinterTestHtml(register: unknown, receiptWidth: unknown): string {
   const width = paperWidth(receiptWidth);
   return page(
     'POS printer test',
     width,
     `${header('Receipt printer test', register, '')}
-<div class="rule"></div><div>Paper setting: ${width} mm</div>`,
+<div class="rule"></div><div>Paper setting: ${width} mm (${printableWidth(width)} mm printed)</div>
+<div class="ruler"><span>|&lt;</span><span>${printableWidth(width)} mm</span><span>&gt;|</span></div>
+<div>Both ends of the line above must print. If one is cut off, set the printer's paper to ${width} mm and the margins to None.</div>
+<div class="rule"></div><div>Cash drawer: turn on "open cash drawer" in the printer driver to open it with every receipt.</div>`,
   );
 }
 

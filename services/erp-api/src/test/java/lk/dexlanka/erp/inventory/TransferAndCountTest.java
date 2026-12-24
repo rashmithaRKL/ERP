@@ -45,8 +45,8 @@ class TransferAndCountTest extends InventoryTestSupport {
 
         var migration = new ClassPathResource("db/migration/V117__restore_transferred_lot_expiry.sql");
         String sql = migration.getContentAsString(StandardCharsets.UTF_8);
-        s.db().execute(sql);
-        s.db().execute(sql);
+        db().execute(sql);
+        db().execute(sql);
         for (String lot : List.of(child, grandchild)) {
             assertThat(row("SELECT expiry_date::text AS expiry_date FROM lots WHERE tenant_id=? AND id=?", t, lot))
                     .containsEntry("expiry_date", expiry.toString());

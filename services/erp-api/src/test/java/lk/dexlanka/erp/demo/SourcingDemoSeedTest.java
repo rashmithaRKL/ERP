@@ -2,6 +2,7 @@ package lk.dexlanka.erp.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.catalog.RetailDemoSeed;
 import lk.dexlanka.erp.manufacturing.ManufacturingService;
@@ -32,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * lifecycle changes, recorded without a warning; a second run adds nothing. The demo tenant is removed afterwards.
  */
 @ExtendWith(OutputCaptureExtension.class)
+@InWorkspace(DemoPersonas.TENANT)
 class SourcingDemoSeedTest extends IntegrationTestBase {
     private static final String T = DemoPersonas.TENANT;
 

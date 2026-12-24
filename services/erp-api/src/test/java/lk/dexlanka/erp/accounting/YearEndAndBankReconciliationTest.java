@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lk.dexlanka.erp.banking.BankingCommands;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -309,7 +310,8 @@ class YearEndAndBankReconciliationTest extends YearEndTestSupport {
     }
 
     private Throwable inTransaction(Runnable work) {
-        return catchThrowable(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> work.run()));
+        return catchThrowable(() -> TenantContext.run(
+                t, () -> new TransactionTemplate(transactions).executeWithoutResult(status -> work.run())));
     }
 
     /** A direct two-line entry of {@code source} dated {@code date}; {@code reverses} is the entry it reverses. */

@@ -80,6 +80,50 @@ describe('Add product: barcode first', () => {
     expect(html.indexOf('Item type')).toBeGreaterThan(html.indexOf('More options'));
   });
 
+  it('offers to generate a barcode for a product that has none, and prints its label once saved', () => {
+    const form = (generating: boolean) =>
+      renderToStaticMarkup(
+        <QuickProductForm
+          draft={draft()}
+          lists={lists}
+          can={can}
+          barcode={{ state: 'idle' }}
+          saving={false}
+          error=""
+          generating={generating}
+          onGenerate={() => undefined}
+          onChange={() => undefined}
+          onCheck={() => undefined}
+          onOpenItem={() => undefined}
+          onSubmit={() => undefined}
+          onCancel={() => undefined}
+        />,
+      );
+    const html = form(false);
+    expect(html).toMatch(/name="barcode"[^>]*\/>.*No barcode\? Generate one<\/button>/s);
+    expect(html).toContain('<button type="button" class="button secondary qp-generate">');
+    expect(form(true)).toContain('<button type="button" class="button secondary qp-generate" disabled="">');
+    const saved = renderToStaticMarkup(
+      <QuickProductSaved
+        result={{
+          id: 'item-1',
+          sku: 'CC-VAN',
+          name: 'Vanilla cupcake',
+          price: '110',
+          barcode: '2900000000001',
+          stock: null,
+          stocked: true,
+          warnings: [],
+        }}
+        can={can}
+        onAddAnother={() => undefined}
+        onDone={() => undefined}
+        onPrintLabel={() => undefined}
+      />,
+    );
+    expect(saved).toContain('Print label</button>');
+  });
+
   it('warns at once when the barcode belongs to another item, links to it and blocks saving', async () => {
     vi.mocked(request).mockResolvedValueOnce({
       barcode: '4791234567890',

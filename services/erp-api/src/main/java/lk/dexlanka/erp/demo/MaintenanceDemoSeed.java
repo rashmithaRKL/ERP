@@ -21,6 +21,7 @@ import lk.dexlanka.erp.maintenance.WorkOrderService;
 import lk.dexlanka.erp.manufacturing.OperationCommands;
 import lk.dexlanka.erp.manufacturing.OperationService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,6 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Order(DemoSeed.ORDER + 110)
+@SeedsWorkspace(DemoPersonas.TENANT)
 class MaintenanceDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(MaintenanceDemoSeed.class);
     private static final ZoneId ZONE = ZoneId.of("Asia/Colombo");

@@ -194,7 +194,7 @@ class ClientModulesTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.items.length()").value((int) warehouses));
 
         // The row can never be removed, so a workspace never silently falls back to its plan's modules.
-        assertThatThrownBy(() -> owner().update("DELETE FROM workspace_modules WHERE tenant_id=?", admin.tenant()))
+        assertThatThrownBy(() -> superuser().update("DELETE FROM workspace_modules WHERE tenant_id=?", admin.tenant()))
                 .hasMessageContaining("workspace_modules");
     }
 
@@ -258,8 +258,8 @@ class ClientModulesTest extends IntegrationTestBase {
 
     /** V114: the one platform operator, signed in with a current step-up. */
     private MockHttpSession operatorSession() {
-        op = OperatorFixture.operator(s.db(), "unused");
-        return OperatorFixture.session(s.db(), op);
+        op = OperatorFixture.operator(db(), "unused");
+        return OperatorFixture.session(db(), op);
     }
 
     private ResultActions read(MockHttpSession session, String path) throws Exception {

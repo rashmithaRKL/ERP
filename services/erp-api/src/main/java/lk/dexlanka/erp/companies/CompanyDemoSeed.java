@@ -2,6 +2,7 @@ package lk.dexlanka.erp.companies;
 
 import lk.dexlanka.erp.demo.DemoPersonas;
 import lk.dexlanka.erp.demo.DemoSeed;
+import lk.dexlanka.erp.platform.SeedsWorkspace;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @Order(DemoSeed.ORDER + 1210)
+@SeedsWorkspace(DemoPersonas.TENANT)
 public class CompanyDemoSeed implements ApplicationRunner {
     static final String CODE = "EXPORT";
 

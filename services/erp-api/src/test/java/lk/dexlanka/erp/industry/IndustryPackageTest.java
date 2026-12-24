@@ -12,6 +12,7 @@ import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.catalog.CatalogService;
 import lk.dexlanka.erp.licensing.LicenceService;
 import lk.dexlanka.erp.platform.Actor;
+import lk.dexlanka.erp.platform.TenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -361,7 +362,7 @@ class IndustryPackageTest extends IntegrationTestBase {
     @Test
     void readOnlyWorkspacesCanPreviewButNotApply() throws Exception {
         update("UPDATE licence_status SET evaluation_started_at=now()-interval '400 days' WHERE tenant_id=?", t.id());
-        assertThat(licences.readOnly(t.id())).isTrue();
+        assertThat(TenantContext.call(t.id(), () -> licences.readOnly(t.id()))).isTrue();
         var p = preview("");
         assertThat(p.get("readOnly")).isEqualTo(true);
         assertThat(p.get("canApply")).isEqualTo(false);
@@ -435,13 +436,17 @@ class IndustryPackageTest extends IntegrationTestBase {
     void theStateKeyCountsDraftsWaitingForReviewAndTheProvisioningHookApplies() throws Exception {
         var planner = createUser(t.id(), "PLANNER");
         String conflict = conflictingItem();
-        assertThatThrownBy(() -> packages.applyForProvisioning(
-                        t.id(), planner.id(), "food-beverage", null, null, "prov-" + id().substring(0, 8)))
+        assertThatThrownBy(() -> TenantContext.call(
+                        t.id(),
+                        () -> packages.applyForProvisioning(
+                                t.id(), planner.id(), "food-beverage", null, null, "prov-" + id().substring(0, 8))))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("administrator");
         // The hook maps work centers to suggestions and excludes conflicts on its own.
-        var result = packages.applyForProvisioning(
-                t.id(), admin.id(), "plastics-packaging", null, null, "prov-" + id().substring(0, 8));
+        var result = TenantContext.call(
+                t.id(),
+                () -> packages.applyForProvisioning(
+                        t.id(), admin.id(), "plastics-packaging", null, null, "prov-" + id().substring(0, 8)));
         assertThat(result.get("version")).isEqualTo("1.1.0");
         assertThat(row("SELECT source,options::text AS o FROM industry_package_applications WHERE tenant_id=?", t.id()))
                 .containsEntry("source", "PROVISIONING");

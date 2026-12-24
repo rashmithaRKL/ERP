@@ -77,6 +77,8 @@ public class ItemQuery {
             u.name AS unit_name,u.decimals AS unit_decimals,c.name AS category,t.code AS template_code,
             t.name AS template_name,st.on_hand,st.reserved,st.available,st.stock_value,
             (SELECT COUNT(*) FROM item_barcodes x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id) AS barcodes,
+            (SELECT x.barcode FROM item_barcodes x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id
+                AND (x.unit_code IS NULL OR x.unit_code=i.uom) ORDER BY x.created_at,x.barcode LIMIT 1) AS label_barcode,
             (SELECT COUNT(*) FROM item_unit_conversions x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id) AS conversions,
             i.brand,i.primary_supplier_id,sp.name AS primary_supplier,i.supplier_sku,i.storage_condition,i.reorder_point,
             i.sold_at_pos,i.purchasable,item_type_is_stocked(i.type) AS stocked,
@@ -139,15 +141,27 @@ public class ItemQuery {
      * One page of items ordered by SKU (keyset cursor {@code after} = last item id of the previous page). Filters:
      * free text over SKU/name/description plus exact barcode, type, category (including sub-categories; {@code none} =
      * uncategorized), active state ({@code true}/{@code false}, omitted = all) and V104 brand (case-insensitive; {@code
-     * none} = without a brand). {@code brands} lists the workspace's brands with their item counts.
+     * none} = without a brand). {@code brands} lists the workspace's brands with their item counts. {@code barcode}:
+     * {@code none} = items without any barcode (labels still to generate), {@code any} = with one. Each row carries
+     * {@code label_barcode}, its first base-unit barcode, for label printing.
      */
     public Map<String, Object> page(
-            Actor a, String q, String type, String category, String active, String brand, int limit, String after) {
+            Actor a,
+            String q,
+            String type,
+            String category,
+            String active,
+            String brand,
+            String barcode,
+            int limit,
+            String after) {
         require(limit >= 1 && limit <= 200, "Choose a page size between 1 and 200");
         if (type != null && !type.isBlank() && !TYPES.contains(type))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown item type filter");
         if (active != null && !active.isBlank() && !Set.of("true", "false").contains(active))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use active=true or active=false");
+        if (barcode != null && !barcode.isBlank() && !Set.of("none", "any").contains(barcode))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use barcode=none or barcode=any");
         var where = new StringBuilder("i.tenant_id=?");
         var args = new ArrayList<Object>(List.of(a.tenant()));
         if (q != null && !q.isBlank()) {
@@ -181,6 +195,9 @@ public class ItemQuery {
             where.append(" AND lower(i.brand)=lower(?)");
             args.add(brand.trim());
         }
+        if (barcode != null && !barcode.isBlank())
+            where.append(" AND " + ("none".equals(barcode) ? "NOT " : "")
+                    + "EXISTS (SELECT 1 FROM item_barcodes x WHERE x.tenant_id=i.tenant_id AND x.item_id=i.id)");
         long total = s.db().queryForObject("SELECT COUNT(*) FROM items i WHERE " + where, Long.class, args.toArray());
         var pageArgs = new ArrayList<>(args);
         String cursor = "";

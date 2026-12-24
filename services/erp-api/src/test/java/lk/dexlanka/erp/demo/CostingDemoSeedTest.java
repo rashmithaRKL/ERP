@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.InWorkspace;
 import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.accounting.AccountingDemoSeed;
 import lk.dexlanka.erp.costing.CostingDemoSeed;
@@ -19,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * transaction that is rolled back: approved standards for the materials and four manufactured items, one draft, and
  * a register of completed orders with favourable and unfavourable variances that all reconcile; idempotent.
  */
+@InWorkspace(DemoPersonas.TENANT)
 class CostingDemoSeedTest extends IntegrationTestBase {
     @Autowired
     DemoSeed base;
