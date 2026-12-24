@@ -217,6 +217,20 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
         mvc.perform(get("/api/sales/orders").session(ownerSession)).andExpect(status().isForbidden());
         mvc.perform(get("/api/inventory/lots").session(ownerSession)).andExpect(status().isOk());
 
+        // A demo tenant like the demo workspace (the till's demo card terminal and drawer); the owner runs the POS back
+        // office; the accountant (FINANCE) sees Accounting and the bank transfers it verifies.
+        mvc.perform(get("/api/auth/me").session(ownerSession))
+                .andExpect(jsonPath("$.tenant.demo").value(true))
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+        mvc.perform(get("/api/pos/registers").session(ownerSession)).andExpect(status().isOk());
+        mvc.perform(get("/api/pos/cod-remittances").session(ownerSession)).andExpect(status().isOk());
+        var accountsSession = login(DemoAccounts.CLIENT_ACCOUNTS_EMAIL, "CakeR-Accounts-2026");
+        mvc.perform(get("/api/auth/me").session(accountsSession))
+                .andExpect(jsonPath("$.role").value("FINANCE"));
+        mvc.perform(get("/api/accounting/trial-balance").session(accountsSession))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/pos/bank-transfers").session(accountsSession)).andExpect(status().isOk());
+
         // The books reconcile today.
         var finance = new Actor(
                 str(row("SELECT id FROM users WHERE lower(email)=?", DemoAccounts.CLIENT_ACCOUNTS_EMAIL), "id"),

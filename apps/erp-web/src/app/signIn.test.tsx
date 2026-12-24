@@ -47,6 +47,26 @@ describe('sign-in page', () => {
     expect(html).toContain('Explore the demo without a password');
   });
 
+  it('lists a sample client workspace under its own heading', async () => {
+    const html = await renderLogin({
+      ...sample,
+      demoAccounts: [
+        ...(sample.demoAccounts ?? []),
+        {
+          role: 'cakerbakers-cashier',
+          label: 'Cashier',
+          email: 'cashier@client.test',
+          password: 'client-sample-password',
+          client: 'CakeRBakers',
+        },
+      ],
+    });
+    expect(html).toContain('CakeRBakers (sample client workspace)');
+    expect(html).toContain('cashier@client.test');
+    expect(html).toContain('Copy password of Cashier (CakeRBakers)');
+    expect(html).toContain('Copy password of Super admin (platform operator)');
+  });
+
   it('has no demo panel outside the demo', async () => {
     const html = await renderLogin({ demo: false, publicDemo: false });
     expect(html).toContain('Welcome to your workspace');

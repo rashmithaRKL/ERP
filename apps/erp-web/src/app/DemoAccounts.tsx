@@ -3,8 +3,11 @@ import { ArrowRight, Copy, LoaderCircle } from 'lucide-react';
 import { request, token } from '../lib/api';
 import './demoAccounts.css';
 
-/** A sample password sign-in of the local demo (`GET /api/auth/config`, `demoAccounts`; never sent outside the demo). */
-export type DemoAccount = { role: string; label: string; email: string; password: string };
+/**
+ * A sample password sign-in of the local demo (`GET /api/auth/config`, `demoAccounts`; never sent outside the demo).
+ * `client` names the sample client workspace the account opens (for example CakeRBakers); none means the demo workspace.
+ */
+export type DemoAccount = { role: string; label: string; email: string; password: string; client?: string };
 
 /** `GET /api/auth/config`. */
 export type AuthConfig = {
@@ -26,6 +29,12 @@ export function DemoAccounts({
   onUse: (account: DemoAccount) => void;
 }) {
   const [copied, setCopied] = useState('');
+  const groups: [string | undefined, DemoAccount[]][] = [];
+  for (const account of accounts) {
+    const group = groups.find(([client]) => client === account.client);
+    if (group) group[1].push(account);
+    else groups.push([account.client, [account]]);
+  }
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   async function copy(label: string, value: string) {
@@ -52,38 +61,41 @@ export function DemoAccounts({
   return (
     <section className="demo-accounts" aria-labelledby="demo-accounts-title">
       <h3 id="demo-accounts-title">{accounts.length > 0 ? 'Demo accounts' : 'Explore the demo'}</h3>
-      {accounts.length > 0 && (
-        <ul>
-          {accounts.map((account) => (
-            <li key={account.email}>
-              <strong>{account.label}</strong>
-              {(
-                [
-                  ['Email', account.email],
-                  ['Password', account.password],
-                ] as const
-              ).map(([label, value]) => (
-                <div className="demo-account-value" key={label}>
-                  <span>{label}</span>
-                  <code>{value}</code>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={`Copy ${label.toLowerCase()} of ${account.label}`}
-                    title={`Copy ${label.toLowerCase()}`}
-                    onClick={() => void copy(label, value)}
-                  >
-                    <Copy size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-              <button type="button" className="button secondary small" onClick={() => onUse(account)}>
-                Use this account
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {groups.map(([client, list]) => (
+        <div className="demo-account-group" key={client ?? 'demo'}>
+          {client && <h4>{`${client} (sample client workspace)`}</h4>}
+          <ul>
+            {list.map((account) => (
+              <li key={account.email}>
+                <strong>{account.label}</strong>
+                {(
+                  [
+                    ['Email', account.email],
+                    ['Password', account.password],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div className="demo-account-value" key={label}>
+                    <span>{label}</span>
+                    <code>{value}</code>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Copy ${label.toLowerCase()} of ${account.label}${account.client ? ` (${account.client})` : ''}`}
+                      title={`Copy ${label.toLowerCase()}`}
+                      onClick={() => void copy(label, value)}
+                    >
+                      <Copy size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                <button type="button" className="button secondary small" onClick={() => onUse(account)}>
+                  Use this account
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
       {accounts.length > 0 && <p className="muted">Sample data only. Resets with the demo.</p>}
       {copied && (
         <p className="demo-account-status" role="status">

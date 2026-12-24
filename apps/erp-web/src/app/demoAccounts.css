@@ -57,3 +57,14 @@
 .demo-accounts > .button {
   justify-content: center;
 }
+
+.demo-account-group {
+  display: grid;
+  gap: 8px;
+}
+
+.demo-account-group h4 {
+  margin: 4px 0 0;
+  color: var(--heading);
+  font-size: calc(13px * var(--font-scale));
+}
