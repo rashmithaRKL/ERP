@@ -523,6 +523,17 @@ const LABELS: Record<string, string> = {
   UNIT_CODES_ADDED: 'Unit barcodes scanned in',
   UNIT_CODES_GENERATED: 'Unit barcodes generated',
   UNIT_LABELS_PRINTED: 'Unit barcode labels printed',
+  // Notifications centre (V124).
+  NOTIFY_SETTINGS_SAVED: 'Notification settings saved',
+  NOTIFY_EVENT_SAVED: 'Notification channels changed',
+  NOTIFY_TEMPLATE_SAVED: 'Notification template edited',
+  NOTIFY_TEMPLATE_RESET: 'Notification template reset',
+  NOTIFY_TEST_SENT: 'Test message sent',
+  NOTIFY_OPT_OUT_ADDED: 'Messages stopped for an address',
+  NOTIFY_OPT_OUT_REMOVED: 'Messages allowed again for an address',
+  NOTIFY_SUMMARY_SENT: 'End-of-day summary sent on request',
+  NOTIFY_CUSTOMER_SAVED: 'Customer message settings saved',
+  POS_RECEIPT_SENT: 'Digital receipt sent',
   // Unique external references (V98): written by the migration, not by a service call.
   REFERENCE_DUPLICATES_GRANDFATHERED: 'Existing repeated references left out of the unique-reference check',
   DOCUMENT_SNAPSHOTS_BACKFILLED: 'Posted documents given an as-posted details record',
