@@ -27,6 +27,11 @@ export type FormSpec = {
   fields: Field[];
   submit?: string;
   run: (values: Record<string, string>, key: string) => Promise<unknown>;
+  /**
+   * A dialog of its own in place of the generic field list (the shop's one-screen "Add product" form). It saves through
+   * its own requests; `run` is then not called.
+   */
+  render?: (props: { onClose: () => void; onSuccess: () => void; blocked?: string }) => ReactNode;
 };
 export const FORM_QUEUED = Symbol('form-queued');
 /**
@@ -63,6 +68,7 @@ export function FormDialog({
       setPending(false);
     }
   }
+  if (spec.render) return spec.render({ onClose, onSuccess, blocked });
   return (
     <Overlay
       title={spec.title}

@@ -21,6 +21,8 @@ import {
 } from './itemMaster';
 import type { FamilyDetail, ItemDetail } from './itemMaster';
 import { ImageField } from './ItemImagePicker';
+import { hasModule } from '../subscription/modules';
+import type { QuickLists } from './quickProduct';
 
 type Lists = { units: Row[]; categories: Row[] };
 
@@ -64,6 +66,7 @@ const description = (value?: unknown): Field => ({
  */
 export async function createItem(workspace: Workspace) {
   const { openForm, notify } = workspace;
+  if (!hasModule(workspace.user, 'MANUFACTURING')) return createShopProduct(workspace);
   let data: Lists;
   try {
     data = await lists();
@@ -81,6 +84,57 @@ export async function createItem(workspace: Workspace) {
       setTimeout(() => createItemOfType(workspace, data, values.type));
       return Promise.resolve(FORM_QUEUED);
     },
+  });
+}
+
+/**
+ * A shop without manufacturing (CakeRBakers): one big "Add product" screen, barcode first, saved straight onto the till
+ * (`QuickProductDialog`, loaded on demand). The type defaults to a finished good and sits under "More options".
+ */
+async function createShopProduct(workspace: Workspace) {
+  const { openForm, notify, can, user, data: state } = workspace;
+  const pos = hasModule(user, 'POS') && can('SALES');
+  let quick: QuickLists;
+  let Dialog: typeof import('./QuickProductDialog').QuickProductDialog;
+  try {
+    const [base, registers, taxCodes, module] = await Promise.all([
+      lists(),
+      pos
+        ? request<{ items: Row[]; warehouses?: Row[] }>('/pos/registers').catch(() => undefined)
+        : Promise.resolve(undefined),
+      pos
+        ? request<{ items: Row[] }>('/tax/codes').catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] }),
+      import('./QuickProductDialog'),
+    ]);
+    Dialog = module.QuickProductDialog;
+    const warehouses = (
+      registers?.warehouses?.length ? registers.warehouses : (state?.warehouses ?? [])
+    ).filter((w) => w.active !== false);
+    const register = registers?.items.find(
+      (r) => r.active !== false && warehouses.some((w) => w.id === r.warehouse_id),
+    );
+    quick = {
+      ...base,
+      warehouses,
+      defaultWarehouseId: text(register?.warehouse_id) || text(warehouses[0]?.id),
+      taxCodes: taxCodes.items,
+    };
+  } catch (e) {
+    notify((e as Error).message);
+    return;
+  }
+  openForm({
+    title: 'Add product',
+    fields: [],
+    run: () => Promise.resolve(FORM_QUEUED),
+    render: ({ onClose, blocked }) =>
+      createElement(Dialog, {
+        lists: quick,
+        can: { price: pos, stock: can('WAREHOUSE', 'PLANNER') },
+        blocked,
+        onClose,
+      }),
   });
 }
 
