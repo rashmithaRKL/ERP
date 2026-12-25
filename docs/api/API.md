@@ -2907,6 +2907,51 @@ reconciliation stay balanced.
 server and `infrastructure/docker/nginx.conf` serve `/sw.js` and `/manifest.webmanifest` with `Cache-Control: no-cache`
 and `/icons/*.png|svg`; the Content-Security-Policy adds `manifest-src 'self'; worker-src 'self'`.
 
+## V124 notifications centre
+
+SMS, WhatsApp and e-mail for order updates, digital receipts, the owner's end-of-day summary and account e-mails.
+Package `lk.dexlanka.erp.notifications`; the till's receipt in `pos` (`PosReceiptMessageService`). Every write takes an
+`Idempotency-Key` (except the preview) and answers 403 (role), 404 (another workspace's record) and 409 (rule).
+Providers are chosen in the server's configuration (docs/deployment/NOTIFICATIONS.md); no response ever contains a
+credential, and finished messages keep only a masked address.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/admin/notifications` | ADMIN | — | `{channels[{channel,provider,ready,development,detail}], devInbox, settings{…,version}, events[{key,label,description,audience,toggleable,channels,formats,enabled,variables}], languages, last24h}` |
+| `POST /api/admin/notifications/settings` | ADMIN | `{senderName?, smsSenderId? (≤11), replyTo?, defaultLanguage, ownerPhone?, ownerEmail?, summaryTime, reminderTime (HH:mm), smsHourlyLimit, whatsappHourlyLimit, emailHourlyLimit (1–10,000), version}` | `{version}`; 409 on a stale version, a landline owner number or an invalid sender ID |
+| `POST /api/admin/notifications/events/{event}` | ADMIN | `{channels: ["SMS"\|"WHATSAPP"\|"EMAIL"]}` (empty = off; customer events SMS/WhatsApp, the owner summary any) | `{event, channels}` |
+| `GET /api/admin/notifications/templates` | ADMIN | — | `{items[{event,format,language,custom,subject,body,whatsappTemplate,defaultSubject,defaultBody}]}` |
+| `POST /api/admin/notifications/templates/{event}/{TEXT\|EMAIL}/{en\|si\|ta}` | ADMIN | `{subject? (e-mail), body, whatsappTemplate?}` | `{event,format,language,custom:true}`; 409 `"Unknown variable {{x}}. Use …"`, `"Keep {{link}} …"` for account e-mails |
+| `POST /api/admin/notifications/templates/{event}/{format}/{language}/reset` | ADMIN | — | back to the built-in template; 409 when it already is |
+| `POST /api/admin/notifications/preview` | ADMIN | `{event, format, subject?, body}` (no Idempotency-Key) | `{subject, body, sms{characters,unicode,segments}, variables, problem}` rendered with sample values |
+| `GET /api/admin/notifications/messages` | ADMIN | `status?`, `channel?`, `event?`, `q?` (reference or masked number), `from?`/`to?` (Asia/Colombo days), `limit` 1–200, `before` | keyset page `{items, next}`; no body or full address |
+| `GET /api/admin/notifications/inbox` | ADMIN | `channel?`, `limit`, `before` | the development test inbox in full; 404 where it is off (production) |
+| `POST /api/admin/notifications/test` | ADMIN | `{channel, address, language?}` | `{id,status,statusReason,recipient (masked),channel,duplicate}` |
+| `GET/POST /api/admin/notifications/opt-outs` | ADMIN | POST `{address, reason?}` | page of `{id,address_kind,address_masked,reason,partner_name,…}` / `{id,addressKind,address}` |
+| `POST /api/admin/notifications/opt-outs/{id}/remove` | ADMIN | — | `{id, removed:true}` |
+| `POST /api/admin/notifications/summary` | ADMIN | — | today's summary now: `{date, messages[]}`; 409 when the summary is off |
+| `GET/POST /api/partners/{id}/messaging` | SALES | POST `{phoneOptOut, emailOptOut, language? (null = default)}` | `{phone, email (masked), phoneOptOut, emailOptOut, language}` |
+| `GET /api/pos/sales/{id}/receipt-messages` | POS readers | — | `{channels: [SMS\|WHATSAPP switched on and ready], items[…]}` |
+| `POST /api/pos/sales/{id}/send-receipt` | SALES, CASHIER (their own sale) | `{channel, phone, language?}` | the message (masked); the same sale, channel and number returns the earlier one unless it failed; 409 when switched off, not a mobile number or the sale is not completed. A sale never sends a receipt by itself: a V123 offline sale imported on sync (or re-sent with the same key) sends nothing until a cashier enters a number |
+
+**Events.** Hooks read the V87 outbox (consumer `NOTIFICATIONS`, its first production consumer) without changing the
+commands: `POS_PICKUP_BOOKED` (CAKE) → `CAKE_ORDER_CONFIRMED`; `POS_CAKE_PRODUCTION_UPDATED` into READY →
+`CAKE_ORDER_READY`; `POS_COD_DELIVERY` DISPATCHED/DELIVERED/FAILED → `COD_*`; `POS_TRANSFER_VERIFIED`/`REJECTED` →
+`TRANSFER_*`. A daily job chain per workspace (`NOTIFY_DAILY`, rebooked when the times change) sends the pickup
+reminders for tomorrow and the owner's summary. Each message is idempotent per event occurrence and recipient
+(`dedupe_key`), so a replayed event or a second start never sends twice.
+
+**Delivery.** `NOTIFY_SEND` jobs send in the message's workspace (no context: nothing is sent; another workspace's
+message: nothing happens). Retryable failures (timeouts, 429, 5xx, SMTP 4xx) back off 30 s, 2 min, 10 min, 30 min up to
+5 attempts; others fail at once. Over the hourly limit a message waits (no attempt used) and fails `RATE_LIMITED` after a
+day. Customer messages to an opted-out address are `SKIPPED` (`OPTED_OUT`); `NO_RECIPIENT`, `INVALID_ADDRESS` and
+`NOT_CONFIGURED` likewise. Sri Lankan numbers: `077 123 4567`, `0094…`, `94…` and `77…` become `+94771234567`;
+landlines are refused for SMS and WhatsApp.
+
+**Account e-mails (MB-2b).** `AccountMail.activation`, `invitation` and `passwordReset` queue the `ACCOUNT_ACTIVATION`,
+`USER_INVITATION` and `PASSWORD_RESET` e-mails (https links; `http://localhost` in development); they are `sensitive`: subject and body are removed once
+sent and never listed. The MB-2b flows that call them are not built.
+
 ## Production operations (MB-14a)
 
 Provider-neutral endpoints and behaviour for hosting (D9 is open). All in-memory parts are per API process and start

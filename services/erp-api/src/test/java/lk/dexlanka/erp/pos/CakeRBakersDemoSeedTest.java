@@ -20,6 +20,7 @@ import lk.dexlanka.erp.catalog.CatalogService;
 import lk.dexlanka.erp.catalog.CategoryService;
 import lk.dexlanka.erp.catalog.ItemImages;
 import lk.dexlanka.erp.catalog.ItemService;
+import lk.dexlanka.erp.notifications.NotificationTestSupport;
 import lk.dexlanka.erp.operator.ProvisioningService;
 import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.Actor;
@@ -31,6 +32,7 @@ import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
@@ -39,6 +41,9 @@ import org.springframework.transaction.PlatformTransactionManager;
  * nothing.
  */
 class CakeRBakersDemoSeedTest extends IntegrationTestBase {
+    @Autowired
+    ApplicationContext context;
+
     @Autowired
     ProvisioningService provisioning;
 
@@ -330,6 +335,41 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
                         row("SELECT password_hash FROM users WHERE tenant_id=? AND id=?", tenant, str(owner, "id")),
                         "password_hash"))
                 .isEqualTo(hash);
+
+        // V124: the notifications demo turns the shop's messages on through the development inbox and delivers a
+        // confirmed and a ready cake and yesterday's summary, once.
+        NotificationTestSupport.runDemoSeed(context);
+        assertThat(row("SELECT sender_name,owner_phone FROM notification_settings WHERE tenant_id=?", tenant))
+                .containsEntry("sender_name", "CakeRBakers")
+                .containsEntry("owner_phone", "+94771230000");
+        assertThat(count("SELECT count(*) FROM notification_event_channels WHERE tenant_id=? AND enabled", tenant))
+                .isEqualTo(13);
+        String sent = """
+                SELECT channel FROM notification_messages
+                WHERE tenant_id=? AND event_key=? AND status='SENT' ORDER BY channel""";
+        assertThat(rows(sent, tenant, "CAKE_ORDER_READY"))
+                .extracting(r -> r.get("channel"))
+                .containsExactly("SMS", "WHATSAPP");
+        assertThat(rows(sent, tenant, "OWNER_DAILY_SUMMARY"))
+                .extracting(r -> r.get("channel"))
+                .containsExactly("EMAIL", "SMS");
+        assertThat(count(
+                        "SELECT count(*) FROM notification_messages WHERE tenant_id=? AND event_key='CAKE_ORDER_CONFIRMED' AND status='SENT'",
+                        tenant))
+                .isGreaterThanOrEqualTo(1);
+        assertThat(count(
+                        "SELECT count(*) FROM notification_dev_inbox WHERE tenant_id=? AND body LIKE '%is ready for pickup%'",
+                        tenant))
+                .isEqualTo(2);
+        String demoMessages = """
+                SELECT count(*) FROM notification_messages WHERE tenant_id=?
+                  AND event_key IN ('CAKE_ORDER_READY','OWNER_DAILY_SUMMARY','CAKE_ORDER_CONFIRMED')""";
+        long messages = count(demoMessages, tenant);
+        long keys = count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant);
+        NotificationTestSupport.runDemoSeed(context);
+        assertThat(count(demoMessages, tenant)).isEqualTo(messages);
+        assertThat(count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant))
+                .isEqualTo(keys);
 
         // Start-up overrides (the repository is public): the next start on this database replaces the owner's password
         // and supervisor PIN.

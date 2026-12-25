@@ -109,7 +109,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (237)
+## Tenant-owned tables (246)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -217,6 +217,13 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `mo_operations` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V10 |  |
 | `ncr_dispositions` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
 | `ncrs` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
+| `notification_customer_prefs` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V124 | A customer's message language; no row = the workspace default. |
+| `notification_dev_inbox` | tenant-owned | operational | `tenant_id` | enforced | — | yes | transient | V124 | Personal: phone number or e-mail and the full text of messages the development provider received. Only written where the development inbox is on (demo, development, tests); empty in production. |
+| `notification_event_channels` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V124 | Which events send on which channel; no row = off. |
+| `notification_messages` | tenant-owned | history | `tenant_id` | enforced | guarded | yes | audit | V124 | The delivery log. Personal: the address and text only while the message is open (cleared when sent, failed or skipped); afterwards a masked address and a per-workspace hash. No provider credentials. |
+| `notification_opt_outs` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V124 | Personal: masked phone number or e-mail (the address itself is only a per-workspace hash). |
+| `notification_settings` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V124 | Personal: the owner's phone and e-mail for the daily summary. Sender name, SMS sender ID, times, hourly limits; never a provider credential. |
+| `notification_templates` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V124 | A workspace's own wording; no row = the built-in template. |
 | `oee_day_snapshots` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V15 |  |
 | `order_materials` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
 | `outbox_deliveries` | tenant-owned | operational | via `outbox_events` | enforced | — | no | transient | V87 | No own `tenant_id`: V120 policy through `outbox_events`. |

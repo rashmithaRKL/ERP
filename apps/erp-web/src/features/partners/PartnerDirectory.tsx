@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, HandCoins, Pencil, Percent, Plus, Search } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  HandCoins,
+  MessageSquare,
+  Pencil,
+  Percent,
+  Plus,
+  Search,
+} from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Panel, Table } from '../../components';
 import { request } from '../../lib/api';
@@ -10,6 +19,7 @@ import { fmt, money, num, text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { createPartner, editPartner } from './forms';
 import { editPartnerTax, PartnerTaxChips } from '../tax/TaxProfiles';
+import { editCustomerMessaging } from '../notifications/customerMessaging';
 import '../sales/sales.css';
 
 type Page = { items: Row[]; next: string; total: number };
@@ -205,6 +215,16 @@ export function PartnerDirectory({ kind }: { kind: 'CUSTOMER' | 'SUPPLIER' }) {
                     >
                       <Percent size={13} />
                       Tax
+                    </button>
+                  )}
+                  {customer && can('SALES') && (
+                    <button
+                      className="button small secondary"
+                      aria-label={`Message settings of ${text(r.name)}`}
+                      onClick={() => void editCustomerMessaging(workspace, r, done)}
+                    >
+                      <MessageSquare size={13} />
+                      Messages
                     </button>
                   )}
                   {!customer && can('FINANCE', 'PLANNER', 'WAREHOUSE') && (

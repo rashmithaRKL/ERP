@@ -118,6 +118,48 @@ app:
     # pool in order, comma-separated; empty = built-in free pool), accurate-model (tried first for answers with figures),
     # paid-models-approved (false: any model that is not free is ignored), timeout-seconds (24, one answer) and
     # attempt-timeout-seconds (8, one model). Environment: APP_ASSISTANT_MODEL, APP_ASSISTANT_MODELS, and so on.
+  # V124 notifications centre (lk.dexlanka.erp.notifications.NotificationChannels; docs/deployment/NOTIFICATIONS.md).
+  # Each channel's provider: none (off, the default), dev (the development inbox; only where dev-inbox is true) or the
+  # real adapter (smtp, http, cloud). Credentials are explicit ${NAME:} placeholders like the secrets above: an
+  # environment variable or a config-tree file fills them. They are never stored in the database or logged.
+  notifications:
+    dev-inbox: false
+    email:
+      provider: ${NOTIFY_EMAIL_PROVIDER:none}
+      from: ${NOTIFY_EMAIL_FROM:}
+      smtp:
+        host: ${NOTIFY_SMTP_HOST:}
+        port: ${NOTIFY_SMTP_PORT:587}
+        # starttls (port 587), ssl (port 465) or none (a relay on this computer only, no sign-in over the network)
+        security: ${NOTIFY_SMTP_SECURITY:starttls}
+        username: ${NOTIFY_SMTP_USERNAME:}
+        password: ${NOTIFY_SMTP_PASSWORD:}
+        timeout: ${NOTIFY_SMTP_TIMEOUT:20s}
+    sms:
+      provider: ${NOTIFY_SMS_PROVIDER:none}
+      # The sender ID registered with the gateway; a workspace's own (Administration -> Notifications) wins.
+      default-sender-id: ${NOTIFY_SMS_DEFAULT_SENDER_ID:}
+      # Generic HTTP gateway: placeholders {to} {to_local} {to_digits} {from} {message} {reference} {user} {secret}
+      # {basic} in the URL, body and auth value (escaped for each). https only, except a gateway on this computer.
+      http:
+        url: ${NOTIFY_SMS_HTTP_URL:}
+        method: ${NOTIFY_SMS_HTTP_METHOD:POST}
+        content-type: ${NOTIFY_SMS_HTTP_CONTENT_TYPE:application/json}
+        body: ${NOTIFY_SMS_HTTP_BODY:}
+        auth-header: ${NOTIFY_SMS_HTTP_AUTH_HEADER:}
+        auth-value: ${NOTIFY_SMS_HTTP_AUTH_VALUE:}
+        user: ${NOTIFY_SMS_HTTP_USER:}
+        secret: ${NOTIFY_SMS_HTTP_SECRET:}
+        # Optional: a pattern the answer must contain for success, and one whose first group is the message id.
+        success-pattern: ${NOTIFY_SMS_HTTP_SUCCESS_PATTERN:}
+        id-pattern: ${NOTIFY_SMS_HTTP_ID_PATTERN:}
+        timeout: ${NOTIFY_SMS_HTTP_TIMEOUT:15s}
+    whatsapp:
+      provider: ${NOTIFY_WHATSAPP_PROVIDER:none}
+      api-url: ${NOTIFY_WHATSAPP_API_URL:https://graph.facebook.com/v21.0}
+      phone-number-id: ${NOTIFY_WHATSAPP_PHONE_NUMBER_ID:}
+      access-token: ${NOTIFY_WHATSAPP_ACCESS_TOKEN:}
+      timeout: ${NOTIFY_WHATSAPP_TIMEOUT:15s}
   # MB-14a: console log format, `text` (plain pattern) or `json` (one JSON object per line, Elastic Common Schema, with
   # requestId, tenantId, userId and route as fields; Spring Boot's built-in structured logging, no extra library). Read
   # before logging starts by lk.dexlanka.erp.operations.LogFormatEnvironment; the staging profile defaults to json.

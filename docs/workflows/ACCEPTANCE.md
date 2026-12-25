@@ -1286,3 +1286,30 @@ accountant (Sanduni Rajapaksa) are members of both.
    `EXPORT`) and not in `MAIN`'s Users list; `EXPORT` can then not be deactivated until that user is deactivated.
 7. Check the dark theme, a phone-width frame and the installed iOS and Android app styles: the switcher shrinks, sits
    in the iOS toolbar capsule without its own border, and the top bar does not scroll sideways.
+
+## Notifications browser acceptance (V124)
+
+The demo sends nothing outside the computer: every channel uses the development provider, and what it "delivers"
+appears in Administration → Notifications → Test inbox.
+
+1. Sign in as the CakeRBakers owner (`owner@cakerbakers.demo`) and open Settings → Notifications. Setup shows SMS,
+   WhatsApp and E-mail as *Test inbox*, the shop name *CakeRBakers*, the owner's mobile `+94771230000`, the summary at
+   21:00 and the switched-on events. No password, key or token appears anywhere on the page.
+2. Test inbox lists the seeded messages: a cake order confirmation, "your cake … is ready for pickup" by SMS and by
+   WhatsApp, and yesterday's end-of-day summary by SMS and e-mail. Delivery log shows them as *Sent* with masked numbers
+   (`+9477•••000`); filter by channel, status, message and date, and search a cake order number.
+3. Templates: choose *Cake ready*, switch to Sinhala, change the wording and insert `{{balance}}`; the preview updates
+   and counts SMS parts. Type `{{name}}`: the preview names the unknown variable and Save is refused. Save a valid
+   change, then *Use built-in wording* restores the original.
+4. Try it: send a test SMS to `077 123 4567` and a test e-mail; both arrive in Test inbox. A landline (`011 …`) is
+   refused for SMS. *Send summary now* queues today's summary.
+5. In Point of sale, complete a cash sale. Under the change, *Send receipt* takes `077 123 4567`, offers SMS or
+   WhatsApp and reports *Sending by SMS to +9477•••567*; the receipt (number, items, total, paid, change) is in Test
+   inbox. Sending again to the same number sends no second message. Receipts history offers the same.
+6. Mark a cake order *Ready* in the production schedule: within a few seconds the customer's "cake ready" message
+   appears in Test inbox, once, however often the page is refreshed.
+7. Opt-outs: stop messages to a customer's mobile number. Their next cake message is logged as *Not sent* (*the
+   customer asked not to receive messages*); *Allow again* lifts it. In a workspace with Sales (the base demo as
+   *Nimal Perera*), Sales → Customers → *Messages* does the same per customer and sets the customer's language.
+8. Switch an event off in Setup: its messages stop. Check a phone-width frame and the dark theme: the tabs scroll,
+   the channel cards and event switches stack, and the till's Send receipt stays on one line or wraps cleanly.

@@ -42,6 +42,7 @@ class TenantContextUsageTest {
             Map.entry("demo/DemoSeed.java", "demo seed: the demo and first-start workspaces"),
             Map.entry("pos/CakeRBakersDemoSeed.java", "demo seed: the CakeRBakers workspace"),
             Map.entry("pos/CakeRBakersImageSeed.java", "demo seed: the CakeRBakers workspace"),
+            Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the CakeRBakers workspace"),
             Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the CakeRBakers workspace"));
 
     /** Files whose methods take a {@code @WorkspaceId} parameter: platform operator commands on one workspace. */

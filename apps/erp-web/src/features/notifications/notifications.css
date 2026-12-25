@@ -1,0 +1,339 @@
+/* V124 Administration → Notifications */
+.notify > .panel + .panel {
+  margin-top: 20px;
+}
+.notify-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.notify-head .list-tabs {
+  border-bottom: 0;
+}
+.notify-head .tab-list {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.notify-channels {
+  list-style: none;
+  margin: 0;
+  padding: 0 20px 20px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.notify-channels li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 13px 14px;
+  min-width: 0;
+}
+.notify-channels li > svg {
+  color: var(--muted);
+  margin-top: 2px;
+  flex: none;
+}
+.notify-channels li > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.notify-channels strong {
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 600;
+}
+.notify-channels span,
+.notify-channels small {
+  font-size: 12px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.notify-channels small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.notify-form {
+  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.notify-form .field input,
+.notify-form .field select,
+.notify-template .field input,
+.notify-template .field textarea,
+.notify-template-pick .field select {
+  padding: 9px 10px;
+  font-size: 13px;
+}
+.notify-limits {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 10px 14px 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.notify-limits legend {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--secondary);
+  padding-inline: 5px;
+}
+.notify-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.notify-try .field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.notify-try > .button {
+  flex: none;
+}
+.notify-form .adm-note {
+  flex: 1;
+}
+.notify-form.form-error {
+  margin: 0 20px 14px;
+  padding: 9px 12px;
+}
+
+.notify-events {
+  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.notify-events ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.notify-events li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.notify-events li:first-child {
+  border-top: 0;
+}
+.notify-events li > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.notify-events strong {
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 600;
+}
+.notify-events span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.notify-events .adm-roles {
+  flex: none;
+  justify-content: flex-end;
+}
+
+.notify-template-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 20px 16px;
+}
+.notify-template-pick .field {
+  min-width: 200px;
+}
+.notify-template {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 20px;
+  padding: 0 20px 20px;
+}
+.notify-template-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.notify-template-edit textarea {
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+.notify-template-state {
+  display: flex;
+}
+.notify-variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.notify-variable {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 4px 7px;
+  color: var(--secondary);
+  min-height: 28px;
+}
+.notify-variable:hover {
+  border-color: #d72638;
+  color: var(--heading);
+}
+
+.notify-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  align-self: start;
+}
+.notify-bubble {
+  margin: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--heading);
+  background: var(--panel, #fff);
+  border: 1px solid var(--border);
+  border-radius: 14px 14px 14px 4px;
+  padding: 10px 13px;
+}
+.notify-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.notify-mail strong {
+  color: var(--heading);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.notify-mail p,
+.notify-mail-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.notify-inbox {
+  list-style: none;
+  margin: 0;
+  padding: 0 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.notify-inbox li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.notify-inbox-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.notify-inbox-head strong {
+  color: var(--heading);
+  font-size: 13px;
+}
+.notify-inbox-head .adm-muted {
+  margin-left: auto;
+}
+.notify-inbox-subject {
+  color: var(--heading);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .notify-template {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 800px) {
+  .notify-channels {
+    grid-template-columns: 1fr;
+  }
+  .notify-events li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .notify-events .adm-roles {
+    justify-content: flex-start;
+  }
+  .notify-limits {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .notify-form,
+  .notify-events,
+  .notify-channels,
+  .notify-template,
+  .notify-template-pick,
+  .notify-inbox {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .notify-template-pick .field {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .notify-limits {
+    grid-template-columns: 1fr;
+  }
+  .notify-try > .button,
+  .notify-form .adm-policy-foot .button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .notify-form .adm-policy-foot {
+    flex-wrap: wrap;
+  }
+}

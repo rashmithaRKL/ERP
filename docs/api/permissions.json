@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 779,
-    "permissions": 576,
-    "read": 60,
-    "action": 401,
+    "endpoints": 797,
+    "permissions": 588,
+    "read": 61,
+    "action": 412,
     "state": 48,
     "page": 26,
     "field": 4,
@@ -322,7 +322,7 @@
     "description": "Point of sale → Sessions, Receipts (cashier: own)",
     "modules": [ "POS" ],
     "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
-    "source": "ReadAccess.RULES [/api/pos/sessions, /api/pos/sessions/*, /api/pos/sessions/*/activity, /api/pos/sales, /api/pos/sales/*, /api/pos/returns, /api/pos/returns/*, /api/pos/export/sales, /api/pos/cod-couriers, /api/pos/cod-collections, /api/pos/bank-transfers, /api/pos/bank-transfers/*]",
+    "source": "ReadAccess.RULES [/api/pos/sessions, /api/pos/sessions/*, /api/pos/sessions/*/activity, /api/pos/sales, /api/pos/sales/*, /api/pos/sales/*/receipt-messages, /api/pos/returns, /api/pos/returns/*, /api/pos/export/sales, /api/pos/cod-couriers, /api/pos/cod-collections, /api/pos/bank-transfers, /api/pos/bank-transfers/*]",
     "endpoints": [ {
       "method": "GET",
       "path": "/api/pos/bank-transfers",
@@ -429,6 +429,18 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosQuery#saleDetail",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/sales/{id}/receipt-messages",
+      "handler": "PosReceiptMessageController#messages",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosReceiptMessageService#messages",
         "roles": [ "CASHIER", "FINANCE", "SALES" ],
         "detail": "allow(PosAccess.READERS)"
       } ]
@@ -867,6 +879,61 @@
       "checks": [ {
         "kind": "admin-only",
         "at": "ImportService#templateWorkbook",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/notifications",
+      "handler": "NotificationController#overview",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationQuery#overview",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/notifications/inbox",
+      "handler": "NotificationController#inbox",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationQuery#inbox",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/notifications/messages",
+      "handler": "NotificationController#messages",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationQuery#messages",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/notifications/opt-outs",
+      "handler": "NotificationController#optOuts",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationQuery#optOuts",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/notifications/templates",
+      "handler": "NotificationController#templates",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationQuery#templates",
         "detail": "allow()"
       } ]
     }, {
@@ -2678,6 +2745,26 @@
       "handler": "PartnerController#detail",
       "module": "CORE",
       "access": "workspace"
+    } ]
+  }, {
+    "id": "partners.messaging.read",
+    "kind": "read",
+    "description": "Partners → customer messages",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "ReadAccess.RULES [/api/partners/*/messaging]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/partners/{id}/messaging",
+      "handler": "NotificationController#customer",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "NotificationQuery#customer",
+        "roles": [ "SALES" ],
+        "detail": "allow(NotificationService.CUSTOMER_EDITORS)"
+      } ]
     } ]
   }, {
     "id": "lookups.partners.read",
@@ -4740,6 +4827,186 @@
       "checks": [ {
         "kind": "admin-only",
         "at": "IndustryPackageService#apply",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.events.update",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/events/{event}",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/events/{event}",
+      "handler": "NotificationController#event",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#saveEvent",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.opt_outs.create",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/opt-outs",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/opt-outs",
+      "handler": "NotificationController#addOptOut",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#addOptOut",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.opt_outs.remove",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/opt-outs/{id}/remove",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/opt-outs/{id}/remove",
+      "handler": "NotificationController#removeOptOut",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#removeOptOut",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.preview",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/preview",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/preview",
+      "handler": "NotificationController#preview",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationQuery#preview",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.settings.update",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/settings",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/settings",
+      "handler": "NotificationController#settings",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#saveSettings",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.summary.create",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/summary",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/summary",
+      "handler": "NotificationController#summary",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#runSummary",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.templates.reset",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/templates/{event}/{format}/{language}/reset",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/templates/{event}/{format}/{language}/reset",
+      "handler": "NotificationController#resetTemplate",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#resetTemplate",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.templates.update",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/templates/{event}/{format}/{language}",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/templates/{event}/{format}/{language}",
+      "handler": "NotificationController#template",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#saveTemplate",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.notifications.test.create",
+    "kind": "action",
+    "description": "POST /api/admin/notifications/test",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/notifications/test",
+      "handler": "NotificationController#test",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "NotificationService#test",
         "detail": "allow()"
       } ]
     } ]
@@ -7919,6 +8186,27 @@
       } ]
     } ]
   }, {
+    "id": "partners.messaging.create",
+    "kind": "action",
+    "description": "POST /api/partners/{id}/messaging",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/partners/{id}/messaging",
+      "handler": "NotificationController#saveCustomer",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "NotificationService#saveCustomer",
+        "roles": [ "SALES" ],
+        "detail": "allow(CUSTOMER_EDITORS)"
+      } ]
+    } ]
+  }, {
     "id": "partners.update",
     "kind": "action",
     "description": "POST /api/partners/{id}",
@@ -9222,6 +9510,27 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosSaleService#printableSale",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(PosAccess.TILL)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.sales.send_receipt.create",
+    "kind": "action",
+    "description": "POST /api/pos/sales/{id}/send-receipt",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/sales/{id}/send-receipt",
+      "handler": "PosReceiptMessageController#send",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PosReceiptMessageService#send",
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
       } ]
