@@ -41,7 +41,7 @@ export function ProfileDialog({
   const [error, setError] = useState('');
   const scopedPersona = user.email === 'demo.scoped@dexlanka.test';
   // V42: the trial workspace is not a demo tenant, so its persona asks the server whether this is a demo build. The
-  // switch shows only while the server has it open (a sample client workspace such as CakeRBakers never jumps out).
+  // switch shows only while the server has it open (a sample client workspace such as Choice Of Collection never jumps out).
   const trialPersona = user.email === 'demo.trial@dexlanka.test';
   const config = useQuery({
     queryKey: ['auth-config'],

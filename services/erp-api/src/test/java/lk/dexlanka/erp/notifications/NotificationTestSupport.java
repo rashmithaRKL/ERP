@@ -72,7 +72,7 @@ public final class NotificationTestSupport {
         return NotificationHooks.money(amount);
     }
 
-    /** Runs the CakeRBakers notifications demo seed as a demo start would ({@code app.demo=true}). */
+    /** Runs the Choice Of Collection notifications demo seed as a demo start would ({@code app.demo=true}). */
     public static void runDemoSeed(ApplicationContext context) {
         new NotificationDemoSeed(
                         context.getBean(lk.dexlanka.erp.platform.Store.class),

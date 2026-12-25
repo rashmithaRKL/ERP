@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * V127 CakeRBakers payments demo (simulated PayHere sandbox, no external call): a cake order whose deposit was paid
+ * V127 Choice Of Collection payments demo (simulated PayHere sandbox, no external call): a cake order whose deposit was paid
  * online through the signed notify path, a LankaQR sale waiting for verification and a matched card terminal batch; the
  * books and the daily reconciliation stay clean, and a second run adds nothing.
  */

@@ -2842,7 +2842,7 @@ defective}` for the attention center.
 **Demo** (`ORDER + 1120`, keys `demo-v112-…`): a serial-tracked phone item with IMEI format and a 12-month seller
 warranty, a few registered IMEIs in stock and, when the demo till is set up, one sold with its warranty.
 
-## V122 unit barcodes (CakeRBakers)
+## V122 unit barcodes (Choice Of Collection)
 
 Each unit of a serial-tracked product can carry a barcode of its own, which **is its MB-6b serial** (format `ANY`):
 the same status machine, lots, till sale, return and post-void apply. "Each unit has its own barcode" in the item

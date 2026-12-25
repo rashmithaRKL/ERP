@@ -1,6 +1,6 @@
-# CakeRBakers demo product photos
+# Choice Of Collection demo product photos
 
-Sample photos for the fictional CakeRBakers demo client, uploaded by `CakeRBakersImageSeed` (MB-6g, V119) through the
+Sample photos for the fictional Choice Of Collection demo client, uploaded by `CakeRBakersImageSeed` (MB-6g, V119) through the
 real product-photo command. Each file is a square crop of the source, scaled to 320 × 320 pixels and saved as JPEG; the
 seed's SKU-to-file map is in `CakeRBakersImageSeed.PHOTOS`. Nothing of this list is shown in the application.
 

@@ -47,7 +47,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Demo client (fictional): <b>CakeRBakers</b>, a bakery and cake shop in Nugegoda, provisioned by the platform operator
+ * Demo client (fictional): <b>Choice Of Collection</b>, a bakery and cake shop in Nugegoda, provisioned by the platform operator
  * as its own workspace (LKR) on <i>POS + Accounts + Inventory</i> (V113 client modules: INVENTORY, FINANCE, POS; the
  * base gives the overview and product adding), with a warm caramel accent (MB-3b). Its owner, cashier and accountant
  * sign in with the published sample passwords of {@link DemoAccounts}; the owner's supervisor PIN is {@value #PIN}.
@@ -582,7 +582,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         try {
             people = tx.execute(status -> workspace());
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers demo workspace was not added: {}", e.getMessage());
+            log.warn("Choice Of Collection demo workspace was not added: {}", e.getMessage());
             return;
         }
         if (people == null) return;
@@ -591,7 +591,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         try {
             TenantContext.run(people.tenant(), () -> tx.executeWithoutResult(status -> data(people)));
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers demo data was not added: {}", e.getMessage());
+            log.warn("Choice Of Collection demo data was not added: {}", e.getMessage());
         }
     }
 
@@ -637,7 +637,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             s.db().update("UPDATE users SET must_change_password=false WHERE tenant_id=? AND id=?", tenant, owner);
             activations.revokeOpen(tenant, owner);
             s.db().update("UPDATE tenants SET demo=true WHERE id=?", tenant);
-            s.db().update("UPDATE factories SET name='CakeRBakers bakery and shop' WHERE tenant_id=?", tenant);
+            s.db().update("UPDATE factories SET name='Choice Of Collection shop' WHERE tenant_id=?", tenant);
             s.db().update(
                             "UPDATE warehouses SET name='Bakery store room' WHERE tenant_id=? AND id=?",
                             tenant,
@@ -775,7 +775,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         s.journal(
                 owner,
                 "CAKER-OPENING-CASH",
-                "CakeRBakers opening cash in the shop safe",
+                "Choice Of Collection opening cash in the shop safe",
                 "CASH",
                 "OPENING_EQUITY",
                 new BigDecimal("10000.00"));
@@ -786,7 +786,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
                 "FRONT",
                 "Front counter",
                 "FC",
-                "Thank you for visiting CakeRBakers! Fresh bakes daily from 7 am.",
+                "Thank you for visiting Choice Of Collection! Fresh bakes daily from 7 am.",
                 shop,
                 "register-front");
         String counter = register(
@@ -825,7 +825,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
                         true,
                         bank,
                         PosTransferService.DEFAULT_FORMAT,
-                        "Pay to CakeRBakers, Lanka Commercial Bank (demo) ··7788, and quote the reference on the screen",
+                        "Pay to Choice Of Collection, Lanka Commercial Bank (demo) ··7788, and quote the reference on the screen",
                         new BigDecimal("0.00"),
                         3,
                         7,
@@ -1197,7 +1197,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         imports.importStatement(
                 finance,
                 bank,
-                new BankingCommands.Import("cakerbakers-bank-today.csv", SIGNED, rows, null, null, false),
+                new BankingCommands.Import("choiceofcollection-bank-today.csv", SIGNED, rows, null, null, false),
                 K + "statement");
         String line = str(
                 s.one(
@@ -1245,7 +1245,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         s.journal(
                 owner,
                 "CAKER-OPENING",
-                "CakeRBakers opening stock",
+                "Choice Of Collection opening stock",
                 PosLedger.inventoryAccount(type),
                 "OPENING_EQUITY",
                 value);
@@ -1262,7 +1262,8 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
                                 shop,
                                 prefix,
                                 "80",
-                                "CakeRBakers · " + name + "\n128 High Level Road, Nugegoda · 011 000 0000 (demo)",
+                                "Choice Of Collection · " + name
+                                        + "\n128 High Level Road, Nugegoda · 011 000 0000 (demo)",
                                 footer,
                                 true,
                                 new BigDecimal("10"),
