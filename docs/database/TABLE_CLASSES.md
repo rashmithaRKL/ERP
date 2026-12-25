@@ -85,11 +85,18 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 
 **From** — the migration that creates the table (`Flyway` for its own history table).
 
-## Platform-owned (13)
+## Platform-owned (20)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | `activation_attempts` | platform-owned | security | — | no | — | yes | transient | V97 | Personal: IP address. Pre-authentication rate limit; purged by code after the window. |
+| `edge_device_blocks` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only (empty in the cloud): parts of a register's cloud receipt block handed to one till device and user while the cloud is unreachable. |
+| `edge_link` | platform-owned | platform | — | no | — | no | platform | V126 | Shop-server mode only: the one paired workspace, site and cloud URL and the link's state. The device credential is a file in the data folder, never a column. |
+| `edge_registers` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: each register of the shop with its cached V123 offline pack and the shop server's receipt block. |
+| `edge_sales` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: the queue of offline sales the shop's tills handed over, with the tills' idempotency keys; forwarded in order to the cloud, where `pos_offline_sales` keeps them. Walk-in sales only (no customer). |
+| `edge_sessions` | platform-owned | security | — | no | — | yes | transient | V126 | Shop-server mode only. Personal: user id, name and role of a signed-in till user; SHA-256 of the session cookie and CSRF token, never the values. |
+| `edge_sync_runs` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: each forwarding run, for the health page. |
+| `edge_unit_claims` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: unit codes claimed by one till so no other till of the shop sells them; unbound claims lapse. |
 | `flyway_schema_history` | platform-owned | platform | — | no | — | no | platform | Flyway | Created by Flyway itself; owned by the migration role (MB-1b). |
 | `licence_installation` | platform-owned | platform | — | no | guarded | no | platform | V36 | One row per installation (singleton). |
 | `platform_audit_events` | platform-owned | history | — | no | truncate, immutable | yes | audit | V42 | Personal: operator name and e-mail, workspace administrator e-mails in `reference`/`detail`, client IP address (V114). Hash-chained since V114 (`chain_platform_audit_event()`). `workspace_id` names a workspace but this is the operator log, never shown to workspaces. |
@@ -109,7 +116,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (237)
+## Tenant-owned tables (243)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -310,6 +317,10 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `shift_calendar_patterns` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `shift_calendars` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `shift_patterns` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
+| `shop_server_blocks` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V126 | The V123 receipt blocks reserved for a shop server, per register. |
+| `shop_server_forwards` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V126 | Which offline sales each forwarding run of a shop server brought (one row per sale). |
+| `shop_server_syncs` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | audit | V126 | Forwarding runs of a shop server with their counts; frozen once finished. |
+| `shop_servers` | tenant-owned | security | `tenant_id` | enforced | truncate, guarded | yes | workspace | V126 | Personal: IP address and host name of the shop PC. SHA-256 of the pairing code and device credential only; both cleared on revoke. Never deleted. |
 | `skills` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `standard_cost_lines` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V81 |  |
 | `standard_cost_versions` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V81 |  |

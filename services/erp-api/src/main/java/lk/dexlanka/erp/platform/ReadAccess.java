@@ -340,6 +340,7 @@ public final class ReadAccess {
             Map.entry("industry_packages", roles("PLANNER")),
             Map.entry("pos", roles("SALES", "FINANCE")),
             Map.entry("pos_transfers", roles("SALES", "FINANCE")), // V118: transfers awaiting verification
+            Map.entry("shop_servers", roles("SALES", "FINANCE")), // V126: shop server status for the owner
             Map.entry("backdating", roles("FINANCE", "SALES")),
             // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
             Map.entry("replenishment", PURCHASING_PAGE),

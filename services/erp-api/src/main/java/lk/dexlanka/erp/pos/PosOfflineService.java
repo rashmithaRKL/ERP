@@ -103,12 +103,34 @@ public class PosOfflineService {
         a.allow(PosAccess.TILL);
         require(deviceId != null && deviceId.matches(PosOfflineCommands.DEVICE), "A valid device id is required");
         var register = access.sellingRegister(a, registerId, false);
-        String t = a.tenant();
-        String warehouse = str(register, "warehouse_id");
         var sessions = s.list("""
                 SELECT x.id,x.number,x.business_date::text AS business_date,x.opened_at,x.opening_float
-                FROM pos_sessions x WHERE x.tenant_id=? AND x.register_id=? AND x.status='OPEN' AND x.cashier_id=?""", t, registerId, a.id());
-        var session = sessions.isEmpty() ? null : sessions.getFirst();
+                FROM pos_sessions x WHERE x.tenant_id=? AND x.register_id=? AND x.status='OPEN' AND x.cashier_id=?""", a.tenant(), registerId, a.id());
+        var out = packOf(a.tenant(), register, sessions.isEmpty() ? null : sessions.getFirst());
+        out.put("cashier", Map.of("id", a.id(), "name", a.name()));
+        out.put("block", activeBlock(a, registerId, deviceId, register));
+        out.put("block_size", BLOCK_SIZE);
+        return out;
+    }
+
+    /**
+     * V126: the pack of a register for the shop server that serves it: the register's open shift whoever runs it (with
+     * {@code cashier_id} and {@code cashier_name}; the shop server hands it only to that cashier), the same catalogue,
+     * methods and unit codes. No cashier and no block: the shop server numbers from its own blocks.
+     */
+    Map<String, Object> shopPack(String tenant, Map<String, Object> register) {
+        var sessions = s.list("""
+                SELECT x.id,x.number,x.business_date::text AS business_date,x.opened_at,x.opening_float,
+                       x.cashier_id,u.name AS cashier_name
+                FROM pos_sessions x JOIN users u ON u.tenant_id=x.tenant_id AND u.id=x.cashier_id
+                WHERE x.tenant_id=? AND x.register_id=? AND x.status='OPEN'""", tenant, register.get("id"));
+        return packOf(tenant, register, sessions.isEmpty() ? null : sessions.getFirst());
+    }
+
+    /** The content of a pack (register, shift, methods, priced items, unit codes) with its version and lifetime. */
+    private LinkedHashMap<String, Object> packOf(String t, Map<String, Object> register, Map<String, Object> session) {
+        String registerId = str(register, "id");
+        String warehouse = str(register, "warehouse_id");
         LocalDate date = session == null ? Store.today() : LocalDate.parse(str(session, "business_date"));
 
         var content = new LinkedHashMap<String, Object>();
@@ -201,10 +223,7 @@ public class PosOfflineService {
         out.put("version", version);
         out.put("generated_at", now.toString());
         out.put("expires_at", now.plus(PACK_LIFE).toString());
-        out.put("cashier", Map.of("id", a.id(), "name", a.name()));
         out.putAll(content);
-        out.put("block", activeBlock(a, registerId, deviceId, register));
-        out.put("block_size", BLOCK_SIZE);
         return out;
     }
 
@@ -283,6 +302,69 @@ public class PosOfflineService {
         });
     }
 
+    /**
+     * V126: reserves the next {@code size} offline receipt numbers of the register for a shop server (device {@code
+     * shop-<id>}, reserved by the administrator who created it) and retires its earlier block of the register. The shop
+     * server hands parts of it to the tills that sell while the cloud is unreachable. Runs inside the shop server's
+     * command ({@code a} is the shop server's actor).
+     */
+    Map<String, Object> reserveForShop(
+            Actor a, String shopServerId, String reservedBy, Map<String, Object> register, int size) {
+        String registerId = str(register, "id");
+        String device = shopDevice(shopServerId);
+        s.db().update("""
+                        UPDATE pos_offline_blocks SET status='RETIRED',retired_at=now()
+                        WHERE tenant_id=? AND register_id=? AND device_id=? AND status='ACTIVE'""", a.tenant(), registerId, device);
+        long first = s.db().queryForObject(
+                        "SELECT COALESCE(MAX(last_no),0)+1 FROM pos_offline_blocks WHERE tenant_id=? AND register_id=?",
+                        Long.class,
+                        a.tenant(),
+                        registerId);
+        long last = first + size - 1;
+        String id = id();
+        s.db().update(
+                        "INSERT INTO pos_offline_blocks(id,tenant_id,register_id,device_id,reserved_by,first_no,last_no) VALUES(?,?,?,?,?,?,?)",
+                        id,
+                        a.tenant(),
+                        registerId,
+                        device,
+                        reservedBy,
+                        first,
+                        last);
+        s.db().update(
+                        "INSERT INTO shop_server_blocks(id,tenant_id,shop_server_id,block_id,register_id) VALUES(?,?,?,?,?)",
+                        id(),
+                        a.tenant(),
+                        shopServerId,
+                        id,
+                        registerId);
+        s.audit(
+                a,
+                "POS_OFFLINE_BLOCK_RESERVED",
+                str(register, "code"),
+                "Offline receipts " + number(register, first) + " to " + number(register, last)
+                        + " reserved for shop server " + a.name(),
+                "POS_REGISTER",
+                registerId);
+        return shopBlock(a.tenant(), shopServerId, register);
+    }
+
+    /** The shop server's active block of the register, or null. */
+    Map<String, Object> shopBlock(String tenant, String shopServerId, Map<String, Object> register) {
+        var rows = s.list("""
+                SELECT id,first_no,last_no,last_used_no,reserved_at FROM pos_offline_blocks
+                WHERE tenant_id=? AND register_id=? AND device_id=? AND status='ACTIVE'
+                ORDER BY first_no DESC LIMIT 1""", tenant, register.get("id"), shopDevice(shopServerId));
+        if (rows.isEmpty()) return null;
+        var block = new LinkedHashMap<String, Object>(rows.getFirst());
+        block.put("prefix", register.get("receipt_prefix") + "-O-");
+        return block;
+    }
+
+    static String shopDevice(String shopServerId) {
+        return "shop-" + shopServerId;
+    }
+
     /** The device's report while online: the last offline number it used and how many sales wait in its queue. */
     @Transactional
     public Map<String, Object> status(Actor a, PosOfflineCommands.Status c, String key) {
@@ -321,14 +403,36 @@ public class PosOfflineService {
      */
     @Transactional
     public Map<String, Object> receive(Actor a, PosOfflineCommands.Sale c, String key) {
+        return receive(a, c, key, null);
+    }
+
+    /**
+     * V126: {@link #receive} of a sale a shop server forwards for the cashier {@code a} who took it, with the till's own
+     * key: the sale may be numbered in the till's own block (device and cashier match, as from the till) or in a block
+     * the cloud reserved for {@code shopServerId} (the shop server handed the till a part of it). Everything else is the
+     * same import, so a sale sent by the till and again by the shop server is received once.
+     */
+    @Transactional
+    Map<String, Object> receive(Actor a, PosOfflineCommands.Sale c, String key, String shopServerId) {
         a.allow(PosAccess.TILL);
         return s.once(a, key, "pos-offline-sale:" + c.registerId(), c, () -> {
             var register = access.register(a, c.registerId(), true);
             var blocks = s.list("SELECT * FROM pos_offline_blocks WHERE tenant_id=? AND id=?", a.tenant(), c.blockId());
-            if (blocks.isEmpty()
-                    || !c.registerId().equals(blocks.getFirst().get("register_id"))
-                    || !c.deviceId().equals(blocks.getFirst().get("device_id"))
-                    || !a.id().equals(blocks.getFirst().get("reserved_by")))
+            boolean found =
+                    !blocks.isEmpty() && c.registerId().equals(blocks.getFirst().get("register_id"));
+            boolean own = found
+                    && c.deviceId().equals(blocks.getFirst().get("device_id"))
+                    && a.id().equals(blocks.getFirst().get("reserved_by"));
+            boolean shops = found
+                    && !own
+                    && shopServerId != null
+                    && !s.list(
+                                    "SELECT 1 FROM shop_server_blocks WHERE tenant_id=? AND block_id=? AND shop_server_id=?",
+                                    a.tenant(),
+                                    c.blockId(),
+                                    shopServerId)
+                            .isEmpty();
+            if (!own && !shops)
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Offline receipt block not found");
             var block = blocks.getFirst();
             long first = ((Number) block.get("first_no")).longValue();
