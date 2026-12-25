@@ -1241,7 +1241,8 @@ page lists its three accounts under the heading *CakeRBakers (sample client work
 
 1. Sign in as `owner@cakerbakers.demo` / `CakeR-Owner-2026`. The header reads CakeRBakers with the caramel accent; the
    navigation shows only Overview, Inventory, Quality control (Inventory's lot release), Products & materials,
-   Accounting, Receivables, Payables, Point of sale, Bake plan, Recipe margins (V125) and Settings (no Manufacturing,
+   Accounting, Receivables, Payables, Point of sale, Bake plan, Recipe margins (V125), Waste & expiry (V128) and
+   Settings (no Manufacturing,
    Sales, Purchasing, Traceability,
    Maintenance, Scheduling, Analytics or Workforce).
    `GET /api/manufacturing/orders` answers 403 `MODULE_NOT_ENTITLED`.
@@ -1322,6 +1323,36 @@ Rs. 2,000/kg, so the fish bun is below its 25% target.
    in the navigation. The cashier sees neither.
 8. Check the dark theme and a phone-width frame: the plan lines fold into cards with the reason under the product and
    the quantity box still reachable.
+
+## Waste and expiry browser acceptance (V128, CakeRBakers)
+
+After the API restart that applies V128, the CakeRBakers demo has four weeks of waste history (bread and short eats
+3–8% of what was made, cakes 1–3%, a bad Poya day at about a quarter), an evening markdown on bread and short eats
+(30% from 18:00 to 21:30), a day-old rule on cakes (40%, one more day), a chilled delivery expiring this week (milk,
+cream and cream cheese, Rs. 8,880 at cost; eggs outside the window) and this morning's dropped tray already wasted.
+
+1. Sign in as `owner@cakerbakers.demo`. The Business overview shows **Expiring this week: Rs. 8,880** (3 lots); the
+   Attention Center lists the expiring lots, soonest first, and after 17:00 the leftovers to record and any
+   "consider a markdown" hints. The sidebar has **Waste & expiry** after Recipe margins.
+2. **Waste & expiry → Leftovers**: today's lots on their last day at the shop, each with its cost. Fish buns default to
+   Waste (Expired), cake slices to *Mark down −40% to tomorrow*. Waste part of a cake lot first, choose a reason, and
+   **Record leftovers**: the summary shows what was wasted; Inventory shows the wasted stock gone and the carried lot
+   expiring tomorrow; Accounting → Journals shows Dr Waste and shrinkage / Cr inventory at cost. Recording the same lot
+   again is refused.
+3. **Point of sale** after 18:00: a fish bun line shows *Evening bread −30%* under its name and the total is 30% less;
+   a 10% discount on top needs no supervisor, 15% does. A carried-over cake slice sells at 40% off ("Day-old −40%").
+   Take the till offline: the same markdowns apply, and after sync the sale imports without a discount review.
+4. **Markdowns**: the two rules with their windows and the markdowns given at the till this week; as the owner add a
+   rule for one product, edit it, and switch it off. Two active rules of a kind for the same target are refused.
+5. **Expiring**: milk (2 days), cream (3) and cream cheese (5) with their value; **Check now** raises nothing new (one
+   alert per lot). Administration → Notifications → Test inbox has the owner's *Stock expiring* message listing them.
+6. **Waste report**: the last 28 days by day with the Poya day the worst, waste % against what was sold, the reasons
+   (donated on Sundays), the products with the most money lost; switch to week and month; **Export CSV** downloads
+   every wasted line.
+7. **Bake plan → Plan vs sold** shows what was wasted each day; the Poya day is not counted as a sell-out.
+8. Sign in as `accounts@cakerbakers.demo` (FINANCE): Waste & expiry opens on the report (no Leftovers tab, read-only
+   rules and settings). The cashier does not see the page. Check the dark theme and a phone-width frame: the leftover
+   rows and the expiring list fold into one column.
 
 ## Notifications browser acceptance (V124)
 

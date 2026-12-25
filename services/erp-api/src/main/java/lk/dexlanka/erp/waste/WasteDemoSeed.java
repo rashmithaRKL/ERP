@@ -14,6 +14,9 @@ import java.util.TreeMap;
 import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.inventory.AdjustmentService;
 import lk.dexlanka.erp.inventory.InventoryCommands;
+import lk.dexlanka.erp.notifications.NotificationCommands;
+import lk.dexlanka.erp.notifications.NotificationEvent;
+import lk.dexlanka.erp.notifications.NotificationService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.Store;
@@ -67,6 +70,7 @@ public class WasteDemoSeed implements ApplicationRunner {
     private final AdjustmentService adjustments;
     private final WasteService waste;
     private final WasteQuery query;
+    private final NotificationService notifications;
     private final TransactionTemplate tx;
     private final boolean demo;
 
@@ -76,6 +80,7 @@ public class WasteDemoSeed implements ApplicationRunner {
             AdjustmentService adjustments,
             WasteService waste,
             WasteQuery query,
+            NotificationService notifications,
             PlatformTransactionManager transactions,
             @Value("${app.demo:false}") boolean demo) {
         this.s = s;
@@ -83,6 +88,7 @@ public class WasteDemoSeed implements ApplicationRunner {
         this.adjustments = adjustments;
         this.waste = waste;
         this.query = query;
+        this.notifications = notifications;
         this.tx = new TransactionTemplate(transactions);
         this.demo = demo;
     }
@@ -161,6 +167,12 @@ public class WasteDemoSeed implements ApplicationRunner {
         history(owner, shop, cakes, today);
         chilled(owner, today);
         droppedTray(owner, shop, today);
+        // The owner hears about the chilled delivery by SMS and e-mail (the V124 demo set the phone and address).
+        notifications.saveEvent(
+                owner,
+                NotificationEvent.STOCK_EXPIRING.name(),
+                new NotificationCommands.SaveEvent(List.of("SMS", "EMAIL")),
+                K + "notify-stock-expiring");
         waste.scan(owner, K + "expiry-scan");
         return true;
     }

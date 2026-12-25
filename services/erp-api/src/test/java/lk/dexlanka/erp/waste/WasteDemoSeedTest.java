@@ -104,6 +104,13 @@ class WasteDemoSeedTest extends IntegrationTestBase {
             assertThat(dec(map(expiry, "totals").get("week_value"))).isEqualByComparingTo("8880.00");
             assertThat(count("SELECT COUNT(*) FROM stock_expiry_alerts WHERE tenant_id=? AND status='OPEN'", tenant))
                     .isEqualTo(3);
+            // The owner is told by SMS and e-mail: the scan's event waits in the outbox for the notifications centre.
+            assertThat(count(
+                            "SELECT COUNT(*) FROM notification_event_channels WHERE tenant_id=? AND event_key='STOCK_EXPIRING' AND enabled",
+                            tenant))
+                    .isEqualTo(2);
+            assertThat(count("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND action='STOCK_EXPIRING'", tenant))
+                    .isEqualTo(1);
             // This morning's dropped tray went through the leftovers screen; the evening's leftovers wait.
             assertThat(rows(
                             "SELECT kind,waste_value FROM waste_records WHERE tenant_id=? AND kind='LEFTOVERS' AND business_date=?",
