@@ -1,7 +1,6 @@
 package lk.dexlanka.erp.waste;
 
 import static lk.dexlanka.erp.platform.Store.dec;
-import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
 import java.io.PrintWriter;
@@ -65,6 +64,13 @@ public class WasteQuery {
         }
     }
 
+    /** {@code start}, when it is not after {@code end} and at most a year before it (else 400). */
+    static LocalDate range(LocalDate start, LocalDate end) {
+        if (start.isAfter(end) || start.isBefore(end.minusDays(366)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a period of up to a year, oldest first");
+        return start;
+    }
+
     /** The warehouse a request names (one of the workspace's), else the waste settings' shop. */
     String warehouse(Actor a, String warehouseId) {
         if (warehouseId != null && !warehouseId.isBlank()) {
@@ -99,7 +105,7 @@ public class WasteQuery {
                 WHERE l.tenant_id=? AND in_company(l.company_id) AND l.warehouse_id=? AND l.status='RELEASED'
                   AND b.quantity-b.reserved>0 AND (l.expiry_date IS NOT NULL OR r.shelf_life_days IS NOT NULL)
                   AND COALESCE(l.expiry_date,(l.created_at AT TIME ZONE 'Asia/Colombo')::date+GREATEST(r.shelf_life_days-1,0))<=?
-                  AND """ + RecallHolds.free("l") + " ORDER BY i.name,last_day,l.created_at,l.id LIMIT 500",
+                  AND""" + " " + RecallHolds.free("l") + " ORDER BY i.name,last_day,l.created_at,l.id LIMIT 500",
                 tenant,
                 warehouse,
                 date);
@@ -174,8 +180,7 @@ public class WasteQuery {
     public Map<String, Object> records(Actor a, String from, String to, String warehouseId) {
         a.allow(READERS);
         LocalDate end = date(to, Store.today());
-        LocalDate start = date(from, end.minusDays(27));
-        require(!start.isAfter(end) && !start.isBefore(end.minusDays(366)), "Choose up to a year");
+        LocalDate start = range(date(from, end.minusDays(27)), end);
         var out = new LinkedHashMap<String, Object>();
         out.put("from", start.toString());
         out.put("to", end.toString());
@@ -431,10 +436,10 @@ public class WasteQuery {
     public Map<String, Object> report(Actor a, String from, String to, String group, String warehouseId) {
         a.allow(READERS);
         LocalDate end = date(to, Store.today());
-        LocalDate start = date(from, end.minusDays(27));
-        require(!start.isAfter(end) && !start.isBefore(end.minusDays(366)), "Choose up to a year");
+        LocalDate start = range(date(from, end.minusDays(27)), end);
         String by = group == null || group.isBlank() ? "day" : group;
-        require(List.of("day", "week", "month").contains(by), "Group by day, week or month");
+        if (!List.of("day", "week", "month").contains(by))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Group by day, week or month");
         return report(a.tenant(), start, end, by, warehouseId);
     }
 
@@ -625,8 +630,7 @@ public class WasteQuery {
     public void reportCsv(Actor a, String from, String to, String warehouseId, PrintWriter out) {
         a.allow(READERS);
         LocalDate end = date(to, Store.today());
-        LocalDate start = date(from, end.minusDays(27));
-        require(!start.isAfter(end) && !start.isBefore(end.minusDays(366)), "Choose up to a year");
+        LocalDate start = range(date(from, end.minusDays(27)), end);
         out.println("# Waste report. Period " + start + " to " + end + ". Value at lot cost.");
         out.println("date,record,kind,sku,product,reason,quantity,unit,unit_cost,value,lot");
         for (var l : wasteLines(a.tenant(), start, end, warehouseId))

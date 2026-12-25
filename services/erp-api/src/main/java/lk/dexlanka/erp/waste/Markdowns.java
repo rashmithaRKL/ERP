@@ -214,7 +214,8 @@ public class Markdowns {
                         WHERE wl.tenant_id=? AND in_company(wl.company_id) AND wl.action='MARKDOWN' AND w.warehouse_id=?
                           AND w.business_date<=? AND wl.sellable_until>=? AND wl.item_id=ANY(string_to_array(?,','))
                         GROUP BY wl.item_id""", tenant, warehouse, date, date, ids)
-                : s.list("""
+                : s.list(
+                        """
                         SELECT wl.item_id,SUM(b.quantity-b.reserved) AS q,MAX(wl.markdown_pct) AS pct,
                                (array_agg(wl.rule_id ORDER BY wl.markdown_pct DESC,wl.rule_id))[1] AS rule_id
                         FROM waste_record_lines wl
@@ -222,7 +223,7 @@ public class Markdowns {
                         JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                         WHERE wl.tenant_id=? AND in_company(wl.company_id) AND wl.action='MARKDOWN' AND l.warehouse_id=?
                           AND l.status='RELEASED' AND wl.sellable_until>=? AND COALESCE(l.expiry_date,wl.sellable_until)>=?
-                          AND b.quantity-b.reserved>0 AND wl.item_id=ANY(string_to_array(?,',')) AND """ + RecallHolds.free("l") + " GROUP BY wl.item_id", tenant, warehouse, date, date, ids);
+                          AND b.quantity-b.reserved>0 AND wl.item_id=ANY(string_to_array(?,',')) AND""" + " " + RecallHolds.free("l") + " GROUP BY wl.item_id", tenant, warehouse, date, date, ids);
         for (var r : rows)
             if (dec(r.get("q")).signum() > 0)
                 out.put(str(r, "item_id"), new DayOld(dec(r.get("q")), dec(r.get("pct")), str(r, "rule_id")));
@@ -287,8 +288,9 @@ public class Markdowns {
             if (amount.signum() <= 0) return null;
             var label = new ArrayList<String>();
             boolean both = dayOldQty.signum() > 0 && eveningQty.signum() > 0;
+            boolean part = both || dayOldQty.compareTo(l.baseQuantity()) < 0;
             if (dayOldQty.signum() > 0)
-                label.add("Day-old −" + pct(dayOldPct) + "%" + (both ? " ×" + qty(dayOldQty) : ""));
+                label.add("Day-old −" + pct(dayOldPct) + "%" + (part ? " ×" + qty(dayOldQty) : ""));
             if (eveningQty.signum() > 0)
                 label.add(evening.name() + " −" + pct(evening.percent()) + "%" + (both ? " ×" + qty(eveningQty) : ""));
             return new Applied(

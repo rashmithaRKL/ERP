@@ -1839,7 +1839,7 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 | GET | `/pos/customers?q=&limit=` | Active customers for the named-customer picker |
 | GET | `/pos/approvers?registerId=` | Managers with a PIN who may approve on this register |
 | GET | `/pos/lookup?number=` | A receipt by number with `lines` (`returnable`), `tenders`, `tax`, `returns` (for returns and post-voids) |
-| POST | `/pos/registers/{id}/quote` | Cart `{customerId?, lines [{itemId \| chargeCode, unit?, quantity, unitPrice? (open price or override), discountPct? \| discountAmount?}], saleDiscountPct? \| saleDiscountAmount?, overrideIds?}` → `{lines (net, tax, gross, tax_code), subtotal, discount_total, net_amount, tax_amount, total_amount, overrides (requirements {action, subject, amount, reason} not yet covered), customer, store_credit, business_date}`; writes nothing |
+| POST | `/pos/registers/{id}/quote` | Cart `{customerId?, lines [{itemId \| chargeCode, unit?, quantity, unitPrice? (open price or override), discountPct? \| discountAmount?}], saleDiscountPct? \| saleDiscountAmount?, overrideIds?}` → `{lines (net, tax, gross, tax_code), subtotal, discount_total, net_amount, tax_amount, total_amount, overrides (requirements {action, subject, amount, reason} not yet covered), customer, store_credit, business_date}`; writes nothing. V128: a walk-in quote (no `pickupId`) and the sale price the owner's markdowns at the time of day (a line then carries `markdown {label, kind, amount, evening_quantity, evening_pct, day_old_quantity, day_old_pct}`, the amount inside its discount); `?markdowns=false` quotes a pickup booking without them, as the booking prices it |
 | POST | `/pos/overrides` | `{registerId, action (DISCOUNT, PRICE_OVERRIDE, VOID_SALE, RETURN_NO_RECEIPT, CASH_OUT), subject, amount, approverId, pin}` → a single-use approval for 15 minutes bound to the register, action, subject and amount. A wrong PIN answers 403; after five wrong PINs within 15 minutes the approver is refused with 429 until the oldest leaves the window (counted in memory per API process); the approver must be a manager other than the requester when the register needs a second person. The PIN is never logged |
 | POST | `/pos/pin` | Managers: set their own PIN `{pin}` (6–12 digits, bcrypt) |
 | POST | `/pos/sales` | `{sessionId, cart, tenders [{methodId, amount, reference?, cardLast4?, approvalCode?}], expectedTotal, parkedId?, exchangeReturnId?}` → the receipt `{copy:false, sale, lines, tenders, tax, returns}`. 409 `PRICES_CHANGED` when the total differs from `expectedTotal`, 409 `OVERRIDE_REQUIRED` with `overrides` when an approval is missing, 409 `CREDIT_BLOCKED` for an on-account sale over the credit limit or on hold, 409 when stock is short. Tenders: non-cash never above the total, one cash line only when something is due (change = cash − due), on account and store credit need a named customer |
@@ -2923,6 +2923,46 @@ deliver) or updates the open one; recovering resolves it (`MARGIN_ALERT_RESOLVED
 receipts, matched invoices, adjustments, imports, approved standards and item or price-book changes recompute through
 the outbox consumer `BAKERY_MARGIN_WATCH`.
 
+## V128 waste and expiry control
+
+Package `lk.dexlanka.erp.waste` (INVENTORY module). Page `/waste` (ADMIN, SALES, PLANNER, FINANCE). Every write is a
+`POST` with an `Idempotency-Key` and answers 403 (role), 404 (another workspace's record) and 409 (rule, with the
+reason in `detail`); a malformed date, group or period is 400. Reads are open to SALES, PLANNER and FINANCE (and
+ADMIN) except the leftovers screen (SALES).
+
+**Leftovers.** A lot's last sellable day is its expiry date, else the day it came in plus the recipe's shelf life − 1.
+On a day, the lots at the shop whose last day has come are the leftovers. Each lot's free stock is wasted (with a
+reason, at its balance average cost: ledger `WASTE`, Dr `WASTE_EXPENSE` / Cr the inventory account), carried over at a
+day-old markdown (its product's `DAY_OLD` rule: the lot then sells `extra_days` more, first expiry first, at the
+rule's percentage) or kept one more day at full price (a correction: it is still good). A carry-over takes exactly what
+is not wasted, needs a new last day not before today and happens once per lot. Leftovers are recorded for today or the
+last 7 days.
+
+**Markdowns at the till.** A walk-in till line gets the owner's markdown automatically, as part of its discount and
+shown on the line: an `EVENING` rule inside its window, day-old units (what is left in carried-over lots) at their
+percentage; a unit both day-old and in an evening window gets the larger. The markdown never needs a supervisor; the
+cashier's own discount on top is held to the register's limit of what is left. Pickups, COD and bookings are priced
+without markdowns. The offline pack carries the rules and the day-old units.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/waste/leftovers` | SALES | `date?` (default today), `warehouseId?` (default the settings' shop) | `{date, today, warehouse_id, warehouse_name, lines: [{lot_id, lot_number, item_id, sku, name, uom, category, made_on, expiry_date, shelf_life_days, last_day, quantity (free), on_hand, unit_cost, value, days_over, carried, markdown {rule_id, name, percent, extra_days, sellable_until} \| null, can_keep, keep_until}], lots, units, value, records}` |
+| `POST /api/waste/leftovers` | SALES | `{date?, warehouseId?, notes?, lines: [{lotId, action: WASTE\|MARKDOWN\|KEEP, reason? (WASTE: EXPIRED\|DAMAGED\|QUALITY\|STAFF_MEAL\|DONATED\|RETURNED), quantity}]}` (≤ 500) | the record with its lines; `WASTE_RECORDED` |
+| `GET /api/waste/records`, `GET /api/waste/records/{id}` | readers | `from?`, `to?` (default the 28 days to today), `warehouseId?` | `{from, to, items}` / the record with `lines` |
+| `POST /api/waste/history` | ADMIN | `{warehouseId?, notes?, lines: [{date, itemId, reason, quantity, unitCost?}]}` (≤ 3 000, up to 400 days back; cost default the item's latest lot cost) | `{records, days, lines, value}`: one `IMPORTED` record per day, nothing posted; `WASTE_HISTORY_IMPORTED` |
+| `GET /api/waste/markdowns` | readers | — | `{items: [{id, name, kind, item_id, sku, item_name, category_id, category_name, percent, starts_at, ends_at, extra_days, active, version, …}], given: {lines, amount, units}}` (markdowns given at the till in the last 7 days) |
+| `POST /api/waste/markdowns`, `POST /api/waste/markdowns/{id}` | ADMIN | `{name, kind: EVENING\|DAY_OLD, itemId? \| categoryId?, percent (0, 90], startsAt? (HH:mm; required for EVENING), endsAt?, extraDays? (DAY_OLD 1–3), active, version? (the current one when changing)}` | the rule; `MARKDOWN_RULE_SAVED`; 409 when another active rule of the kind covers the target, the window ends before it starts, or the version moved |
+| `GET /api/waste/suggestions` | readers | `warehouseId?` | `{from, active, items}`: after the hint time (`from`; `active` once it has passed), products whose stock that cannot sell after today is more than the same weekday usually sells after now (last 4 weeks) × (1 + margin), with the evening rule that would apply |
+| `GET /api/waste/expiry` | readers | `warehouseId?` | `{default_days, categories, items: [{lot_id, lot_number, item_id, sku, name, uom, category, warehouse_name, expiry_date, quantity, reserved, value, alert_days, days_left}], totals: {lots, value, week_lots, week_value, expired_lots, expired_value}, alerts: {open, last_raised}}`; bakery products with a recipe shelf life are left to the leftovers |
+| `POST /api/waste/expiry/scan` | SALES | — | `{date, raised, raised_value, cleared, open}`: the daily scan now (also the background job `WASTE_EXPIRY_SCAN` at 07:00); one alert per lot and date, `STOCK_EXPIRING` audited (and sent to the owner) when it raised any |
+| `GET /api/waste/settings`, `POST /api/waste/settings` | readers; ADMIN writes | `{warehouseId?, expiryDays 0–365, heavyWastePct (0, 100], suggestAt (HH:mm), suggestMarginPct 0–500, categories: [{categoryId, days}]}` | settings, warehouses and categories; `WASTE_SETTINGS_SAVED` |
+| `GET /api/waste/report` | readers | `from?`, `to?` (default the 28 days to today; up to a year), `group?` (`day`\|`week`\|`month`), `warehouseId?` | `{from, to, group, headline: {money_lost, waste_quantity, sold_quantity, waste_pct, previous_money_lost, change_pct, markdown_amount, markdown_quantity, days}, trend, reasons, products (≤ 50), top (5)}`; waste % = wasted ÷ (sold + wasted), sold = completed till sales and imported history |
+| `GET /api/waste/report/export` | readers | `from?`, `to?`, `warehouseId?` | CSV `waste-report-to-<date>.csv`: a comment line, then `date,record,kind,sku,product,reason,quantity,unit,unit_cost,value,lot` per wasted line (every cell quoted; one that starts with `=`, `+`, `-` or `@` gets a leading apostrophe) |
+
+**Bake plan.** The waste of a day feeds the V125 plan: a day whose waste reached `heavy_waste_pct` of what was made is
+never lifted as a sell-out, a product with waste that day is not sold out, and the results show `waste_quantity` and
+`waste_cost` per line and `waste_total`, `waste_cost_total`, `waste_pct` per plan (`waste_cost` in the totals).
+
 ## V123 offline till
 
 The till keeps selling without the server (design and threat model: `docs/security/OFFLINE_TILL.md`). Package
@@ -2932,7 +2972,7 @@ The till keeps selling without the server (design and threat model: `docs/securi
 
 | Route | Roles | Body / query | Answer |
 |---|---|---|---|
-| `GET /api/pos/offline/pack` | SALES, CASHIER (till) | `registerId`, `deviceId` (`[A-Za-z0-9_-]{8,64}`, the browser's own random id) | `{version, generated_at, expires_at (24 h), cashier {id, name}, register, session (the caller's own open shift or null), business_date, methods (CASH and CARD only), items: [{item_id, unit, sku, name, unit_price, tax_code, tax_rate, availability, barcodes: [{barcode, unit}], serial_tracked, …}], units: [{item_id, serial}] (units in stock with their own codes), block: {id, first_no, last_no, last_used_no, prefix} \| null, block_size: 200}`; at most 5 000 items and 20 000 units |
+| `GET /api/pos/offline/pack` | SALES, CASHIER (till) | `registerId`, `deviceId` (`[A-Za-z0-9_-]{8,64}`, the browser's own random id) | `{version, generated_at, expires_at (24 h), cashier {id, name}, register, session (the caller's own open shift or null), business_date, methods (CASH and CARD only), items: [{item_id, unit, sku, name, unit_price, tax_code, tax_rate, availability, barcodes: [{barcode, unit}], serial_tracked, …}], units: [{item_id, serial}] (units in stock with their own codes), markdowns (V128): {evening: [{item_id, rule_id, name, percent, starts_at, ends_at}], day_old: [{item_id, rule_id, percent, quantity, starts_at, ends_at}]} (the till folds them into the line's `discountAmount`; on import the markdown the line could have had at `soldAt` widens the cashier's limit instead of being applied again), block: {id, first_no, last_no, last_used_no, prefix} \| null, block_size: 200}`; at most 5 000 items and 20 000 units |
 | `POST /api/pos/offline/blocks` | till | `{registerId, deviceId}` (key action `pos-offline-block:{registerId}`) | the new block: the next 200 numbers after the register's highest; the device's earlier block for this user is retired. Audit `POS_OFFLINE_BLOCK_RESERVED` |
 | `POST /api/pos/offline/status` | till | `{registerId, deviceId, blockId, lastUsedNo?, queued 0..100000}` | `{queued, reported: true}`: what the device last reported (numbers used, sales waiting); feeds "waiting to sync" on Sessions and the Z report. 404 for another user's block, 409 for a number outside it |
 | `POST /api/pos/offline/sales` | till | `{registerId, sessionId, blockId, deviceId, offlineNo, number (^[A-Z0-9]{1,8}-O-[0-9]{6,9}$), soldAt (ISO time), packVersion?, cart (as checkout, walk-in, no overrides), packPrices: decimal[] (one per line), tenders: [{methodId, amount, reference?, cardLast4?, approvalCode?}] 1..10 (cash or card), expectedTotal}` (key action `pos-offline-sale:{registerId}`; the till keeps one key per sale) | `{id, number, status: POSTED\|HELD, review_status: NONE\|OPEN, sale_id, sale_number, business_date, total_amount, conflicts: [{code, detail, …}]}`. The block must be the caller's own on the register and device (404), the number inside it and spelled as its series (409), unused (409 `OFFLINE_NUMBER_USED`), the shift the register's and the caller's own. Open shift: posted as a sale with `offline_no`, `offline_sold_at`, the cashier and the receipt marked printed; conflicts flag it for review. Counted shift: held (`SHIFT_CLOSED`). Audits `POS_SALE_COMPLETED` ("· taken offline"), `POS_OFFLINE_SALE_FLAGGED`, `POS_OFFLINE_SALE_HELD` |
@@ -2984,7 +3024,8 @@ credential, and finished messages keep only a masked address.
 **Events.** Hooks read the V87 outbox (consumer `NOTIFICATIONS`, its first production consumer) without changing the
 commands: `POS_PICKUP_BOOKED` (CAKE) → `CAKE_ORDER_CONFIRMED`; `POS_CAKE_PRODUCTION_UPDATED` into READY →
 `CAKE_ORDER_READY`; `POS_COD_DELIVERY` DISPATCHED/DELIVERED/FAILED → `COD_*`; `POS_TRANSFER_VERIFIED`/`REJECTED` →
-`TRANSFER_*`. A daily job chain per workspace (`NOTIFY_DAILY`, rebooked when the times change) sends the pickup
+`TRANSFER_*`. V128: `STOCK_EXPIRING` (the morning expiry scan raised alerts) → the owner's `STOCK_EXPIRING` message,
+through its own consumer `NOTIFICATIONS_STOCK_EXPIRY` (a consumer's event types are fixed at its first relay). A daily job chain per workspace (`NOTIFY_DAILY`, rebooked when the times change) sends the pickup
 reminders for tomorrow and the owner's summary. Each message is idempotent per event occurrence and recipient
 (`dedupe_key`), so a replayed event or a second start never sends twice.
 

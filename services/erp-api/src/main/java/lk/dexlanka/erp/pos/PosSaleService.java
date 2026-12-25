@@ -102,6 +102,21 @@ public class PosSaleService {
     @Transactional(readOnly = true)
     public Map<String, Object> quote(
             Actor a, String registerId, PosCommands.Cart c, String pickupId, List<PosCommands.PickupLine> pickupLines) {
+        return quote(a, registerId, c, pickupId, pickupLines, true);
+    }
+
+    /**
+     * {@code markdowns} false (V128): the quote of a pickup booking, priced without today's markdowns as the booking
+     * itself is.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> quote(
+            Actor a,
+            String registerId,
+            PosCommands.Cart c,
+            String pickupId,
+            List<PosCommands.PickupLine> pickupLines,
+            boolean markdowns) {
         a.allow(PosAccess.TILL);
         require(pickupLines == null || !blank(pickupId), "Choose the pickup to collect");
         var register = access.sellingRegister(a, registerId, false);
@@ -114,7 +129,7 @@ public class PosSaleService {
                 : LocalDate.parse(String.valueOf(open.getFirst().get("business_date")));
         var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false, pickupLines, null);
         var priced = pickup == null
-                ? pricing.price(a, register, date, c, null, Markdowns.at(date))
+                ? pricing.price(a, register, date, c, null, markdowns ? Markdowns.at(date) : null)
                 : pricing.price(a, register, date, pickup.cart());
         var out = new LinkedHashMap<String, Object>(priced.toMap());
         if (priced.customer() != null) {

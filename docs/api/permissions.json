@@ -4,11 +4,11 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 819,
-    "permissions": 607,
-    "read": 63,
-    "action": 426,
-    "state": 49,
+    "endpoints": 834,
+    "permissions": 615,
+    "read": 64,
+    "action": 432,
+    "state": 50,
     "page": 28,
     "field": 4,
     "approval": 7,
@@ -3907,6 +3907,124 @@
       "handler": "BakeryController#results",
       "module": "INVENTORY",
       "access": "workspace"
+    } ]
+  }, {
+    "id": "waste.read",
+    "kind": "read",
+    "description": "Waste and expiry (V128)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/waste/**]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/waste/expiry",
+      "handler": "WasteController#expiry",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#expiry",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/leftovers",
+      "handler": "WasteController#leftovers",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#leftovers",
+        "roles": [ "SALES" ],
+        "detail": "allow(SHOP)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/markdowns",
+      "handler": "WasteController#rules",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#rules",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/records",
+      "handler": "WasteController#records",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#records",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/records/{id}",
+      "handler": "WasteController#record",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#record",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/report",
+      "handler": "WasteController#report",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#report",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/report/export",
+      "handler": "WasteController#export",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#reportCsv",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/settings",
+      "handler": "WasteController#settings",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#settings",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/suggestions",
+      "handler": "WasteController#suggestions",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#suggestions",
+        "roles": [ "SALES" ],
+        "detail": "allow(SHOP)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
     } ]
   }, {
     "id": "workforce.timesheets.read",
@@ -12560,6 +12678,128 @@
       "roleLogic": [ "CatalogService#user" ]
     } ]
   }, {
+    "id": "waste.expiry.scan.create",
+    "kind": "action",
+    "description": "POST /api/waste/expiry/scan",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/expiry/scan",
+      "handler": "WasteController#scan",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteService#scan",
+        "roles": [ "SALES" ],
+        "detail": "allow(WasteQuery.SHOP)"
+      } ]
+    } ]
+  }, {
+    "id": "waste.history.create",
+    "kind": "action",
+    "description": "POST /api/waste/history",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/history",
+      "handler": "WasteController#history",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#history",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "waste.leftovers.create",
+    "kind": "action",
+    "description": "POST /api/waste/leftovers",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/leftovers",
+      "handler": "WasteController#recordLeftovers",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteService#leftovers",
+        "roles": [ "SALES" ],
+        "detail": "allow(WasteQuery.SHOP)"
+      } ]
+    } ]
+  }, {
+    "id": "waste.markdowns.create",
+    "kind": "action",
+    "description": "POST /api/waste/markdowns",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/markdowns",
+      "handler": "WasteController#createRule",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#createRule",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "waste.markdowns.update",
+    "kind": "action",
+    "description": "POST /api/waste/markdowns/{id}",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/markdowns/{id}",
+      "handler": "WasteController#updateRule",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#updateRule",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "waste.settings.update",
+    "kind": "action",
+    "description": "POST /api/waste/settings",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/settings",
+      "handler": "WasteController#saveSettings",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#saveSettings",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
     "id": "workforce.attendance.clock_in",
     "kind": "action",
     "description": "POST /api/workforce/attendance/clock-in",
@@ -13440,6 +13680,14 @@
     "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR" ],
     "source": "ReadAccess.STATE",
     "stateKey": "warehouses"
+  }, {
+    "id": "state.waste.read",
+    "kind": "state",
+    "description": "/api/state section waste",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "waste"
   }, {
     "id": "state.workforce.read",
     "kind": "state",
@@ -14387,6 +14635,12 @@
       "path": "/api/telemetry/observations",
       "roles": [ "ADMIN" ],
       "when": [ "machineId == null" ]
+    }, {
+      "path": "/api/waste/leftovers",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/waste/suggestions",
+      "roles": [ "ADMIN", "SALES" ]
     } ],
     "pageMismatches": [ ]
   }
