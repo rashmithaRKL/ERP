@@ -102,8 +102,7 @@ class TenantContextUsageTest {
                     migrations.put(file.getFileName().toString(), text);
             }
         }
-        assertThat(migrations.keySet())
-                .containsExactly("V120__row_level_security.sql", "V129__persons_sign_in.sql");
+        assertThat(migrations.keySet()).containsExactly("V120__row_level_security.sql", "V129__persons_sign_in.sql");
         for (String text : migrations.values()) {
             // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
             assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")

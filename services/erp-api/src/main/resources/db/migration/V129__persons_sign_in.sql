@@ -332,7 +332,7 @@ CREATE TABLE person_sessions (
     person_id text NOT NULL REFERENCES persons(id),
     workspace_id text NOT NULL REFERENCES tenants(id),
     user_id text NOT NULL,
-    method text NOT NULL CHECK (method IN ('PASSWORD', 'DEMO', 'INVITATION')),
+    method text NOT NULL CHECK (method IN ('PASSWORD', 'DEMO', 'INVITATION', 'CONTINUED')),
     created_at timestamptz NOT NULL DEFAULT now(),
     last_seen_at timestamptz NOT NULL DEFAULT now(),
     idle_seconds integer NOT NULL CHECK (idle_seconds > 0),

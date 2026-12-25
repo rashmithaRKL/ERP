@@ -334,8 +334,9 @@ class SessionGuard extends OncePerRequestFilter {
 
     /**
      * MB-2c: a session that stores a workspace user's sign-in must be open in the sign-in register ({@link
-     * SignInSessions#check}: not ended, revoked, idle or past its absolute lifetime). A principal that does not come from
-     * the HTTP session (test-only request authentication) has no register row to check.
+     * SignInSessions#check}: not ended, revoked, idle or past its absolute lifetime). A session that carries no register
+     * key yet (one that began before V129, or a sign-in path that does not register) is registered now, as {@code
+     * CONTINUED}, so every signed-in session is listed and revocable; a key whose row is missing or ended ends it.
      */
     private boolean registered(HttpServletRequest req, ErpUser user) {
         var session = req.getSession(false);
@@ -349,6 +350,10 @@ class SessionGuard extends OncePerRequestFilter {
         if (!(stored instanceof org.springframework.security.core.context.SecurityContext context)
                 || context.getAuthentication() == null
                 || !(context.getAuthentication().getPrincipal() instanceof ErpUser)) return true;
+        if (session.getAttribute(SignInSessions.KEY) == null) {
+            signInSessions.begin(req, user, "CONTINUED", null);
+            return true;
+        }
         return signInSessions.check(session, user) == null;
     }
 
