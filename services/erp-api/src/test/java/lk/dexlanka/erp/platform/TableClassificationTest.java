@@ -67,6 +67,9 @@ class TableClassificationTest extends IntegrationTestBase {
             Map.entry("licences", "r"),
             // V127: read inside workspace_of_payment_link and workspace_of_payment_order only.
             Map.entry("payment_intents", "r"),
+            // V131: read inside workspace_of_cake_portal and workspace_of_cake_request only.
+            Map.entry("cake_portal_settings", "r"),
+            Map.entry("cake_portal_requests", "r"),
             Map.entry("security_events", "a"));
 
     static final String PLATFORM_GATE = "(current_setting('app.platform_access'::text, true) = 'on'::text)";

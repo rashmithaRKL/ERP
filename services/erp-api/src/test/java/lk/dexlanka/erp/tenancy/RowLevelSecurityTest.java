@@ -46,7 +46,10 @@ class RowLevelSecurityTest extends IntegrationTestBase {
             "platform_workspace_overview",
             // V127: the customer's payment page and PayHere's notify URL (docs/security/PAYMENTS.md).
             "workspace_of_payment_link",
-            "workspace_of_payment_order");
+            "workspace_of_payment_order",
+            // V131: the shop's public cake order page and the customer's status page.
+            "workspace_of_cake_portal",
+            "workspace_of_cake_request");
 
     private static final String POLICY = "(tenant_id = app_current_tenant())";
     static final String NO_CONTEXT = "No workspace context";

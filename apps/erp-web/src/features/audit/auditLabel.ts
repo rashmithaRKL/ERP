@@ -587,6 +587,20 @@ const LABELS: Record<string, string> = {
   MARKDOWN_RULE_SAVED: 'Markdown rule saved',
   WASTE_SETTINGS_SAVED: 'Waste and expiry settings saved',
   STOCK_EXPIRING: 'Stock expiring soon',
+  // V131 online cake orders.
+  CAKE_PORTAL_SETTINGS_SAVED: 'Online cake page settings saved',
+  CAKE_PORTAL_LINK_ROTATED: 'Online cake page link replaced',
+  CAKE_PORTAL_PRODUCT_SAVED: 'Online cake saved',
+  CAKE_REQUEST_RECEIVED: 'Online cake request received',
+  CAKE_REQUEST_ACCEPTED: 'Online cake request accepted',
+  CAKE_REQUEST_DECLINED: 'Online cake request declined',
+  CAKE_REQUEST_CHANGE_PROPOSED: 'Change proposed to an online cake request',
+  CAKE_REQUEST_CHANGE_ACCEPTED: 'Customer accepted the proposed change',
+  CAKE_REQUEST_CHANGE_REJECTED: 'Customer turned down the proposed change',
+  CAKE_REQUEST_CANCELLED: 'Online cake request cancelled',
+  CAKE_REQUEST_TRANSFER_REPORTED: 'Customer reported a deposit transfer',
+  CAKE_REQUEST_TRANSFER_VERIFIED: 'Online cake deposit transfer verified',
+  CAKE_REQUEST_CONFIRMED: 'Online cake request confirmed as an order',
 };
 
 /** Fallback: a trailing bare verb (e.g. the `CANCEL` in `PO_CANCEL`) is shown in the past tense. */
