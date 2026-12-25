@@ -1,0 +1,4 @@
+/* V126: the shop-server badge on the business overview turns red while a shop server is offline. */
+.stat-note.red {
+  color: var(--tone-red);
+}

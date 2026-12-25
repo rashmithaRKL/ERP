@@ -33,6 +33,11 @@ The POS API is rooted at `/api/pos`. The till reads registers, catalog, scans an
 tenders. Checkout and refunds update stock and the ledger in the same transaction. The till closes with a blind
 cash count and managers review discrepancies above the register threshold.
 
+A shop can run a shop server on its own network (V126, `docs/deployment/SHOP_SERVER.md`): the same application with
+`app.edge.enabled=true`, paired with the workspace through `/api/pos/shop-servers` and talking to it only through the
+device API `/edge-api/v1/**`. While the cloud is reachable it forwards the tills' requests; while it is not, it answers
+the offline pack, receipt numbers and sales itself and forwards them, in order and with the tills' keys, on return.
+
 ## Package layout
 
 | Package | Owns |
@@ -311,7 +316,7 @@ Each feature owns one Flyway version and one `/api/state` order range, so parall
 | `V123` | Phase A offline-first till: offline pack, per-register and per-device offline receipt blocks, idempotent ordered sync with conflicts flagged and held sales, Offline sync review, app-shell worker — **built on branch 25 December 2026** (Claude lead, `offline-till`): `V123__pos_offline_till.sql` (`pos_offline_blocks`, `pos_offline_sales` with the V120 tenant policy, offline columns on `pos_sales`) | state 12500–12599 and demo seed `ORDER + 1230` unused |
 | `V124` | Phase B5 notifications centre: MB-20a e-mail + MB-20b SMS/WhatsApp adapters, outbox delivery, templates, delivery log — **reserved 25 December 2026** (Claude lead, `notify`; demo seed `ORDER + 1240` if needed) | state 12600–12699 |
 | `V125` | Phase C8+C10 bake plan (tomorrow's quantities from sales history, forecast and cake orders) and recipe costing with live margin alerts — **reserved 25 December 2026** (Claude lead, `bake-plan`; demo seed `ORDER + 1250`) | state 12700–12799 |
-| `V126` | Phase A3 hybrid shop server: in-shop edge server (Windows installer / LAN) that serves tills offline and syncs with the cloud workspace — **reserved 25 December 2026** (Claude lead, `shop-server`; demo seed `ORDER + 1260`) | state 12800–12899 |
+| `V126` | Phase A3 hybrid shop server: in-shop edge server (Windows installer / LAN) that serves tills offline and syncs with the cloud workspace — **built on branch 25 December 2026** (Claude, `shop-server`): `V126__shop_servers.sql` (`shop_servers`, `shop_server_blocks`, `shop_server_syncs`, `shop_server_forwards` with the V120 tenant policy; the shop-server mode's own `edge_*` tables, platform-owned and empty in the cloud); device API `/edge-api/v1/**` (`ShopServerEdgeSecurity`), shop-server mode in `lk.dexlanka.erp.edge` (`app.edge.enabled`); design `docs/deployment/SHOP_SERVER.md`; demo seed `ShopServerDemoSeed` at `ORDER + 1260` | state 12800 (`shop_servers`); 12801–12899 unused |
 
 The unbuilt Phase 3 slots were renumbered from V18–V23 to V35–V40 on 2 December 2026, after Phase 4 (V24–V29) and Phase 5 (V30–V34) reached `main`: Flyway runs with `outOfOrder=false`, so a database that has already applied V24+ would refuse a lower version. Their `/api/state` ranges (2800–3399) are unchanged; their demo seeds use `DemoSeed.ORDER + 350` to `+ 400`. On 3 December 2026 the three still-unbuilt slots moved again, from V38–V40 to V43–V45, because the wider Phase 4 V41–V42 reached `main` first; their `/api/state` ranges (3100–3399) are unchanged and their demo seeds use `+ 430` to `+ 450`.
 

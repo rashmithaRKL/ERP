@@ -1,0 +1,92 @@
+/* V126 shop servers card (Registers & payments): one row per shop PC, its status, queue and last sync. Shared tokens
+   (light and dark); actions at least 44 px tall on touch; rows stack at 390 px. */
+
+.pos-shop-empty {
+  padding: 4px 0 8px;
+}
+.pos-shop-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.pos-shop-list > li {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  min-width: 0;
+}
+.pos-shop-list > li.revoked {
+  opacity: 0.7;
+}
+.pos-shop-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pos-shop-title strong {
+  font-size: 15px;
+  color: var(--heading);
+}
+.pos-shop-list dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.pos-shop-list dt {
+  color: var(--muted);
+}
+.pos-shop-list dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pos-shop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pos-shop-code code {
+  display: block;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--heading);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.pos-shop-code ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pos-shop-history {
+  display: grid;
+  gap: 12px;
+}
+.pos-shop-history ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .pos-shop-actions .button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 480px) {
+  .pos-shop-list dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

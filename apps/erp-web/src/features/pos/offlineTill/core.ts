@@ -34,8 +34,17 @@ export type OfflinePack = {
   units: { item_id: string; serial: string }[];
   block: OfflineBlock | null;
   block_size: number;
+  /** V126: present when a shop server answered for its unreachable cloud (its name, cloud state, its queue). */
+  shop_server?: ShopServerLink | null;
   /** When this device stored the pack. */
   saved_at: string;
+};
+
+export type ShopServerLink = {
+  name: string;
+  cloud: 'ONLINE' | 'OFFLINE' | 'REVOKED';
+  offline_since: string | null;
+  queued: number;
 };
 
 /** A new block is reserved while online once fewer numbers than this are left. */

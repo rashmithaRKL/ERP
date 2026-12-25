@@ -22,6 +22,7 @@ import { checkUnlock, makeUnlock, unlockCodeProblem } from './pin';
 import { memoryTillStore, tillKeys } from './store';
 import {
   connected,
+  failureEvent,
   nextConnectivity,
   queuedSales,
   retryRejected,
@@ -275,6 +276,38 @@ describe('switching to offline', () => {
   });
 });
 
+describe('V126 selling through a shop server', () => {
+  it('stays offline while the shop server answers for its unreachable cloud', () => {
+    let state = nextConnectivity({ browserOnline: true, serverReachable: true }, 'shop');
+    expect(connected(state)).toBe(false);
+    expect(state.shop).toBe(true);
+    // The shop server's own 503 means "cloud away", not "nobody there".
+    expect(failureEvent({ status: 503, code: 'CLOUD_UNREACHABLE' })).toBe('shop');
+    expect(failureEvent({ status: 503 })).toBe('fail');
+    expect(failureEvent(new TypeError('Failed to fetch'))).toBe('fail');
+    expect(failureEvent({ status: 409, code: 'UNIT_TAKEN' })).toBe('reached');
+    state = nextConnectivity(state, 'fail');
+    expect(state.shop).toBe(false);
+    state = nextConnectivity(nextConnectivity(state, 'shop'), 'reached');
+    expect(connected(state)).toBe(true);
+    expect(state.shop).toBe(false);
+  });
+
+  it('counts sales the shop server took as handed over, in offline-number order', async () => {
+    const store = memoryTillStore();
+    for (const no of [202, 201]) await store.put(tillKeys.sale(alice, 'r1', no), queued(no));
+    const sent: number[] = [];
+    const summary = await syncQueue(store, alice, 'r1', async (sale) => {
+      sent.push(sale.offlineNo);
+      return { id: String(sale.offlineNo), status: 'QUEUED', review_status: 'NONE', number: sale.number };
+    });
+    expect(sent).toEqual([201, 202]);
+    expect(summary).toEqual({ posted: 0, flagged: 0, held: 0, rejected: 0, handed: 2, stopped: false });
+    expect(await queuedSales(store, alice, 'r1')).toEqual([]);
+    expect(syncMessage(summary)).toBe('2 offline sales handed to the shop server');
+  });
+});
+
 describe('the waiting sales', () => {
   it('survive a reload, stay with their owner and sync in offline-number order', async () => {
     const store = memoryTillStore();
@@ -295,7 +328,7 @@ describe('the waiting sales', () => {
       } as ImportResult;
     });
     expect(sent).toEqual([201, 202, 203]);
-    expect(summary).toEqual({ posted: 2, flagged: 1, held: 0, rejected: 0, stopped: false });
+    expect(summary).toEqual({ posted: 2, flagged: 1, held: 0, rejected: 0, handed: 0, stopped: false });
     expect(await queuedSales(store, alice, 'r1')).toEqual([]);
     expect(syncMessage(summary)).toBe('3 offline sales synced · 1 flagged for the manager');
   });

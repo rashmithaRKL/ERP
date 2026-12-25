@@ -35,7 +35,7 @@ import org.springframework.web.ErrorResponseException;
 @Service
 public class ShopServerEdgeService {
     /** Offline receipt numbers reserved per shop server block (V123 caps a block below 1,000). */
-    static final int BLOCK_SIZE = 500;
+    static final int BLOCK_SIZE = 900;
 
     private static final Set<String> SELLERS = Set.of("ADMIN", "SALES", "CASHIER");
 

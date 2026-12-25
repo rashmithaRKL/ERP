@@ -2903,6 +2903,43 @@ devices' last reported queue, open shifts only). The X/Z report (`GET /api/pos/s
 of the shift's expected drawer (`PosLedger` and MB-27f `DailyReconciliationQuery`), so the counted shift and the
 reconciliation stay balanced.
 
+### Shop servers (V126)
+
+A shop server is this application installed on a PC in the shop (`app.edge.enabled=true`), paired with one site of the
+workspace. Design, threat model and setup: `docs/deployment/SHOP_SERVER.md`. Package `lk.dexlanka.erp.pos`
+(`ShopServerService`, `ShopServerController`, `ShopServerEdgeService`, `ShopServerEdgeController`) and, for the
+shop-server mode itself, `lk.dexlanka.erp.edge`.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/pos/shop-servers` | ADMIN, SALES, FINANCE | — | `{items: [{id, name, site_id, site_name, status PENDING\|PAIRED\|REVOKED, connectivity UNKNOWN\|ONLINE\|OFFLINE, offline_since, last_heartbeat_at, last_address, paired_host, version, queue_length, oldest_queued_at, silent, update_required, last_sync: {sent, posted, flagged, held, refused, finished_at} \| null, …}], min_version, silent_after_seconds}` |
+| `GET /api/pos/shop-servers/{id}` | ADMIN, SALES, FINANCE | — | the shop server with `syncs` (last 20 forwarding runs) and `blocks` (receipt blocks it holds) |
+| `POST /api/pos/shop-servers` | ADMIN | `{name, siteId}` (key action `shop-server-create`) | the shop server with `pairing_code` (`dlsp1_…`, valid 24 hours, shown once: `null` on a replay). One shop server per site. Audit `SHOP_SERVER_CREATED` |
+| `POST /api/pos/shop-servers/{id}/pairing-code` | ADMIN | `{note?}` | a new code for a shop server not yet paired; the earlier code stops working. Audit `SHOP_SERVER_PAIRING_CODE_ISSUED` |
+| `POST /api/pos/shop-servers/{id}/revoke` | ADMIN | `{reason}` | revoked at once: its credential is refused and its receipt blocks retired; `queued_at_revoke` = the sales it last reported waiting (they stay in its queue backup). Audit `SHOP_SERVER_REVOKED` |
+
+Only hashes of the pairing code and of the device credential are stored; neither appears in idempotency answers or the
+audit trail. Audits from the shop server itself: `SHOP_SERVER_PAIRED`, `SHOP_SERVER_OFFLINE` ("Front shop server
+offline since 10:42 · 37 sales waiting", from a heartbeat watch job 3 minutes after the last heartbeat),
+`SHOP_SERVER_ONLINE`, `SHOP_SERVER_SYNCED` ("37 offline sales synced, 2 need review"); each also lands in
+`outbox_events` with that event type. `/api/state` key `shop_servers` (ADMIN, SALES, FINANCE): `[{id, name, site_name,
+connectivity, offline_since, last_heartbeat_at, queue_length, silent, update_required, last_sync}]` for the attention
+centre and the business overview.
+
+**Device API** `/edge-api/v1` (the shop server only; its own stateless security chain, outside `/api`, no session, no
+CSRF). Every call but `pair` carries `Authorization: Bearer dlss1_…`; 401 `SHOP_SERVER_UNAUTHORIZED` /
+`SHOP_SERVER_REVOKED`, 403 `WORKSPACE_SUSPENDED` / `MODULE_NOT_ENTITLED`, 404 for a register outside the shop server's
+site.
+
+| Route | Body / query | Answer |
+|---|---|---|
+| `POST /edge-api/v1/pair` | `{pairingCode, version?, host?}` | `{credential, workspace {id, name}, shop_server, min_version, update_required, server_time, registers}`; 401 `PAIRING_CODE_INVALID` for a used, expired or unknown code |
+| `POST /edge-api/v1/heartbeat` | `{version?, queued, oldestQueuedAt?, cloudOfflineSince?}` | `{min_version, update_required, server_time, registers}` (the active registers of the site) |
+| `GET /edge-api/v1/pack?registerId=` | — | the V123 offline pack of the register for the shop (no cashier; `session` = the register's open shift with `cashier_id`, `cashier_name`), its current block, `block_size` |
+| `POST /edge-api/v1/blocks` | `{registerId}` | a new block of 900 receipt numbers for the shop server (device `shop-<id>`); the previous one retired. Audit `POS_OFFLINE_BLOCK_RESERVED` |
+| `POST /edge-api/v1/sales` | `{run, cashierId, key, sale}` (`sale` as `POST /api/pos/offline/sales`; `key` the till's own idempotency key) | the V123 import's answer, as the cashier; 409 `CASHIER_INVALID` for a cashier who is not an active seller |
+| `POST /edge-api/v1/syncs` | `{run, sent, refused, offlineSince?}` | `{message}` ("N offline sales synced, M need review"); finishes the run. Audit `SHOP_SERVER_SYNCED` |
+
 **App shell.** Production builds register `/sw.js` (written by the build: the built files and a build id). The packaged
 server and `infrastructure/docker/nginx.conf` serve `/sw.js` and `/manifest.webmanifest` with `Cache-Control: no-cache`
 and `/icons/*.png|svg`; the Content-Security-Policy adds `manifest-src 'self'; worker-src 'self'`.
