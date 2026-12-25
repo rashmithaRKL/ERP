@@ -332,9 +332,15 @@ public class PosSaleService {
         for (var t : k.tenders()) {
             var m = s.one("SELECT * FROM pos_payment_methods WHERE tenant_id=? AND id=?", a.tenant(), t.methodId());
             String type = str(m, "type");
-            if (off == null)
+            if (off == null) {
                 require(Boolean.TRUE.equals(m.get("active")), m.get("name") + " is not an active payment method");
-            else {
+                // V127: a register with a tender list takes only those methods.
+                require(
+                        s.list("""
+                                SELECT 1 FROM pos_register_methods WHERE tenant_id=? AND register_id=?
+                                HAVING COUNT(*)>0 AND COUNT(*) FILTER (WHERE method_id=?)=0""", a.tenant(), registerId, t.methodId()).isEmpty(),
+                        m.get("name") + " is not taken at this register");
+            } else {
                 require(
                         type.equals("CASH") || type.equals("CARD"),
                         m.get("name") + " is not taken offline: an offline sale is paid in cash or by card");
@@ -604,8 +610,8 @@ public class PosSaleService {
             s.db().update(
                             """
                                 INSERT INTO pos_sale_tenders(id,tenant_id,sale_id,line_no,method_id,type,account,amount,tendered,
-                                    reference,card_last4,approval_code)
-                                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                    reference,card_last4,approval_code,card_brand,terminal_id)
+                                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             id(),
                             a.tenant(),
                             saleId,
@@ -617,7 +623,9 @@ public class PosSaleService {
                             plan.tendered(),
                             blank(t.reference()) ? null : t.reference().strip(),
                             t.cardLast4(),
-                            t.approvalCode());
+                            t.approvalCode(),
+                            "CARD".equals(plan.method().get("type")) ? t.cardBrand() : null,
+                            "CARD".equals(plan.method().get("type")) ? t.terminalId() : null);
         }
         var coded = priced.taxResult().lines().stream()
                 .filter(lt -> lt.taxCodeId() != null)

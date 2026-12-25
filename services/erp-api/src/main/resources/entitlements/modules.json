@@ -32,7 +32,9 @@
         "/api/tax/**",
         "/api/quality/defect-codes/**",
         "/api/backdating/**",
-        "/api/assistant/**"
+        "/api/assistant/**",
+        "/api/payments/**",
+        "/api/public/**"
       ],
       "except": [],
       "state": []

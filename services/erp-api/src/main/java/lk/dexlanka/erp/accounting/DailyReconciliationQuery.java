@@ -332,6 +332,9 @@ public class DailyReconciliationQuery {
         lines.addAll(pos(p));
         var transfers = PosTransferReconciliation.pending(named, p);
         if (transfers != null) lines.add(transfers);
+        lines.addAll(PaymentReconciliation.cardSettlements(named, p));
+        var online = PaymentReconciliation.onlineClearing(named, p);
+        if (online != null) lines.add(online);
         lines.addAll(bankAndCash(p));
         lines.add(DailyReconciliationChecks.outgoing(named, p));
         lines.addAll(ControlReconciliation.controls(named, customerAgeing, supplierAgeing, a, p, ledger, day));
