@@ -194,7 +194,8 @@ class DatabaseSessionsTest extends IntegrationTestBase {
                 .filter(c -> c.startsWith("JSESSIONID="))
                 .map(c -> c.substring("JSESSIONID=".length(), c.indexOf(';')))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> new AssertionError("No session cookie: HTTP " + response.statusCode() + " "
+                        + response.headers().map() + " " + response.body()));
     }
 
     private static String body(HttpResponse<String> response) {
