@@ -23,7 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * reconciliation of the latest closed day (yesterday's business date) as {@code {date, lines, flagged, balanced,
  * flagged_sections}}, or null before the workspace's first posting up to that day.
  *
- * <p>The full report is too heavy for every page load, so each workspace keeps its last result until an entry dated
+ * <p>The full report is too heavy for every page load, so each workspace and company (V130: the figures are the
+ * company's, so the cache is too) keeps its last result until an entry dated
  * on or before that day is posted (one indexed query tells) or {@value #MAX_AGE_MINUTES} minutes pass. The report runs
  * in its own read-only transaction: a failure leaves the key null and never the rest of the snapshot.
  */
@@ -72,14 +73,15 @@ class ReconciliationStateSections implements StateContributor {
         if (latest.isEmpty()) return null;
         String fingerprint =
                 latest.getFirst().get("created_at") + "/" + latest.getFirst().get("id");
-        var cached = cache.get(tenant);
+        String key = tenant + "/" + r.actor().company();
+        var cached = cache.get(key);
         if (cached != null
                 && cached.date().equals(day)
                 && cached.fingerprint().equals(fingerprint)
                 && cached.at().isAfter(Instant.now().minus(Duration.ofMinutes(MAX_AGE_MINUTES)))) return cached.value();
         try {
             var value = own.execute(status -> query.summary(r.actor(), day, today));
-            cache.put(tenant, new Cached(day, fingerprint, Instant.now(), value));
+            cache.put(key, new Cached(day, fingerprint, Instant.now(), value));
             return value;
         } catch (RuntimeException e) {
             log.warn("Daily reconciliation of {} for the state snapshot failed: {}", day, e.toString());
