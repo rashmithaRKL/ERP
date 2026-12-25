@@ -1629,7 +1629,7 @@ snapshots and backdating requests keep `tenant_id` only; their reads of company-
 Making them company-owned (and per-company numbering, MB-11b; branches, departments and cost centres, MB-28b;
 site-correct stock, MB-28c) is follow-up work.
 
-## Unit barcodes (`V122__unit_barcodes.sql`, CakeRBakers)
+## Unit barcodes (`V122__unit_barcodes.sql`, Choice Of Collection)
 
 A unit's own barcode is its V112 serial (`serial_units.serial_no`, format `ANY`); codes scanned in or generated
 (in-store EAN-13, prefix `29`) are registered on the product's stock without a unit through `serial_registrations`, so
@@ -1735,7 +1735,7 @@ empty in the cloud).
 
 The four `shop_server*` tables have the V120 tenant policy (`tenant_isolation`, enabled and forced) and are
 workspace-level (no `company_id`, like `pos_*`). `/api/state` key `shop_servers` at 12800 (12801–12899 unused); demo
-seed `ShopServerDemoSeed` at `ORDER + 1260` (CakeRBakers' "Front shop server", online, two finished runs). Audit
+seed `ShopServerDemoSeed` at `ORDER + 1260` (Choice Of Collection's "Front shop server", online, two finished runs). Audit
 `SHOP_SERVER_CREATED`, `SHOP_SERVER_PAIRING_CODE_ISSUED`, `SHOP_SERVER_PAIRED`, `SHOP_SERVER_REVOKED`,
 `SHOP_SERVER_OFFLINE`, `SHOP_SERVER_ONLINE`, `SHOP_SERVER_SYNCED` (each also an `outbox_events` row of that type).
 `SHOP_SERVER_OFFLINE` is also the V124 owner event `OWNER_SHOP_SERVER_OFFLINE` (outbox consumer

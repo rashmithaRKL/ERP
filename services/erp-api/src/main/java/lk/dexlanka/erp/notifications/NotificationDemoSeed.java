@@ -24,7 +24,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V124: the CakeRBakers demo client's notifications, so its owner can show "cake ready" and the end-of-day summary in
+ * V124: the Choice Of Collection demo client's notifications, so its owner can show "cake ready" and the end-of-day summary in
  * Administration → Notifications → Test inbox. Through the real commands as the owner: sender details, the customer
  * events switched on (SMS, WhatsApp for the cake-ready message and receipts), the summary by SMS and e-mail. Then a
  * few messages delivered through the development provider: the confirmation and "ready" message of a cake order, and
@@ -100,7 +100,7 @@ public class NotificationDemoSeed implements ApplicationRunner {
             });
         } catch (RuntimeException e) {
             log.warn(
-                    "CakeRBakers notifications demo was not seeded [{}]",
+                    "Choice Of Collection notifications demo was not seeded [{}]",
                     e.getClass().getSimpleName());
         }
     }
@@ -113,8 +113,8 @@ public class NotificationDemoSeed implements ApplicationRunner {
             service.saveSettings(
                     owner,
                     new NotificationCommands.SaveSettings(
-                            "CakeRBakers",
-                            "CakeRBakers",
+                            "Choice Of Collection",
+                            "ChoiceOfCol",
                             null,
                             "en",
                             OWNER_PHONE,

@@ -34,7 +34,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V125 demo data of the CakeRBakers sample client (demo profile only, after its seed and day rollover): the bakery's
+ * V125 demo data of the Choice Of Collection sample client (demo profile only, after its seed and day rollover): the bakery's
  * ingredients with opening stock in the store room (stock adjustments), recipes for every bakery product with
  * buttercream, sponges and bread dough as sub-recipes, eight weeks of daily sales imported from "the old till", a Poya day
  * coming up (and the two before it in the history), a week of past bake plans (the Results tab), and a supplier price
@@ -644,7 +644,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
         if (demo) seed();
     }
 
-    /** Seeds the CakeRBakers workspace once; false when it is missing, already seeded, or the run failed (logged). */
+    /** Seeds the Choice Of Collection workspace once; false when it is missing, already seeded, or the run failed (logged). */
     public boolean seed() {
         String tenant = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
         if (tenant == null) return false;
@@ -655,13 +655,13 @@ public class BakeryDemoSeed implements ApplicationRunner {
         try {
             seeded = Boolean.TRUE.equals(TenantContext.call(tenant, () -> tx.execute(status -> data(tenant))));
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers bake plan demo data was not added: {}", e.getMessage());
+            log.warn("Choice Of Collection bake plan demo data was not added: {}", e.getMessage());
             return false;
         }
         try {
             TenantContext.call(tenant, () -> tx.execute(status -> shelfLifeFix(tenant)));
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers shelf lives were not corrected: {}", e.getMessage());
+            log.warn("Choice Of Collection shelf lives were not corrected: {}", e.getMessage());
         }
         return seeded;
     }

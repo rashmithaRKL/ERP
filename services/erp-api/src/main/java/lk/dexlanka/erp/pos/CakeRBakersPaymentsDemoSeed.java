@@ -31,7 +31,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V127 demo data (fictional) for the CakeRBakers sample client ({@link CakeRBakersDemoSeed}), demo profile only, PayHere
+ * V127 demo data (fictional) for the Choice Of Collection sample client ({@link CakeRBakersDemoSeed}), demo profile only, PayHere
  * in its simulated sandbox (no merchant account, no call to PayHere or a bank): the owner turns on payment links and
  * LankaQR (a "LankaQR" bank method verified like every bank transfer, with fictional merchant data), books a custom cake
  * for later this week and sends the customer the "Pay deposit online" link, whose payment arrives through the notify
@@ -101,14 +101,14 @@ public class CakeRBakersPaymentsDemoSeed implements ApplicationRunner {
         if (demo) seed();
     }
 
-    /** Both parts, in the CakeRBakers workspace. */
+    /** Both parts, in the Choice Of Collection workspace. */
     public void seed() {
         String tenant = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
         if (tenant == null) return;
         try {
             TenantContext.run(tenant, () -> tx.executeWithoutResult(status -> data(tenant)));
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers payments demo data (V127) was not added: {}", e.getMessage());
+            log.warn("Choice Of Collection payments demo data (V127) was not added: {}", e.getMessage());
         }
     }
 
@@ -173,7 +173,7 @@ public class CakeRBakersPaymentsDemoSeed implements ApplicationRunner {
                         "26",
                         "LK.LANKAQR.DEMO",
                         "DEMO0000560731",
-                        "CakeRBakers Nugegoda",
+                        "Choice Of Collection",
                         "Nugegoda",
                         "5462",
                         false,

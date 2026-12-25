@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 /** V127 LankaQR payload: the EMVCo merchant-presented layout and its CRC-16/CCITT-FALSE. */
 class LankaQrTest {
     private static final LankaQr.Merchant MERCHANT =
-            new LankaQr.Merchant("26", "LK.LANKAQR.TEST", "MID0001234", "CakeRBakers Nugegoda", "Nugegoda", "5462");
+            new LankaQr.Merchant("26", "LK.LANKAQR.TEST", "MID0001234", "Choice Of Collection", "Nugegoda", "5462");
 
     /** Top-level ID → value of a payload (ID, two-digit length, value). */
     static Map<String, String> parse(String payload) {
@@ -51,7 +51,7 @@ class LankaQrTest {
                 .containsEntry("53", "144")
                 .containsEntry("54", "1250.50")
                 .containsEntry("58", "LK")
-                .containsEntry("59", "CakeRBakers Nugegoda")
+                .containsEntry("59", "Choice Of Collection")
                 .containsEntry("60", "Nugegoda");
         assertThat(parse(fields.get("26")))
                 .containsEntry("00", "LK.LANKAQR.TEST")

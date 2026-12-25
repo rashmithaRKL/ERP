@@ -1,6 +1,6 @@
-# CakeRBakers: barcode scanner, receipt printer and labels
+# Choice Of Collection: barcode scanner, receipt printer and labels
 
-A plain-language setup guide for the two devices CakeRBakers bought, and for printing barcode labels for
+A plain-language setup guide for the two devices Choice Of Collection bought, and for printing barcode labels for
 products that have no barcode. It works the same for any shop on DexLanka with these devices.
 
 Devices:
