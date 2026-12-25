@@ -291,6 +291,19 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/bakery/margins?method=AVERAGE"),
                             Read.all("/api/bakery/recipes"),
                             Read.all("/api/bakery/settings"))),
+            // V128: the shop records the leftovers and sees the markdown hints; planners and finance read the rest.
+            new Page(
+                    "/waste",
+                    Set.of("ADMIN", "SALES", "PLANNER", "FINANCE"),
+                    f -> List.of(
+                            Read.only("/api/waste/leftovers", "ADMIN", "SALES"),
+                            Read.only("/api/waste/suggestions", "ADMIN", "SALES"),
+                            Read.all("/api/waste/markdowns"),
+                            Read.all("/api/waste/expiry"),
+                            Read.all("/api/waste/report"),
+                            Read.all("/api/waste/report?group=week"),
+                            Read.all("/api/waste/records"),
+                            Read.all("/api/waste/settings"))),
             new Page(
                     "/payables",
                     Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
@@ -391,6 +404,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/pos",
                             "/bake-plan",
                             "/margins",
+                            "/waste",
                             "/payables",
                             "/workforce",
                             "/settings")),
@@ -419,6 +433,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/forecasts",
                             "/bake-plan",
                             "/margins",
+                            "/waste",
                             "/payables",
                             "/workforce",
                             "/settings")),
@@ -481,6 +496,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/pos",
                             "/bake-plan",
                             "/margins",
+                            "/waste",
                             "/workforce",
                             "/settings")),
             Map.entry(
@@ -530,6 +546,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/receivables",
                             "/pos",
                             "/margins",
+                            "/waste",
                             "/payables",
                             "/workforce",
                             "/settings")),
