@@ -657,10 +657,36 @@ public class PosSessionService {
                     LEFT JOIN tax_codes c ON c.tenant_id=? AND c.id=x.tax_code_id
                     GROUP BY c.code ORDER BY c.code""", t, sessionId, t, sessionId, t));
         }
+        out.put("offline", offline(t, sessionId, str(session, "register_id")));
         if (!open) out.put("counts", s.list("""
                     SELECT m.code,m.name,c.method_type,c.expected,c.counted,c.variance,c.denominations
                     FROM pos_session_counts c JOIN pos_payment_methods m ON m.tenant_id=c.tenant_id AND m.id=c.method_id
                     WHERE c.tenant_id=? AND c.session_id=? ORDER BY m.sort_order,m.code""", t, sessionId));
+        return out;
+    }
+
+    /**
+     * V123: the shift's offline sales (count, amount, and the cash of held sales posted after the count, which the
+     * counted drawer leaves out), those still in the Offline sync review, and the sales the register's devices last
+     * reported as waiting to sync.
+     */
+    private Map<String, Object> offline(String t, String sessionId, String registerId) {
+        var out = new LinkedHashMap<String, Object>(s.one("""
+                SELECT COUNT(*) FILTER (WHERE p.offline_no IS NOT NULL) AS sales,
+                       COALESCE(SUM(p.total_amount) FILTER (WHERE p.offline_no IS NOT NULL),0) AS amount,
+                       COALESCE(SUM(p.total_amount) FILTER (WHERE p.settled_after_close),0) AS settled_after_count
+                FROM pos_sales p WHERE p.tenant_id=? AND p.session_id=? AND p.status='COMPLETED'""", t, sessionId));
+        out.putAll(s.one("""
+                SELECT COUNT(*) FILTER (WHERE o.status='HELD' AND o.review_status='OPEN') AS held,
+                       COUNT(*) FILTER (WHERE o.review_status='OPEN') AS to_review
+                FROM pos_offline_sales o WHERE o.tenant_id=? AND o.session_id=?""", t, sessionId));
+        out.put(
+                "waiting",
+                s.db().queryForObject(
+                                "SELECT COALESCE(SUM(queued),0) FROM pos_offline_blocks WHERE tenant_id=? AND register_id=? AND status='ACTIVE'",
+                                Long.class,
+                                t,
+                                registerId));
         return out;
     }
 }

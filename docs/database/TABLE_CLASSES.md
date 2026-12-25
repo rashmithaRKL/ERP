@@ -109,7 +109,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (244)
+## Tenant-owned tables (246)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -250,6 +250,8 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `pos_cod_remittances` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | Courier cash handed over at a till (fee, variance, approval). |
 | `pos_cod_sales` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | The POS sale of a delivered order and its COD amount. |
 | `pos_manager_pins` | tenant-owned | security | `tenant_id` | enforced | — | yes | secret | V84 | Personal: PIN hash of a user. |
+| `pos_offline_blocks` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V123 | Offline receipt number ranges reserved per register, device and user; never overlap, never deleted. |
+| `pos_offline_sales` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V123 | Offline sales received from tills, as rung up, with conflicts and the manager review; never deleted. |
 | `pos_overrides` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V84 |  |
 | `pos_parked_sales` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V84 |  |
 | `pos_payment_methods` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V84 |  |

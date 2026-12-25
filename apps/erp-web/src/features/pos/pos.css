@@ -260,3 +260,11 @@
 @media (pointer: coarse) {
   .pos-workspace .pos-toolbar select, .pos-workspace .pos-register-toolbar .button { min-height: 44px; }
 }
+
+/* V123: the offline sync review above the sessions queue. */
+.pos-offline-review { display: grid; gap: 8px; margin-bottom: 16px; }
+.pos-offline-review > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.pos-offline-review > header span { color: var(--muted); font-size: 13px; }
+.pos-offline-conflicts { margin: 0; padding-left: 16px; font-size: 12px; }
+.pos-offline-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pos-offline-review summary { cursor: pointer; color: var(--muted); font-size: 13px; }

@@ -27,7 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * V124: the till's "Send receipt": a short text summary of a completed sale by SMS or WhatsApp to the phone number the
  * customer gives (the cashier who made the sale, SALES, ADMIN). One message per sale, channel and number; the same
- * number gets another only after the first failed. Off unless the workspace switched on the digital receipt.
+ * number gets another only after the first failed. Off unless the workspace switched on the digital receipt. Nothing is
+ * sent by a sale itself: no outbox hook listens to sales, so a V123 offline sale imported on sync (or imported again with
+ * the same key) sends nothing until a cashier enters a number for it here.
  */
 @Service
 public class PosReceiptMessageService {

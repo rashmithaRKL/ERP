@@ -136,6 +136,63 @@ class PosNotificationTest extends PosTestSupport {
     }
 
     @Test
+    void anOfflineSaleSyncedLaterSendsNoReceiptUnlessTheCashierGivesANumber() throws Exception {
+        NotificationTestSupport.register(context);
+        ok(admin, EVENTS + "POS_RECEIPT", new NotificationCommands.SaveEvent(List.of("SMS", "WHATSAPP")));
+        lot(bottle, "100", "12", null);
+        String device = "device-notify-0001";
+        String block =
+                str(ok(cashier, "/api/pos/offline/blocks", new PosOfflineCommands.Block(register, device)), "id");
+        var offline = new PosOfflineCommands.Sale(
+                register,
+                session,
+                block,
+                device,
+                1L,
+                "FC-O-000001",
+                PosOfflineTest.now(),
+                "pack-v1",
+                cart(null, line(bottle, "2")),
+                List.of(bd("30")),
+                List.of(cash("100")),
+                bd("60"));
+        // The till syncs, the reply is lost, and it sends the same sale again with the same key.
+        var imported = json(command(cashier, "/api/pos/offline/sales", offline, "offline-notify-0001")
+                .andExpect(status().isOk()));
+        assertThat(json(command(cashier, "/api/pos/offline/sales", offline, "offline-notify-0001")
+                        .andExpect(status().isOk())))
+                .isEqualTo(imported);
+        assertThat(imported).containsEntry("status", "POSTED");
+        String sale = str(imported, "sale_id");
+        // The import completes one sale (audited once, also when re-sent); the notifications consumer does not take
+        // sale
+        // events, so a relay delivers nothing.
+        assertThat(count(
+                        "SELECT COUNT(*) FROM outbox_events WHERE tenant_id=? AND event_type='POS_SALE_COMPLETED'",
+                        t.id()))
+                .isEqualTo(1);
+        NotificationTestSupport.deliver(context, () -> true);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM outbox_deliveries d JOIN outbox_events e ON e.id=d.event_id WHERE e.tenant_id=? AND d.consumer_key='NOTIFICATIONS'",
+                        t.id()))
+                .isZero();
+        assertThat(count("SELECT COUNT(*) FROM notification_messages WHERE tenant_id=?", t.id()))
+                .as("an imported offline sale sends nothing by itself")
+                .isZero();
+
+        // Once synced, the cashier may still send it to a number the customer gives, once.
+        String path = "/api/pos/sales/" + sale + "/send-receipt";
+        post(cashier, path, new NotificationCommands.SendReceipt("SMS", "", null))
+                .andExpect(status().isBadRequest());
+        var sms = new NotificationCommands.SendReceipt("SMS", "0771234567", null);
+        var sent = ok(cashier, path, sms);
+        assertThat(sent).containsEntry("status", "QUEUED").containsEntry("duplicate", false);
+        assertThat(ok(cashier, path, sms)).containsEntry("id", sent.get("id")).containsEntry("duplicate", true);
+        assertThat(count("SELECT COUNT(*) FROM notification_messages WHERE tenant_id=? AND source_id=?", t.id(), sale))
+                .isEqualTo(1);
+    }
+
+    @Test
     void theTillSendsADigitalReceiptOnlyWhenSwitchedOnAndOnlyForTheCashiersOwnSale() throws Exception {
         lot(bottle, "5", "12", null);
         var cart = cart(null, line(bottle, "2"));

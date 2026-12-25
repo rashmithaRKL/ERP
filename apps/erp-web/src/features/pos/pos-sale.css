@@ -419,3 +419,6 @@ p.pos-sale-more { cursor: default; }
   .pos-workspace > .pos-sale .pos-sale-sums { padding-block: 6px; }
   .pos-workspace > .pos-sale .pos-sale-keys { display: none; }
 }
+
+/* V123: the offline till's readiness line while online. */
+.pos-sale-offline-ready { margin: 0; font-size: 12px; color: var(--muted); }

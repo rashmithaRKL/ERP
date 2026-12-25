@@ -173,6 +173,7 @@ public class PosSaleService {
                             c.parkedId(),
                             c.exchangeReturnId(),
                             null,
+                            null,
                             null));
         });
     }
@@ -195,7 +196,60 @@ public class PosSaleService {
             String parkedId,
             String exchangeReturnId,
             Map<String, Object> cod,
-            Map<Integer, List<DeliveredLot>> delivered) {}
+            Map<Integer, List<DeliveredLot>> delivered,
+            Offline offline) {}
+
+    /**
+     * V123: an offline sale being imported ({@code PosOfflineSync}): its number of the register's offline series, the
+     * device's time (raw, and clamped into the shift for {@code completed_at}), the cashier who rang it up, the list
+     * price the till's offline pack used for each line, whether its shift was counted before it arrived (its cash then
+     * settles the over the count recorded), and the conflicts found, which posting adds to.
+     */
+    record Offline(
+            long offlineNo,
+            String number,
+            java.time.OffsetDateTime soldAt,
+            java.time.OffsetDateTime completedAt,
+            String cashierId,
+            List<BigDecimal> packPrices,
+            boolean afterClose,
+            List<Map<String, Object>> conflicts) {
+        void flag(String code, String detail) {
+            conflicts.add(conflict(code, detail));
+        }
+    }
+
+    static Map<String, Object> conflict(String code, String detail) {
+        var m = new LinkedHashMap<String, Object>();
+        m.put("code", code);
+        m.put("detail", detail);
+        return m;
+    }
+
+    /**
+     * V123: posts an offline sale into {@code session} (locked by the caller after the tenant and register) exactly as
+     * {@link #complete} posts an online one, with the differences {@link Offline} describes: the price the till charged
+     * when the price book changed since its pack, no supervisor approvals (flagged instead), cash and card only, the
+     * stock that is free (the rest flagged as still due), and the offline number. Not transactional itself: the caller
+     * runs it in a nested transaction and holds the sale for review when it fails.
+     */
+    Map<String, Object> sellOffline(
+            Actor a,
+            Map<String, Object> session,
+            Map<String, Object> register,
+            PosCommands.Cart cart,
+            List<PosCommands.Tender> tenders,
+            BigDecimal expectedTotal,
+            Offline offline) {
+        require(
+                cart.overrideIds() == null || cart.overrideIds().isEmpty(),
+                "An offline sale carries no supervisor approvals");
+        require(offline.packPrices().size() == cart.lines().size(), "Each offline line needs the price it was sold at");
+        require(cart.customerId() == null, "An offline sale is a walk-in sale: name the customer online");
+        return sell(
+                a,
+                new Checkout(session, register, null, cart, tenders, expectedTotal, null, null, null, null, offline));
+    }
 
     /**
      * V116: sells a delivered cash-on-delivery pickup in {@code session} (the open shift of the pickup's register, locked
@@ -222,7 +276,8 @@ public class PosSaleService {
                         null,
                         null,
                         cod,
-                        delivered));
+                        delivered,
+                        null));
     }
 
     private Map<String, Object> sell(Actor a, Checkout k) {
@@ -233,7 +288,8 @@ public class PosSaleService {
         LocalDate date = LocalDate.parse(String.valueOf(session.get("business_date")));
         var pickup = k.pickup();
         var cart = k.cart();
-        var priced = pricing.price(a, register, date, cart);
+        var off = k.offline();
+        var priced = off == null ? pricing.price(a, register, date, cart) : offlinePrice(a, register, date, k, off);
         if (pickup != null)
             require(
                     priced.overrides().isEmpty(),
@@ -275,8 +331,21 @@ public class PosSaleService {
         PosCommands.Tender cashTender = null;
         for (var t : k.tenders()) {
             var m = s.one("SELECT * FROM pos_payment_methods WHERE tenant_id=? AND id=?", a.tenant(), t.methodId());
-            require(Boolean.TRUE.equals(m.get("active")), m.get("name") + " is not an active payment method");
             String type = str(m, "type");
+            if (off == null)
+                require(Boolean.TRUE.equals(m.get("active")), m.get("name") + " is not an active payment method");
+            else {
+                require(
+                        type.equals("CASH") || type.equals("CARD"),
+                        m.get("name") + " is not taken offline: an offline sale is paid in cash or by card");
+                if (!Boolean.TRUE.equals(m.get("active")))
+                    off.flag("METHOD_INACTIVE", m.get("name") + " was switched off after the sale was taken");
+                // A shift counted before the sale arrived kept its cash as an over: the sale's cash settles it.
+                if (type.equals("CASH") && off.afterClose()) {
+                    m = new HashMap<>(m);
+                    m.put("account", PosLedger.OVER_SHORT);
+                }
+            }
             require(!type.equals("COD"), "Cash on delivery is taken by confirming the delivery");
             BigDecimal amount = cents(t.amount());
             if (Boolean.TRUE.equals(m.get("reference_required")))
@@ -315,14 +384,17 @@ public class PosSaleService {
             plans.add(new TenderPlan(cashMethod, cashTender, due, cashTendered));
         } else require(due.signum() == 0, "The payments are " + PosSessionService.rs(due) + " short of the total");
 
-        // The receipt number: the next of the locked register's gap-free counter.
-        long no = s.db().queryForObject(
-                        "UPDATE pos_registers SET last_receipt_no=last_receipt_no+1 WHERE tenant_id=? AND id=? RETURNING last_receipt_no",
-                        Long.class,
-                        a.tenant(),
-                        registerId);
-        String number = register.get("receipt_prefix") + "-" + String.format("%06d", no);
-        overrides.consume(a, registerId, sessionId, cart.overrideIds(), priced.overrides(), number);
+        // The receipt number: the next of the locked register's gap-free counter; an offline sale keeps its own.
+        Long no = off != null
+                ? null
+                : s.db().queryForObject(
+                                "UPDATE pos_registers SET last_receipt_no=last_receipt_no+1 WHERE tenant_id=? AND id=? RETURNING last_receipt_no",
+                                Long.class,
+                                a.tenant(),
+                                registerId);
+        String number = off != null ? off.number() : register.get("receipt_prefix") + "-" + String.format("%06d", no);
+        // An offline sale's approvals were flagged when it was priced.
+        if (off == null) overrides.consume(a, registerId, sessionId, cart.overrideIds(), priced.overrides(), number);
 
         BigDecimal onAccount = BigDecimal.ZERO;
         BigDecimal storeCredit = BigDecimal.ZERO;
@@ -362,11 +434,19 @@ public class PosSaleService {
                     : null;
             var lineIssues = k.delivered() != null
                     ? issueDelivered(a, d, k.delivered().getOrDefault(d.lineNo(), List.of()), number)
-                    : unitLots == null
-                            ? ledger.issue(
-                                    a, d.itemId(), d.label(), str(register, "warehouse_id"), d.quantity(), date, number)
-                            : ledger.issueFrom(
-                                    a, d.itemId(), d.label(), str(register, "warehouse_id"), unitLots, date, number);
+                    : unitLots != null
+                            ? ledger.issueFrom(
+                                    a, d.itemId(), d.label(), str(register, "warehouse_id"), unitLots, date, number)
+                            : off != null
+                                    ? offlineIssue(a, d, str(register, "warehouse_id"), date, number, off)
+                                    : ledger.issue(
+                                            a,
+                                            d.itemId(),
+                                            d.label(),
+                                            str(register, "warehouse_id"),
+                                            d.quantity(),
+                                            date,
+                                            number);
             issues.computeIfAbsent(d.lineNo(), n -> new ArrayList<>()).addAll(lineIssues);
             BigDecimal cost = BigDecimal.ZERO;
             for (var i : lineIssues) cost = cost.add(i.cost());
@@ -435,8 +515,8 @@ public class PosSaleService {
                             INSERT INTO pos_sales(id,tenant_id,register_id,session_id,receipt_no,number,business_date,customer_id,
                                 customer_name,prices_include_tax,line_count,subtotal,discount_total,net_amount,tax_amount,
                                 total_amount,tendered_amount,change_amount,cost_amount,entry_id,invoice_id,parked_id,
-                                exchange_return_id,cashier_id)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                exchange_return_id,cashier_id,offline_no,offline_sold_at,settled_after_close,completed_at)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?::timestamptz,now()))""",
                         saleId,
                         a.tenant(),
                         registerId,
@@ -460,7 +540,20 @@ public class PosSaleService {
                         invoiceId,
                         parked,
                         exchange,
-                        a.id());
+                        off == null ? a.id() : off.cashierId(),
+                        off == null ? null : off.offlineNo(),
+                        off == null ? null : off.soldAt(),
+                        off != null && off.afterClose(),
+                        off == null ? null : off.completedAt());
+        // V123: the till printed an offline receipt when the sale was taken.
+        if (off != null) {
+            s.db().update("UPDATE pos_sales SET print_attempts=1 WHERE tenant_id=? AND id=?", a.tenant(), saleId);
+            s.db().update(
+                            "UPDATE pos_sales SET receipt_status='PRINTED',receipt_resolved_at=now(),receipt_resolved_by=? WHERE tenant_id=? AND id=?",
+                            off.cashierId(),
+                            a.tenant(),
+                            saleId);
+        }
         for (var l : priced.lines()) {
             String lineId = id();
             s.db().update(
@@ -568,7 +661,8 @@ public class PosSaleService {
                                         .map(x -> x.method().get("name") + " " + PosSessionService.rs(x.amount()))
                                         .toList())
                         + (change.signum() > 0 ? " · change " + PosSessionService.rs(change) : "")
-                        + (customer == null ? "" : " · " + customer.get("name")),
+                        + (customer == null ? "" : " · " + customer.get("name"))
+                        + (off == null ? "" : " · taken offline"),
                 "POS_SALE",
                 saleId);
         if (pickup != null) pickups.collected(a, pickup, saleId, appliedAdvance);
@@ -578,6 +672,90 @@ public class PosSaleService {
         var receipt = query.receipt(a, saleId, false);
         if (pickup != null) receipt.put("pickup", pickups.afterCollection(a, pickup));
         return receipt;
+    }
+
+    /**
+     * V123: prices an offline sale on its shift's business date. When today's price book gives another total than the
+     * till charged (the price changed while it was offline), the lines are priced at the pack's prices instead and the
+     * change is flagged; a total that still differs (a tax change) refuses the sale, which the caller then holds.
+     */
+    private PosPricing.Priced offlinePrice(
+            Actor a, Map<String, Object> register, LocalDate date, Checkout k, Offline off) {
+        var flags = new ArrayList<Map<String, Object>>();
+        java.util.function.BiConsumer<String, String> flagged = (code, detail) -> {
+            if (flags.stream().noneMatch(f -> detail.equals(f.get("detail")))) flags.add(conflict(code, detail));
+        };
+        var cart = k.cart();
+        var priced = pricing.price(a, register, date, cart, flagged);
+        // What the till let through without a supervisor (a keyed price, a discount above the register's limit).
+        var approvals = new ArrayList<Map<String, Object>>();
+        for (var r : priced.overrides())
+            approvals.add(conflict("APPROVAL_SKIPPED", "Taken offline without a supervisor: " + r.reason()));
+        if (cents(k.expectedTotal()).compareTo(priced.total()) != 0) {
+            var lines = new ArrayList<PosCommands.Line>();
+            for (int i = 0; i < cart.lines().size(); i++) {
+                var l = cart.lines().get(i);
+                BigDecimal pack = off.packPrices().get(i);
+                lines.add(
+                        l.unitPrice() != null || pack == null
+                                ? l
+                                : new PosCommands.Line(
+                                        l.itemId(),
+                                        l.chargeCode(),
+                                        l.unit(),
+                                        l.quantity(),
+                                        pack,
+                                        l.discountPct(),
+                                        l.discountAmount(),
+                                        l.serials()));
+            }
+            BigDecimal today = priced.total();
+            flags.clear();
+            priced = pricing.price(
+                    a,
+                    register,
+                    date,
+                    new PosCommands.Cart(
+                            cart.customerId(),
+                            lines,
+                            cart.saleDiscountPct(),
+                            cart.saleDiscountAmount(),
+                            cart.overrideIds()),
+                    flagged);
+            off.flag(
+                    "PRICE_CHANGED",
+                    "Sold offline for " + PosSessionService.rs(cents(k.expectedTotal())) + " at the till's prices;"
+                            + " the price book now gives " + PosSessionService.rs(today));
+        }
+        off.conflicts().addAll(flags);
+        off.conflicts().addAll(approvals);
+        return priced;
+    }
+
+    /**
+     * V123: an offline line's stock, issued as far as it is free; the rest is flagged as still due (the goods have
+     * left the shop) for the manager to issue once stock is received or counted.
+     */
+    private List<PosLedger.Issue> offlineIssue(
+            Actor a, PosLedger.Demand d, String warehouseId, LocalDate date, String number, Offline off) {
+        var issued = ledger.issueAvailable(a, d.itemId(), warehouseId, d.quantity(), date, number, "POS_SALE");
+        BigDecimal taken = BigDecimal.ZERO;
+        for (var i : issued) taken = taken.add(i.quantity());
+        BigDecimal due = d.quantity().subtract(taken);
+        if (due.signum() > 0) {
+            var c = conflict(
+                    "STOCK_SHORT",
+                    "SKU " + d.label() + ": " + due.stripTrailingZeros().toPlainString()
+                            + " sold offline without free stock at this register");
+            c.put("line_no", d.lineNo());
+            c.put("item_id", d.itemId());
+            c.put("sku", d.label());
+            c.put("warehouse_id", warehouseId);
+            c.put("quantity", due);
+            c.put("issued", false);
+            off.conflicts().add(c);
+        }
+        return issued;
     }
 
     /**

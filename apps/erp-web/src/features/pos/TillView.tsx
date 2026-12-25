@@ -36,8 +36,12 @@ import {
   savePending,
   completionFailure,
   tillKey,
-  useOnline,
 } from './offline';
+import { offlineCartProblem, offlineMethods, offlineQuote, offlineTenderProblem } from './offlineTill/core';
+import { unlockCodeProblem, unlockSupported } from './offlineTill/pin';
+import { useOfflineTill } from './offlineTill/useOfflineTill';
+import { receiptHtml } from './receipt';
+import { printHtml } from '../receivables/statement';
 import { useItemDetails } from './insights';
 import { lookupFirst, pendingQuantity, scanProblem, splitQuantity } from './scanner';
 import { ShortcutHelp } from './TillShortcuts';
@@ -100,7 +104,17 @@ function useSettled<T>(value: T, delay: number): T {
 function TillRegister({ till, registerId }: { till: Till; registerId: string }) {
   const { user, notify, can } = useWorkspace();
   const refresh = usePosRefresh();
-  const online = useOnline();
+  const ownShift = !!till.session && till.session_is_mine === true && !till.session_stale;
+  // V123: offline when the browser is, or when the server stops answering; the till then sells from its pack.
+  const offlineTill = useOfflineTill({
+    owner: { tenantId: user.tenant.id, userId: user.id },
+    registerId,
+    sessionId: ownShift ? text(till.session?.id) : '',
+    enabled: ownShift,
+    onMessage: notify,
+  });
+  const online = offlineTill.connected;
+  const [unlockDialog, setUnlockDialog] = useState(false);
   const [params, updateParams] = useUrlParams();
   const storageKey = tillKey(user.tenant.id, user.id, registerId);
   const [saved] = useState(() => loadTill(storageKey));
@@ -168,6 +182,13 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     </button>
   );
   const locked = busy || !!pending;
+  // A payment awaiting its answer locks the till offline too: it may have been recorded.
+  const sellingOffline = !online && offlineTill.ready && !pending;
+  const offlinePack = sellingOffline ? offlineTill.pack : null;
+  // The connection came back while an offline payment was open: review again at the server's prices.
+  useEffect(() => {
+    if (online && paying && !quote && !pending && !busy) setPaying(false);
+  }, [online, paying, quote, pending, busy]);
   useEffect(() => {
     setRegisterLocked(locked);
     return () => setRegisterLocked(false);
@@ -277,9 +298,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       while (scanQueue.current.length) {
         const { code, quantity } = scanQueue.current.shift()!;
         try {
-          const { found } = await lookupFirst(code, (candidate) =>
-            request<Row>('/pos/scan' + qs({ registerId, code: candidate })),
-          );
+          const { found } = sellingOffline
+            ? await offlineFound(code)
+            : await lookupFirst(code, (candidate) =>
+                request<Row>('/pos/scan' + qs({ registerId, code: candidate })),
+              );
           // V122: a unit's own code adds that exact unit (each code sells once).
           if (found.unit_serial) {
             const unit = addUnitToCart(cartRef.current, toEntry(found), text(found.unit_serial));
@@ -299,11 +322,18 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     }
   }
 
+  /** V123: a scan looked up in the offline pack (a unit's own code once per device). */
+  async function offlineFound(code: string): Promise<{ found: Row }> {
+    const result = await offlineTill.lookup(code);
+    if ('problem' in result) throw Object.assign(new Error(result.problem), { status: result.status });
+    return { found: result.unitSerial ? { ...result.row, unit_serial: result.unitSerial } : result.row };
+  }
+
   /** The search form's Enter: the field's code (after any "6*") is looked up as a barcode. */
   function scan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const { quantity, rest } = splitQuantity(query);
-    if (locked || !online || !rest) return;
+    if (locked || (!online && !sellingOffline) || !rest) return;
     setQuery('');
     lookUp(rest, quantity);
     searchInput.current?.focus();
@@ -315,7 +345,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     searchInput,
     onScan: (code) => {
       if (locked) setError('Finish or check the payment in progress before scanning the next item.');
-      else if (!online) setError('Reconnect to scan: the cart stays on this device.');
+      else if (!online && !sellingOffline)
+        setError(offlineTill.problem || 'Reconnect to scan: the cart stays on this device.');
       else {
         const quantity = pendingQuantity(query);
         if (quantity) setQuery('');
@@ -349,6 +380,16 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   async function reviewPayment() {
     if (receipt) {
       setShowReceipt(true);
+      return;
+    }
+    if (!online && offlinePack) {
+      if (locked || !maySell || cartProblem(cart)) return;
+      const reason = offlineCartProblem(cart, offlinePack) || offlineQuote(cart, offlinePack).problem;
+      if (reason) setError(reason);
+      else {
+        setError('');
+        setPaying(true);
+      }
       return;
     }
     if (locked || !online || !maySell || cartProblem(cart)) return;
@@ -443,6 +484,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       void refresh();
     } catch (err) {
       const failure = completionFailure(err, pending?.key === attempt.key);
+      offlineTill.markUnreachable(err);
       if (failure === 'uncertain') {
         setPaying(false);
         setError('The sale may have been recorded. Retry to get its result before ringing up another sale.');
@@ -465,6 +507,40 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         saveCart(storageKey, next);
         setError((err as Error).message);
       }
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** V123: an offline sale: numbered from this device's block, saved on the device, printed at once. */
+  async function completeOffline(tenders: TenderDraft[]) {
+    if (inFlight.current || !offlinePack) return;
+    const priced = offlineQuote(cart, offlinePack);
+    const reason = offlineCartProblem(cart, offlinePack) || offlineTenderProblem(tenders) || priced.problem;
+    if (reason) {
+      setError(reason);
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const sold = await offlineTill.sell(cart, tenders, priced);
+      clearTill(storageKey);
+      setCart(emptyCart());
+      cartRef.current = emptyCart();
+      setCashReceived('');
+      setQuote(null);
+      setPaying(false);
+      try {
+        printHtml(receiptHtml(sold.receipt));
+      } catch {
+        // A blocked print still leaves the sale saved; the cashier prints a copy once it has synced.
+      }
+      notify(`Offline sale ${sold.number} saved on this device. It syncs when the network is back.`);
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -568,10 +644,80 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   };
   const notices = (
     <>
-      {!online && (
+      {!online && sellingOffline && (
         <p className="pos-sale-notice offline" role="status">
-          Offline. Your cart is saved on this device. Reconnect to take payment.
+          <strong>Offline · selling from this device</strong> ({offlineTill.age}). Cash and card only;
+          receipts are numbered from this till&apos;s offline block ({offlineTill.remaining} left)
+          {offlineTill.queued ? ` · ${offlineTill.queued} waiting to sync` : ''}.
         </p>
+      )}
+      {!online && !sellingOffline && (
+        <p className="pos-sale-notice offline" role="status">
+          Offline. Your cart is saved on this device.{' '}
+          {pending
+            ? 'Reconnect to check the payment in progress.'
+            : offlineTill.problem || 'Reconnect to take payment.'}
+        </p>
+      )}
+      {online && maySell && (offlineTill.queued > 0 || offlineTill.syncing) && (
+        <p className="pos-sale-notice offline" role="status">
+          {offlineTill.syncing
+            ? 'Syncing offline sales…'
+            : `${offlineTill.queued} offline sales waiting to sync.`}{' '}
+          {!offlineTill.syncing && (
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={() => void offlineTill.syncNow()}
+            >
+              Sync now
+            </button>
+          )}
+        </p>
+      )}
+      {offlineTill.rejected.length > 0 && (
+        <p className="pos-sale-notice error" role="alert">
+          {offlineTill.rejected.length} offline{' '}
+          {offlineTill.rejected.length === 1 ? 'sale was' : 'sales were'} refused by the server and{' '}
+          {offlineTill.rejected.length === 1 ? 'is' : 'are'} kept on this device (
+          {offlineTill.rejected.map((sale) => sale.number).join(', ')}): {offlineTill.rejected[0].failure}.
+          Show a POS manager.
+        </p>
+      )}
+      {online && maySell && !offlineTill.problem && (
+        <p className="pos-sale-offline-ready" role="status">
+          Offline ready · {offlineTill.age} ·{' '}
+          <button type="button" className="text-button" onClick={() => setUnlockDialog(true)}>
+            {offlineTill.unlockSet ? 'Change offline unlock code' : 'Set an offline unlock code'}
+          </button>
+        </p>
+      )}
+      {unlockDialog && (
+        <PosDialog
+          title="Offline unlock code"
+          subtitle="Opens this till on this device when the app starts without a connection. Kept here only as a salted hash; the server never sees it."
+          submit="Save code"
+          onClose={() => setUnlockDialog(false)}
+          run={async (form) => {
+            if (!unlockSupported())
+              throw new Error('This browser can keep an unlock code only over HTTPS or on localhost.');
+            const pin = str(form, 'pin');
+            const problem = unlockCodeProblem(pin);
+            if (problem) throw new Error(problem);
+            if (pin !== str(form, 'repeat')) throw new Error('The two codes are not the same.');
+            await offlineTill.saveUnlock(pin, { name: text(user.name), tenantName: text(user.tenant.name) });
+            notify('Offline unlock code saved on this device.');
+          }}
+        >
+          <label>
+            Code (6 to 12 digits){' '}
+            <input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required />
+          </label>
+          <label>
+            Repeat the code{' '}
+            <input name="repeat" type="password" inputMode="numeric" autoComplete="new-password" required />
+          </label>
+        </PosDialog>
       )}
       {pending && !paying && (
         <div className="pos-pending" role="status">
@@ -724,6 +870,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             registerId={registerId}
             quickKeys={till.quick_keys}
             online={online}
+            offlineItems={offlinePack?.items}
             locked={locked}
             query={query}
             onQuery={setQuery}
@@ -790,6 +937,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             sessionNumber={text(till.session?.number)}
             locked={locked}
             online={online}
+            payOffline={sellingOffline}
             problem={receipt ? 'Resolve the previous receipt before taking payment.' : problem}
             missing={missing}
             tiles={tiles}
@@ -940,7 +1088,21 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           }}
         />
       )}
-      {paying && quote && (
+      {paying && !online && offlinePack && (
+        <PayDialog
+          total={offlineQuote(cart, offlinePack).total}
+          methods={offlineMethods(offlinePack.methods)}
+          named={false}
+          storeCredit={null}
+          online={false}
+          offline
+          pending={busy}
+          error={error}
+          onClose={() => setPaying(false)}
+          onPay={(tenders: TenderDraft[]) => void completeOffline(tenders)}
+        />
+      )}
+      {paying && quote && !offlinePack && (
         <PayDialog
           total={serverCents(collecting ? quote.balance_due : quote.total_amount)}
           methods={till.methods}

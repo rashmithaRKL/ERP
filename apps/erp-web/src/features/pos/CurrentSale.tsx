@@ -49,6 +49,7 @@ export function CurrentSale({
   sessionNumber,
   locked,
   online,
+  payOffline = false,
   problem,
   missing,
   tiles,
@@ -72,6 +73,8 @@ export function CurrentSale({
   sessionNumber: string;
   locked: boolean;
   online: boolean;
+  /** V123: offline, this device can take the payment from its offline pack. */
+  payOffline?: boolean;
   problem: string;
   /** Approvals the quote asks for that no supervisor has granted yet. */
   missing: Requirement[];
@@ -122,7 +125,7 @@ export function CurrentSale({
     (cart.customerId ? 'Named customer' : 'Walk-in customer');
   const discountValue = (mode === 'PCT' ? cart.saleDiscountPct : cart.saleDiscountAmount) ?? '';
   const discount = quote ? serverCents(quote.discount_total) : estimate.discount;
-  const canPay = !locked && online && !problem;
+  const canPay = !locked && (online || payOffline) && !problem;
   const payLabel = lines ? `Review & Pay (${posCents(shownTotal)})` : 'Review & Pay';
   /** A line's stock note: more than can be sold, only expired stock, or low stock. */
   function lineStock(line: CartLine, index: number): { tone: 'out' | 'low'; text: string } | null {

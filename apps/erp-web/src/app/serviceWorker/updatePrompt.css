@@ -1,0 +1,20 @@
+/* V123: the new-version prompt (theme tokens only, so dark mode follows). */
+.update-prompt {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.update-prompt > span { flex: 1 1 220px; font-size: 13px; line-height: 1.45; }
+.update-prompt .button { min-height: 44px; }

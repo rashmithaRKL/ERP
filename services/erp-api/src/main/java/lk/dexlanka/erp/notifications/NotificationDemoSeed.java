@@ -144,14 +144,15 @@ public class NotificationDemoSeed implements ApplicationRunner {
                 SELECT p.id,p.number,p.customer_id,p.pickup_at,p.quoted_total,p.advance_amount,c.name AS customer,c.phone
                 FROM pos_pickup_orders p JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
                 WHERE p.tenant_id=? AND p.kind='CAKE' AND p.status='OPEN' AND c.phone IS NOT NULL
-                ORDER BY p.created_at DESC,p.id LIMIT 1""", tenant);
-        for (var p : confirmed) messages.addAll(pickup(tenant, p, NotificationEvent.CAKE_ORDER_CONFIRMED, "confirmed"));
+                ORDER BY p.created_at DESC,p.id LIMIT 20""", tenant);
+        for (var p : mobile(confirmed))
+            messages.addAll(pickup(tenant, p, NotificationEvent.CAKE_ORDER_CONFIRMED, "confirmed"));
         var ready = s.list("""
                 SELECT p.id,p.number,p.customer_id,p.pickup_at,p.quoted_total,p.advance_amount,c.name AS customer,c.phone
                 FROM pos_pickup_orders p JOIN partners c ON c.tenant_id=p.tenant_id AND c.id=p.customer_id
                 WHERE p.tenant_id=? AND p.kind='CAKE' AND p.status='OPEN' AND p.cake_stage='READY' AND c.phone IS NOT NULL
-                ORDER BY p.pickup_at,p.id LIMIT 1""", tenant);
-        for (var p : ready) messages.addAll(pickup(tenant, p, NotificationEvent.CAKE_ORDER_READY, "ready"));
+                ORDER BY p.pickup_at,p.id LIMIT 20""", tenant);
+        for (var p : mobile(ready)) messages.addAll(pickup(tenant, p, NotificationEvent.CAKE_ORDER_READY, "ready"));
         LocalDate yesterday = Store.today().minusDays(1);
         for (var m : daily.summary(tenant, yesterday, "summary:" + yesterday, null))
             if ("QUEUED".equals(m.get("status"))) messages.add((String) m.get("id"));
@@ -161,6 +162,14 @@ public class NotificationDemoSeed implements ApplicationRunner {
             sent++;
         }
         return sent;
+    }
+
+    /** The first order whose customer has a mobile: the guest house's landline (or a day-rollover booking) gets none. */
+    private static List<Map<String, Object>> mobile(List<Map<String, Object>> orders) {
+        return orders.stream()
+                .filter(p -> Addresses.messageable(Addresses.phone(str(p, "phone"))))
+                .limit(1)
+                .toList();
     }
 
     private List<String> pickup(String tenant, Map<String, Object> p, NotificationEvent event, String occurrence) {
