@@ -456,3 +456,49 @@ describe('year-end attention (V79)', () => {
     ).toBe(true);
   });
 });
+
+describe('V125 recipe margins', () => {
+  it('raises one group for the baked products below their target margin, linking to the margins', () => {
+    const bakery = {
+      tomorrow: {
+        date: TODAY,
+        calendar: null,
+        status: 'SUGGESTED' as const,
+        products: 3,
+        units: 90,
+        ingredients_short: 0,
+      },
+      below_margin: 2,
+      alerts: [
+        {
+          id: 'a1',
+          name: 'Fish bun',
+          margin_pct: 18.4,
+          threshold_pct: 25,
+          cause: 'Supplier price: Mackerel',
+        },
+        { id: 'a2', name: 'Egg roll', margin_pct: 21, threshold_pct: 25, cause: 'Supplier price: Eggs' },
+      ],
+    };
+    const group = buildAttention(input(state({ bakery }))).groups.find(
+      (g) => g.key === 'margins-below-target',
+    );
+    expect(group?.count).toBe(2);
+    expect(group?.path).toBe('/margins');
+    expect(group?.title).toBe('2 baked products are below their target margin');
+    expect(group?.items.map((i) => [i.title, i.body])).toEqual([
+      ['Fish bun: 18.4 % against 25 %', 'Supplier price: Mackerel'],
+      ['Egg roll: 21 % against 25 %', 'Supplier price: Eggs'],
+    ]);
+    expect(
+      buildAttention(input(state({ bakery: { ...bakery, below_margin: 0, alerts: [] } }))).groups.some(
+        (g) => g.key === 'margins-below-target',
+      ),
+    ).toBe(false);
+    expect(
+      buildAttention(input(state({ bakery }), { canOpen: (path) => path !== '/margins' })).groups.some(
+        (g) => g.key === 'margins-below-target',
+      ),
+    ).toBe(false);
+  });
+});

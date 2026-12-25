@@ -9,6 +9,7 @@ import {
   HandCoins,
   KeyRound,
   Landmark,
+  Percent,
   ListChecks,
   Mail,
   Network,
@@ -31,6 +32,7 @@ import { auditLabel } from '../audit/auditLabel';
 import { backupAttention } from '../backups/backupStatus';
 import { licenceBanner } from '../licensing/licence';
 import { seatsLabel, trialEndedMessage } from '../subscription/subscription';
+import { shopServerGroups } from './shopServerAttention';
 
 /**
  * The single attention model (V16). The Overview "Needs your attention" panel, the attention center and the header bell
@@ -743,6 +745,29 @@ export function buildAttention({
     rows: [],
     more: ['item without a standard', 'items without a standard'],
   });
+  // V125: recipe products whose margin fell below the target after an ingredient price moved.
+  const bakery = data.bakery;
+  add({
+    key: 'margins-below-target',
+    tone: 'amber',
+    icon: Percent,
+    count: num(bakery?.below_margin),
+    title: plural(
+      num(bakery?.below_margin),
+      'baked product is below its target margin',
+      'baked products are below their target margin',
+    ),
+    body: 'An ingredient price moved. Check the recipe cost, or try a new price on the what-if.',
+    action: 'Open margins',
+    path: '/margins',
+    rows: (bakery?.alerts ?? []).map((a) => ({
+      key: `margin-alert:${text(a.id)}`,
+      title: `${text(a.name)}: ${fmt(a.margin_pct, 1)} % against ${fmt(a.threshold_pct, 0)} %`,
+      body: text(a.cause),
+      path: '/margins',
+    })),
+    more: ['product below target', 'products below target'],
+  });
   // V82: timesheets and leave requests the viewer may decide (never their own), and this week's roster crew gaps.
   const workforce = data.workforce;
   add({
@@ -842,6 +867,8 @@ export function buildAttention({
     rows: [],
     more: ['open session', 'open sessions'],
   });
+  // V126: shop servers offline, a recent sync with sales to review, a shop server that needs an update.
+  for (const group of shopServerGroups(data.shop_servers, now)) add(group);
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.
   const payables = data.payables;

@@ -42,7 +42,11 @@ class TenantContextUsageTest {
             Map.entry("demo/DemoSeed.java", "demo seed: the demo and first-start workspaces"),
             Map.entry("pos/CakeRBakersDemoSeed.java", "demo seed: the CakeRBakers workspace"),
             Map.entry("pos/CakeRBakersImageSeed.java", "demo seed: the CakeRBakers workspace"),
+            Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the CakeRBakers workspace"),
             Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the CakeRBakers workspace"),
+            Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the CakeRBakers bake plan and recipes"),
+            Map.entry("pos/ShopServerEdgeService.java", "V126 shop server: the workspace its credential or code names"),
+            Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the CakeRBakers workspace"),
             Map.entry("pos/CakeRBakersPaymentsDemoSeed.java", "demo seed: the CakeRBakers workspace"),
             Map.entry(
                     "payments/PaymentNotifications.java",

@@ -238,6 +238,25 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           the cash drawer itself: turn on &quot;open cash drawer&quot; in the receipt printer&apos;s Windows
           driver. The setup guide for the installer is docs/clients/CAKERBAKERS_DEVICES.md.
         </p>
+        <p>
+          Bake plan (planners and shop managers): each bakeable product gets a quantity for the day (tomorrow
+          by default) from the average of the same weekday over the last weeks (unusual days left out), the
+          recent trend, Poya days and events on the calendar, a safety buffer and the cake orders due, less
+          the stock still good that day, rounded up to the batch. Every line says why. Change any quantity and
+          confirm; the ingredients needed show against stock with what is short, and with purchasing a draft
+          purchase order covers the shortages. Print the baker&apos;s sheet on A4. Record bake puts the
+          products into the shop&apos;s stock and uses their ingredients at cost (with Manufacturing, products
+          made from a BOM go to production orders instead). The day after, Plan vs sold shows the accuracy,
+          leftovers at cost and sell-outs, which lift the next suggestion.
+        </p>
+        <p>
+          Recipe margins (planners, shop managers and finance): each recipe product&apos;s cost per unit from
+          its ingredients (latest purchase price, average cost of stock or the approved standard), sub-recipes
+          and labour and overhead per batch, against its till price without tax. When a supplier price or a
+          receipt moves an ingredient, every product that uses it is costed again, and a margin below the
+          target (25% by default, per category if set) raises an alert. The what-if tries a new ingredient
+          price and suggests a till price for the target margin, rounded to Rs. 5 or 10.
+        </p>
         <h3>What works offline</h3>
         <p>
           The till keeps selling when the internet or the server is down. While online it keeps an offline

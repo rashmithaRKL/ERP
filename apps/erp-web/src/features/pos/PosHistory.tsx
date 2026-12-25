@@ -23,6 +23,7 @@ import { reportActions } from './shiftRecovery';
 import type { SessionFilter } from './shellNav';
 import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
 import { TransferBadge } from './BankTransferTender';
+import { SendReceipt } from './SendReceipt';
 
 type History = 'sessions' | 'sales' | 'returns';
 type ListResult = { items: Row[]; next: string; counts?: SessionCounts };
@@ -431,6 +432,7 @@ function HistoryDetail({
         {report && <SessionReportView report={report} />}
         {gate?.notice && <p className="pos-muted">{gate.notice}</p>}
         {sale && <SaleDetail receipt={sale} />}
+        {sale?.sale.status === 'COMPLETED' && can('SALES', 'CASHIER') && <SendReceipt saleId={id} />}
         {returned && <ReturnDetail receipt={returned} />}
       </div>
       <div className="dialog-footer">

@@ -53,6 +53,8 @@ describe('navigation by client modules (MB-0h)', () => {
         '/inventory',
         '/quality',
         '/pos',
+        '/bake-plan',
+        '/margins',
         '/accounting',
         '/receivables',
         '/payables',

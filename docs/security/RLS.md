@@ -45,7 +45,7 @@ Explicit scopes, all reviewed (`TenantContextUsageTest.EXPLICIT_SCOPES` is the l
 | --- | --- |
 | Command services | `TenantContextConfig` advisor: a method in `lk.dexlanka.erp` with an `Actor` parameter runs in that actor's workspace. |
 | Operator console | Methods with a `@WorkspaceId` parameter (`ClientAdmins`, `OperatorModules`, `WorkspaceSubscriptions`, branding, theme, provisioning); `OperatorQuery.workspace`. Operator-only endpoints, so an id from the operator is allowed. |
-| Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the CakeRBakers and trial seeds scope their own workspace, and so does the CakeRBakers demo day rollover (`CakeRBakersDayRollover`, demo start and 00:01 Asia/Colombo; the workspace from `workspace_of_account`, demo tenants only). |
+| Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the CakeRBakers seeds (`pos.CakeRBakersImageSeed`, `notifications.NotificationDemoSeed`) and trial seeds scope their own workspace, and so does the CakeRBakers demo day rollover (`CakeRBakersDayRollover`, demo start and 00:01 Asia/Colombo; the workspace from `workspace_of_account`, demo tenants only). |
 | Sign-in, activation links, security events | `WorkspaceLookup` (`workspace_of_account`, `workspace_of_activation_token`), then a scope. |
 | Public payment page and PayHere notify URL (V127) | `PublicPayments` (`workspace_of_payment_link` of the token's SHA-256) and `PaymentNotifications` (`workspace_of_payment_order`, asked only after the notification's `md5sig` matched), then a scope; no session. See [PAYMENTS.md](PAYMENTS.md). |
 | Background jobs, outbox, POS pickup expiry, licensing | Find workspaces with a definer function, then one transaction per workspace in its scope. |

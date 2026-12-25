@@ -49,6 +49,9 @@ const PaymentsSettingsTab = lazy(() =>
 const IndustryPackagesTab = lazy(() =>
   import('../features/industry/IndustryPackagesTab').then((m) => ({ default: m.IndustryPackagesTab })),
 );
+const NotificationsTab = lazy(() =>
+  import('../features/notifications/NotificationsTab').then((m) => ({ default: m.NotificationsTab })),
+);
 const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'organization', label: 'Organization' },
   { value: 'users', label: 'Users' },
@@ -59,6 +62,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'industry', label: 'Industry packages' },
   { value: 'audit', label: 'Audit trail' },
   { value: 'sign-ins', label: 'Sign-in activity' },
+  { value: 'notifications', label: 'Notifications' },
   { value: 'periods', label: 'Accounting periods', module: 'FINANCE' },
   { value: 'taxes', label: 'Taxes' },
   { value: 'payments', label: 'Payments' },
@@ -71,7 +75,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
  * from the profile menu); administrators also get users, companies (MB-28a), site access (V37), approval policies, CSV imports,
- * industry starter packages (V83), the audit trail, sign-in activity (EP-1b), accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
+ * industry starter packages (V83), the audit trail, sign-in activity (EP-1b), notifications (V124), accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
 export default function AdministrationPage() {
@@ -109,6 +113,7 @@ export default function AdministrationPage() {
             {tab === 'industry' && <IndustryPackagesTab />}
             {tab === 'audit' && <AuditTab />}
             {tab === 'sign-ins' && <SignInsTab />}
+            {tab === 'notifications' && <NotificationsTab />}
             {tab === 'periods' && <PeriodsTab />}
             {tab === 'taxes' && <TaxesTab />}
             {tab === 'payments' && <PaymentsSettingsTab />}

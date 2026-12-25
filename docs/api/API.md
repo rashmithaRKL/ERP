@@ -2878,6 +2878,53 @@ dialog offers the units in stock). Receipts print the codes under their line. Sw
 open pickup order holds the product (409 `"SKU … is on an open pickup order…"`); pickup orders cannot hold a tracked
 product (V112).
 
+## V125 bake plan and recipe margins
+
+Package `lk.dexlanka.erp.bakery` (INVENTORY plan module). Pages `/bake-plan` (ADMIN, PLANNER, SALES) and `/margins`
+(ADMIN, PLANNER, SALES, FINANCE). Every write is a `POST` with an `Idempotency-Key` and answers 403 (role), 404
+(another workspace's record) and 409 (rule, with the reason in `detail`). Reads of `/api/bakery/margins/**`,
+`/api/bakery/recipes` and `/api/bakery/settings` are open to the margin readers; the rest of `/api/bakery/**` to the
+bake roles.
+
+**Suggestion.** For each product on the plan (an active recipe with `planned`, or with Manufacturing an approved BOM
+without a recipe here): the same weekday before today over `history_weeks` weeks, from completed POS sales at the bake
+warehouse's registers (walk-in only: sales that collected a pickup are left out) and imported history; days before the
+product's first sale are skipped, closed days skipped, other days divided by their calendar multiplier and a reviewed
+sell-out lifted by `sold_out_uplift_pct`. With four or more days, days outside half to twice the median are left out.
+`trend` = recency-weighted mean ÷ mean − 1, capped at ± `trend_cap_pct`; forecast = average × (1 + trend) × the day's
+multiplier; need = forecast × (1 + `buffer_pct`) + cake orders due that day − sellable stock that day (released lots
+whose expiry, or for lots without one the creation date + the recipe's shelf life, is on or after the day); the
+suggestion rounds the need up to `round_to` (default the batch). The `reason` text lists each input.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/bakery/plan` | bake roles | `date?` (today − 14 … today + 60, default tomorrow), `warehouseId?` | `{date, today, warehouse_id, warehouses, settings, calendar, manufacturing, procurement, machines, plan, suggestions, ingredients}`; `plan` has its `lines` and, for a past day, `made_total`, `sold_total`, `leftover_total`, `leftover_cost_total`, `sold_out_count`, `accuracy_pct` |
+| `GET /api/bakery/plan/needs` | bake roles | `item` and `quantity` repeated, `warehouseId?` | `{ingredients}`: needed, available, short and its value, short first |
+| `POST /api/bakery/plans` | PLANNER, SALES | `{date, warehouseId?, notes?, lines: [{itemId, quantity}], version?}` (`version` = the confirmed version being revised; null for a new plan) | the plan; audit `BAKE_PLAN_CONFIRMED` or `BAKE_PLAN_REVISED` |
+| `POST /api/bakery/plans/{id}/cancel` | PLANNER, SALES | — | the plan; `BAKE_PLAN_CANCELLED` |
+| `POST /api/bakery/plans/{id}/bake` | PLANNER, SALES | `{lines: [{itemId, quantity}]}` (own-recipe products; one left out was not baked) | the plan; `BAKE_RECORDED`; 409 `"Not enough stock to record this bake: Wheat flour short 80 kg, …"` |
+| `POST /api/bakery/plans/{id}/production-orders` | PLANNER (Manufacturing) | `{machineId}` | the plan (lines carry `production_order`): one draft MO per BOM product, due on the day; `BAKE_PRODUCTION_ORDERED` |
+| `POST /api/bakery/plans/{id}/purchase-draft` | PLANNER (purchasing) | — | the plan plus `purchase_order: {id, number}`: a draft PO without a supplier for the shortages of lines not yet baked or ordered; `BAKE_PURCHASE_DRAFTED` |
+| `GET /api/bakery/results` | bake roles | `from?`, `to?` (default the 14 days to yesterday; up to 93), `warehouseId?` | `{from, to, plans, days, leftover_cost, accuracy_pct}`; accuracy = 100 − Σ\|made − sold\| ÷ Σ made × 100, leftover at the bake's cost or today's recipe cost |
+| `GET /api/bakery/recipes`, `POST /api/bakery/recipes`, `POST /api/bakery/recipes/{itemId}/remove` | margin readers; PLANNER writes | `{itemId, batchQuantity, roundTo?, labourPerBatch, overheadPerBatch, shelfLifeDays?, section?, planned, notes?, lines: [{itemId, quantity}], version?}` | recipes with their source (`RECIPE` or `BOM`) and lines; `RECIPE_SAVED`, `RECIPE_REMOVED`; margins recomputed |
+| `GET /api/bakery/calendar`, `POST /api/bakery/calendar`, `POST /api/bakery/calendar/{date}/remove` | bake roles | `{date, kind: POYA\|HOLIDAY\|EVENT\|CLOSED, label, multiplier 0–5}` | `{from, to, days}`; `BAKE_DAY_SAVED`, `BAKE_DAY_REMOVED` |
+| `GET /api/bakery/settings`, `POST /api/bakery/settings` | margin readers; PLANNER writes | `{historyWeeks, bufferPct, trendCapPct, soldOutUpliftPct, marginThresholdPct, costMethod: LATEST\|AVERAGE\|STANDARD, warehouseId?}` | settings, `bake_warehouse_id`, warehouses, categories with their thresholds, `history_imported`; `BAKE_SETTINGS_SAVED` |
+| `POST /api/bakery/sales-history` | PLANNER | `{lines: [{itemId, date, quantity}]}` (days before today; replaces the same product and day) | `{lines, products}`; `SALES_HISTORY_IMPORTED` |
+| `GET /api/bakery/margins` | margin readers | `method?` | `{method, threshold_pct, products, alerts, ingredients}`; products sorted by margin, each with `parts` and up to 12 `history` points |
+| `GET /api/bakery/margins/what-if` | margin readers | `item` and `cost` repeated (1–10), `target?` (≤ 95), `method?` | `{method, changes, products}` with `new_unit_cost`, `new_margin_pct`, `below_target`, `suggested_price` (rounded up to Rs. 5, or Rs. 10 from Rs. 1,000) |
+| `POST /api/bakery/margins/recompute` | PLANNER, FINANCE | — | `{snapshots, raised, updated, resolved}`; `MARGINS_RECOMPUTED` |
+| `POST /api/bakery/ingredient-prices` | PLANNER, FINANCE | `{itemId, unitCost, effectiveFrom?, note?}` | `{id, margins: {snapshots, raised, updated, resolved}}`; `INGREDIENT_PRICE_RECORDED` |
+| `POST /api/bakery/margin-thresholds` | PLANNER, FINANCE | `{categoryId, thresholdPct}` (null removes it) | the category; `MARGIN_THRESHOLD_SAVED` |
+
+**Margins.** Cost per unit = the recipe's ingredients per batch at the cost method (`LATEST`: the newer of the recorded
+supplier price and the latest lot's cost; `AVERAGE`: the value-weighted cost of the lots in stock, else `LATEST`;
+`STANDARD`: the approved V81 standard, else the item master's standard cost), sub-recipes rolled up at any depth, plus labour and overhead per batch,
+divided by the batch. Price = the POS price-book price net of tax. A margin below the product's threshold (its
+category's, else the workspace's) raises an alert (`MARGIN_ALERT_RAISED`, also the outbox event other modules can
+deliver) or updates the open one; recovering resolves it (`MARGIN_ALERT_RESOLVED`). Recorded prices recompute at once;
+receipts, matched invoices, adjustments, imports, approved standards and item or price-book changes recompute through
+the outbox consumer `BAKERY_MARGIN_WATCH`.
+
 ## V123 offline till
 
 The till keeps selling without the server (design and threat model: `docs/security/OFFLINE_TILL.md`). Package
@@ -2905,9 +2952,91 @@ devices' last reported queue, open shifts only). The X/Z report (`GET /api/pos/s
 of the shift's expected drawer (`PosLedger` and MB-27f `DailyReconciliationQuery`), so the counted shift and the
 reconciliation stay balanced.
 
+### Shop servers (V126)
+
+A shop server is this application installed on a PC in the shop (`app.edge.enabled=true`), paired with one site of the
+workspace. Design, threat model and setup: `docs/deployment/SHOP_SERVER.md`. Package `lk.dexlanka.erp.pos`
+(`ShopServerService`, `ShopServerController`, `ShopServerEdgeService`, `ShopServerEdgeController`) and, for the
+shop-server mode itself, `lk.dexlanka.erp.edge`.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/pos/shop-servers` | ADMIN, SALES, FINANCE | — | `{items: [{id, name, site_id, site_name, status PENDING\|PAIRED\|REVOKED, connectivity UNKNOWN\|ONLINE\|OFFLINE, offline_since, last_heartbeat_at, last_address, paired_host, version, queue_length, oldest_queued_at, silent, update_required, last_sync: {sent, posted, flagged, held, refused, finished_at} \| null, …}], min_version, silent_after_seconds}` |
+| `GET /api/pos/shop-servers/{id}` | ADMIN, SALES, FINANCE | — | the shop server with `syncs` (last 20 forwarding runs) and `blocks` (receipt blocks it holds) |
+| `POST /api/pos/shop-servers` | ADMIN | `{name, siteId}` (key action `shop-server-create`) | the shop server with `pairing_code` (`dlsp1_…`, valid 24 hours, shown once: `null` on a replay). One shop server per site. Audit `SHOP_SERVER_CREATED` |
+| `POST /api/pos/shop-servers/{id}/pairing-code` | ADMIN | `{note?}` | a new code for a shop server not yet paired; the earlier code stops working. Audit `SHOP_SERVER_PAIRING_CODE_ISSUED` |
+| `POST /api/pos/shop-servers/{id}/revoke` | ADMIN | `{reason}` | revoked at once: its credential is refused and its receipt blocks retired; `queued_at_revoke` = the sales it last reported waiting (they stay in its queue backup). Audit `SHOP_SERVER_REVOKED` |
+
+Only hashes of the pairing code and of the device credential are stored; neither appears in idempotency answers or the
+audit trail. Audits from the shop server itself: `SHOP_SERVER_PAIRED`, `SHOP_SERVER_OFFLINE` ("Front shop server
+offline since 10:42 · 37 sales waiting", from a heartbeat watch job 3 minutes after the last heartbeat),
+`SHOP_SERVER_ONLINE`, `SHOP_SERVER_SYNCED` ("37 offline sales synced, 2 need review"); each also lands in
+`outbox_events` with that event type. `/api/state` key `shop_servers` (ADMIN, SALES, FINANCE): `[{id, name, site_name,
+connectivity, offline_since, last_heartbeat_at, queue_length, silent, update_required, last_sync}]` for the attention
+centre and the business overview.
+
+**Device API** `/edge-api/v1` (the shop server only; its own stateless security chain, outside `/api`, no session, no
+CSRF). Every call but `pair` carries `Authorization: Bearer dlss1_…`; 401 `SHOP_SERVER_UNAUTHORIZED` /
+`SHOP_SERVER_REVOKED`, 403 `WORKSPACE_SUSPENDED` / `MODULE_NOT_ENTITLED`, 404 for a register outside the shop server's
+site.
+
+| Route | Body / query | Answer |
+|---|---|---|
+| `POST /edge-api/v1/pair` | `{pairingCode, version?, host?}` | `{credential, workspace {id, name}, shop_server, min_version, update_required, server_time, registers}`; 401 `PAIRING_CODE_INVALID` for a used, expired or unknown code |
+| `POST /edge-api/v1/heartbeat` | `{version?, queued, oldestQueuedAt?, cloudOfflineSince?}` | `{min_version, update_required, server_time, registers}` (the active registers of the site) |
+| `GET /edge-api/v1/pack?registerId=` | — | the V123 offline pack of the register for the shop (no cashier; `session` = the register's open shift with `cashier_id`, `cashier_name`), its current block, `block_size` |
+| `POST /edge-api/v1/blocks` | `{registerId}` | a new block of 900 receipt numbers for the shop server (device `shop-<id>`); the previous one retired. Audit `POS_OFFLINE_BLOCK_RESERVED` |
+| `POST /edge-api/v1/sales` | `{run, cashierId, key, sale}` (`sale` as `POST /api/pos/offline/sales`; `key` the till's own idempotency key) | the V123 import's answer, as the cashier; 409 `CASHIER_INVALID` for a cashier who is not an active seller |
+| `POST /edge-api/v1/syncs` | `{run, sent, refused, offlineSince?}` | `{message}` ("N offline sales synced, M need review"); finishes the run. Audit `SHOP_SERVER_SYNCED` |
+
 **App shell.** Production builds register `/sw.js` (written by the build: the built files and a build id). The packaged
 server and `infrastructure/docker/nginx.conf` serve `/sw.js` and `/manifest.webmanifest` with `Cache-Control: no-cache`
 and `/icons/*.png|svg`; the Content-Security-Policy adds `manifest-src 'self'; worker-src 'self'`.
+
+## V124 notifications centre
+
+SMS, WhatsApp and e-mail for order updates, digital receipts, the owner's end-of-day summary and account e-mails.
+Package `lk.dexlanka.erp.notifications`; the till's receipt in `pos` (`PosReceiptMessageService`). Every write takes an
+`Idempotency-Key` (except the preview) and answers 403 (role), 404 (another workspace's record) and 409 (rule).
+Providers are chosen in the server's configuration (docs/deployment/NOTIFICATIONS.md); no response ever contains a
+credential, and finished messages keep only a masked address.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/admin/notifications` | ADMIN | — | `{channels[{channel,provider,ready,development,detail}], devInbox, settings{…,version}, events[{key,label,description,audience,toggleable,channels,formats,enabled,variables}], languages, last24h}` |
+| `POST /api/admin/notifications/settings` | ADMIN | `{senderName?, smsSenderId? (≤11), replyTo?, defaultLanguage, ownerPhone?, ownerEmail?, summaryTime, reminderTime (HH:mm), smsHourlyLimit, whatsappHourlyLimit, emailHourlyLimit (1–10,000), version}` | `{version}`; 409 on a stale version, a landline owner number or an invalid sender ID |
+| `POST /api/admin/notifications/events/{event}` | ADMIN | `{channels: ["SMS"\|"WHATSAPP"\|"EMAIL"]}` (empty = off; customer events SMS/WhatsApp, the owner summary any) | `{event, channels}` |
+| `GET /api/admin/notifications/templates` | ADMIN | — | `{items[{event,format,language,custom,subject,body,whatsappTemplate,defaultSubject,defaultBody}]}` |
+| `POST /api/admin/notifications/templates/{event}/{TEXT\|EMAIL}/{en\|si\|ta}` | ADMIN | `{subject? (e-mail), body, whatsappTemplate?}` | `{event,format,language,custom:true}`; 409 `"Unknown variable {{x}}. Use …"`, `"Keep {{link}} …"` for account e-mails |
+| `POST /api/admin/notifications/templates/{event}/{format}/{language}/reset` | ADMIN | — | back to the built-in template; 409 when it already is |
+| `POST /api/admin/notifications/preview` | ADMIN | `{event, format, subject?, body}` (no Idempotency-Key) | `{subject, body, sms{characters,unicode,segments}, variables, problem}` rendered with sample values |
+| `GET /api/admin/notifications/messages` | ADMIN | `status?`, `channel?`, `event?`, `q?` (reference or masked number), `from?`/`to?` (Asia/Colombo days), `limit` 1–200, `before` | keyset page `{items, next}`; no body or full address |
+| `GET /api/admin/notifications/inbox` | ADMIN | `channel?`, `limit`, `before` | the development test inbox in full; 404 where it is off (production) |
+| `POST /api/admin/notifications/test` | ADMIN | `{channel, address, language?}` | `{id,status,statusReason,recipient (masked),channel,duplicate}` |
+| `GET/POST /api/admin/notifications/opt-outs` | ADMIN | POST `{address, reason?}` | page of `{id,address_kind,address_masked,reason,partner_name,…}` / `{id,addressKind,address}` |
+| `POST /api/admin/notifications/opt-outs/{id}/remove` | ADMIN | — | `{id, removed:true}` |
+| `POST /api/admin/notifications/summary` | ADMIN | — | today's summary now: `{date, messages[]}`; 409 when the summary is off |
+| `GET/POST /api/partners/{id}/messaging` | SALES | POST `{phoneOptOut, emailOptOut, language? (null = default)}` | `{phone, email (masked), phoneOptOut, emailOptOut, language}` |
+| `GET /api/pos/sales/{id}/receipt-messages` | POS readers | — | `{channels: [SMS\|WHATSAPP switched on and ready], items[…]}` |
+| `POST /api/pos/sales/{id}/send-receipt` | SALES, CASHIER (their own sale) | `{channel, phone, language?}` | the message (masked); the same sale, channel and number returns the earlier one unless it failed; 409 when switched off, not a mobile number or the sale is not completed. A sale never sends a receipt by itself: a V123 offline sale imported on sync (or re-sent with the same key) sends nothing until a cashier enters a number |
+
+**Events.** Hooks read the V87 outbox (consumer `NOTIFICATIONS`, its first production consumer) without changing the
+commands: `POS_PICKUP_BOOKED` (CAKE) → `CAKE_ORDER_CONFIRMED`; `POS_CAKE_PRODUCTION_UPDATED` into READY →
+`CAKE_ORDER_READY`; `POS_COD_DELIVERY` DISPATCHED/DELIVERED/FAILED → `COD_*`; `POS_TRANSFER_VERIFIED`/`REJECTED` →
+`TRANSFER_*`. A daily job chain per workspace (`NOTIFY_DAILY`, rebooked when the times change) sends the pickup
+reminders for tomorrow and the owner's summary. Each message is idempotent per event occurrence and recipient
+(`dedupe_key`), so a replayed event or a second start never sends twice.
+
+**Delivery.** `NOTIFY_SEND` jobs send in the message's workspace (no context: nothing is sent; another workspace's
+message: nothing happens). Retryable failures (timeouts, 429, 5xx, SMTP 4xx) back off 30 s, 2 min, 10 min, 30 min up to
+5 attempts; others fail at once. Over the hourly limit a message waits (no attempt used) and fails `RATE_LIMITED` after a
+day. Customer messages to an opted-out address are `SKIPPED` (`OPTED_OUT`); `NO_RECIPIENT`, `INVALID_ADDRESS` and
+`NOT_CONFIGURED` likewise. Sri Lankan numbers: `077 123 4567`, `0094…`, `94…` and `77…` become `+94771234567`;
+landlines are refused for SMS and WhatsApp.
+
+**Account e-mails (MB-2b).** `AccountMail.activation`, `invitation` and `passwordReset` queue the `ACCOUNT_ACTIVATION`,
+`USER_INVITATION` and `PASSWORD_RESET` e-mails (https links; `http://localhost` in development); they are `sensitive`: subject and body are removed once
+sent and never listed. The MB-2b flows that call them are not built.
 
 ## V127 payments (Phase B4)
 

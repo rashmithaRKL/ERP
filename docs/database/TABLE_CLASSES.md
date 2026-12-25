@@ -85,11 +85,18 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 
 **From** — the migration that creates the table (`Flyway` for its own history table).
 
-## Platform-owned (13)
+## Platform-owned (20)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | `activation_attempts` | platform-owned | security | — | no | — | yes | transient | V97 | Personal: IP address. Pre-authentication rate limit; purged by code after the window. |
+| `edge_device_blocks` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only (empty in the cloud): parts of a register's cloud receipt block handed to one till device and user while the cloud is unreachable. |
+| `edge_link` | platform-owned | platform | — | no | — | no | platform | V126 | Shop-server mode only: the one paired workspace, site and cloud URL and the link's state. The device credential is a file in the data folder, never a column. |
+| `edge_registers` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: each register of the shop with its cached V123 offline pack and the shop server's receipt block. |
+| `edge_sales` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: the queue of offline sales the shop's tills handed over, with the tills' idempotency keys; forwarded in order to the cloud, where `pos_offline_sales` keeps them. Walk-in sales only (no customer). |
+| `edge_sessions` | platform-owned | security | — | no | — | yes | transient | V126 | Shop-server mode only. Personal: user id, name and role of a signed-in till user; SHA-256 of the session cookie and CSRF token, never the values. |
+| `edge_sync_runs` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: each forwarding run, for the health page. |
+| `edge_unit_claims` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: unit codes claimed by one till so no other till of the shop sells them; unbound claims lapse. |
 | `flyway_schema_history` | platform-owned | platform | — | no | — | no | platform | Flyway | Created by Flyway itself; owned by the migration role (MB-1b). |
 | `licence_installation` | platform-owned | platform | — | no | guarded | no | platform | V36 | One row per installation (singleton). |
 | `platform_audit_events` | platform-owned | history | — | no | truncate, immutable | yes | audit | V42 | Personal: operator name and e-mail, workspace administrator e-mails in `reference`/`detail`, client IP address (V114). Hash-chained since V114 (`chain_platform_audit_event()`). `workspace_id` names a workspace but this is the operator log, never shown to workspaces. |
@@ -109,7 +116,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (243)
+## Tenant-owned tables (267)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -121,6 +128,15 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `backdating_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate | no | workspace | V102 | One row per workspace (no row = off); a truncate would silently switch the window off. |
 | `background_job_runs` | tenant-owned | operational | via `background_jobs` | enforced | — | no | transient | V86 | No own `tenant_id`: V120 policy through `background_jobs`; the worker runs each job in its workspace. |
 | `background_jobs` | tenant-owned | operational | `tenant_id` | enforced | — | no | transient | V86 | The worker finds workspaces with due jobs through `platform_job_workspaces`, then claims and runs each in its workspace (V120). |
+| `bake_calendar_days` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | Poya days, holidays, closures and events the owner maintains; the multiplier scales the bake plan's forecast of that day. |
+| `bake_category_thresholds` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | Margin threshold per product category, overriding the workspace threshold in `bake_settings`. |
+| `bake_ingredient_prices` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V125 | Supplier prices of ingredients recorded by the owner (shops without purchasing); the latest one drives the LATEST recipe cost. |
+| `bake_plan_lines` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V125 | Company-owned (MB-28a, company of its plan). The suggestion's reasoning, the planned and baked quantity with its value and lot or manufacturing order, and after the day what was sold and left over. |
+| `bake_plans` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V125 | Company-owned (MB-28a). One confirmed plan per company, warehouse and day; BAKED once the bake was recorded (stock posted) or its production orders created. |
+| `bake_recipe_lines` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | Ingredient quantities per batch of a recipe, in the ingredient's base unit. |
+| `bake_recipes` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | The bakery's own recipe per product (batch quantity, rounding, labour and overhead per batch, shelf life, baker's-sheet section); workspace-level master data like BOMs. |
+| `bake_sales_history` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V125 | Daily sales per product imported from the till a shop used before, so the bake plan forecasts from the first day. |
+| `bake_settings` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V125 | One row per workspace (absent = defaults): forecast weeks, buffer, trend cap, sold-out uplift, margin threshold, cost method, bake warehouse. |
 | `bank_accounts` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V80 |  |
 | `bank_match_ledger_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V80 |  |
 | `bank_matches` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V80 |  |
@@ -211,12 +227,20 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `manual_journal_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V24 |  |
 | `manual_journals` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V24 |  |
 | `manufacturing_orders` | tenant-owned | business | `tenant_id` | enforced | guarded | no | financial | V1 |  |
+| `margin_alerts` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V125 | A product whose recipe margin fell below its threshold: at most one open alert per product, resolved when the margin recovers. |
 | `mfa_recovery_codes` | tenant-owned | security | `tenant_id` | enforced | — | yes | secret | V17 | Personal: recovery-code hashes of a user. |
 | `mo_operation_reports` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V10 |  |
 | `mo_operation_time_logs` | tenant-owned | business | `tenant_id` | enforced | guarded | yes | workspace | V10 | Personal: shop-floor working time of a user. |
 | `mo_operations` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V10 |  |
 | `ncr_dispositions` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
 | `ncrs` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
+| `notification_customer_prefs` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V124 | A customer's message language; no row = the workspace default. |
+| `notification_dev_inbox` | tenant-owned | operational | `tenant_id` | enforced | — | yes | transient | V124 | Personal: phone number or e-mail and the full text of messages the development provider received. Only written where the development inbox is on (demo, development, tests); empty in production. |
+| `notification_event_channels` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V124 | Which events send on which channel; no row = off. |
+| `notification_messages` | tenant-owned | history | `tenant_id` | enforced | guarded | yes | audit | V124 | The delivery log. Personal: the address and text only while the message is open (cleared when sent, failed or skipped); afterwards a masked address and a per-workspace hash. No provider credentials. |
+| `notification_opt_outs` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V124 | Personal: masked phone number or e-mail (the address itself is only a per-workspace hash). |
+| `notification_settings` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V124 | Personal: the owner's phone and e-mail for the daily summary. Sender name, SMS sender ID, times, hourly limits; never a provider credential. |
+| `notification_templates` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V124 | A workspace's own wording; no row = the built-in template. |
 | `oee_day_snapshots` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V15 |  |
 | `order_materials` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
 | `outbox_deliveries` | tenant-owned | operational | via `outbox_events` | enforced | — | no | transient | V87 | No own `tenant_id`: V120 policy through `outbox_events`. |
@@ -285,6 +309,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `recall_suspects` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V14 |  |
 | `recalls` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V14 |  |
 | `receipts` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
+| `recipe_cost_snapshots` | tenant-owned | history | `tenant_id` | enforced | — | no | workspace | V125 | A product's recipe cost, price and margin each time one of them changed (the Margins sparkline and alert evidence). |
 | `reservations` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
 | `rework_lot_links` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V12 |  |
 | `rework_materials` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V12 |  |
@@ -316,6 +341,10 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `shift_calendar_patterns` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `shift_calendars` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `shift_patterns` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
+| `shop_server_blocks` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V126 | The V123 receipt blocks reserved for a shop server, per register. |
+| `shop_server_forwards` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V126 | Which offline sales each forwarding run of a shop server brought (one row per sale). |
+| `shop_server_syncs` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | audit | V126 | Forwarding runs of a shop server with their counts; frozen once finished. |
+| `shop_servers` | tenant-owned | security | `tenant_id` | enforced | truncate, guarded | yes | workspace | V126 | Personal: IP address and host name of the shop PC. SHA-256 of the pairing code and device credential only; both cleared on revoke. Never deleted. |
 | `skills` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `standard_cost_lines` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V81 |  |
 | `standard_cost_versions` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V81 |  |

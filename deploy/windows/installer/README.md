@@ -44,6 +44,8 @@ For an existing installation, the wizard reuses the configuration and calls the 
 
 Use the staged `payload\scripts\Install-ErpServer.ps1` for administrator-managed setup, including explicitly configured LAN/TLS. See the [Windows operations runbook](../../../docs/deployment/OPERATIONS.md).
 
+**Install as shop server (V126).** The installation-type page offers a shop server: a PC in a shop that serves the tills on the shop's network and keeps them selling when the internet drops. Choose it, then enter the cloud workspace address (`https://…`) and the one-time pairing code an administrator created in the workspace (Point of sale → Setup → Shop servers; valid for 24 hours). No administrator email is needed. The wizard writes the code to a file in its private temporary folder, passes only that file to `Install-ErpServer.ps1 -ShopServer -CloudUrl … -PairingTokenFile …`, and deletes it afterwards; the installer stores the code in `keys\api\app.edge.pairing-token` and sets `app.edge` in `dexlanka.json`. The service pairs on start; check `/edge/status`. For tills on other PCs, install with the LAN/TLS parameters so they reach it over HTTPS. To replace a shop server, revoke it in the workspace, create a new one, and run `Set-ErpShopServer.ps1 -PairingTokenFile …` on the PC. Silent setup: `/SHOPSERVER=1 /CLOUDURL=https://…` still needs the code on the wizard page, or run `Install-ErpServer.ps1` directly. Design and setup: [SHOP_SERVER.md](../../../docs/deployment/SHOP_SERVER.md).
+
 ## Verify on a disposable Windows host
 
 Run from elevated Windows PowerShell 5.1 on a clean x64 test host. Use the real staged
