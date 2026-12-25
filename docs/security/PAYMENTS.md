@@ -74,6 +74,7 @@ without the merchant secret, which never leaves the server.
 | **Second payment of the same order** | One open link per order and per invoice (partial unique indexes). If a customer still pays twice (an old tab), the second payment posts nothing: it is `REJECTED` and the intent flagged `DUPLICATE_PAYMENT`, to be refunded in the PayHere portal. Money for an order closed meanwhile is kept as the customer's credit, flagged `ORDER_CLOSED`. |
 | **Guessing or harvesting links** | The token is HMAC-SHA256 under the link key of the intent id and link version: 256 bits, 43 base64url characters. Only its SHA-256 is stored (`token_hash`), so a database copy does not reveal links. It travels in the URL fragment, which browsers never send to a server, a log or a `Referer`. Renewing a link raises the version, which retires the old token. An unknown, malformed or retired token is one 404 whatever the reason, and every page request (view and the demo's simulate) counts against a per-address limit (30 a minute) before the database is asked. |
 | **Cross-workspace leakage on the public path** | The public lookups run without a session. Two reviewed `SECURITY DEFINER` functions (`workspace_of_payment_link`, `workspace_of_payment_order`, listed in `RLS.md`) return a workspace id only; the page and the notification then run inside that workspace's row-level security. The page returns business name, description, number, amount and state: no customer data, no other payment. `PosPaymentsTest` checks another workspace's token and order. |
+| **The page posting elsewhere** | The Content-Security-Policy (packaged server and `infrastructure/docker/nginx.conf`) allows forms to post only to the app itself and PayHere's two checkout hosts (`form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk`); scripts and connections stay `'self'`. The checkout address comes from the server's mode, never from the page. |
 | **Card data in the ERP** | None is stored. PayHere is a hosted checkout; of its notification the API keeps the payment id, method (VISA, MASTER, …), amount, currency and status, and ignores any masked card number or card holder fields. The till keeps V84's approval code and last four digits, and V127's brand and terminal ID. |
 | **Staff misuse** | Links: SALES, CASHIER, FINANCE and ADMIN (invoice links SALES, FINANCE, ADMIN). Refunds and payouts: FINANCE and ADMIN. Settings: ADMIN. Every change is a `payment_intent_events` row (append-only) and an audit event. Payouts are immutable; a refunded intent is final. |
 | **A LankaQR "paid" that never arrived** | The cashier's tick is not a confirmation: the sale completes with the transfer pending, and Finance verifies it against the bank statement (V118). An unverified transfer expires to the loss account. |
@@ -107,7 +108,10 @@ typed from the slip.
    environment (a secrets store, never a file in the repository), `PUBLIC_URL` to the https address, and
    `PAYMENT_LINK_KEY` (`openssl rand -base64 32`).
 2. Test end to end in PayHere's sandbox with a sandbox merchant first (`PAYHERE_MODE=sandbox`), including a refund and
-   a payout, and check the signature scheme against PayHere's current documentation.
+   a payout, and check the signature scheme against PayHere's current documentation. The app sends
+   `Referrer-Policy: same-origin`, so PayHere receives no `Referer` from the pay page; confirm PayHere accepts that
+   for the allowed domain. The notify URL (`<PUBLIC_URL>/api/public/payments/payhere/notify`) must be reachable from
+   the internet over https.
 3. Ask the acquiring bank to onboard the business to LankaQR and enter the merchant data it issues in Administration →
    Payments; scan a test code with a banking app before using it at the till.
 4. For automatic LankaQR confirmation or terminal batch import, ask the bank for an API (D13), then implement the

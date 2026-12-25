@@ -357,7 +357,8 @@ CREATE TABLE payment_intent_events (
   currency text,
   detail text NOT NULL CHECK (length(detail) BETWEEN 1 AND 400),
   actor_id text,
-  created_at timestamptz NOT NULL DEFAULT now(),
+  -- clock_timestamp, not now(): several events in one transaction must keep their order in the timeline.
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (tenant_id, id),
   FOREIGN KEY (tenant_id, intent_id) REFERENCES payment_intents(tenant_id, id),
   CHECK ((outcome = 'CHANGED') = (to_status IS NOT NULL AND to_status IS DISTINCT FROM from_status))

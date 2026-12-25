@@ -55,6 +55,14 @@ class PackagedWebTest extends IntegrationTestBase {
                     .andExpect(header().string("X-Frame-Options", "DENY"))
                     .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         }
+        // V127: the payment link page, whose form posts to PayHere's hosted checkout only.
+        mvc.perform(get("/pay?result=return").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(SHELL)))
+                .andExpect(header().string(
+                                CSP,
+                                containsString(
+                                        "form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk;")));
         mvc.perform(head("/operator"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
