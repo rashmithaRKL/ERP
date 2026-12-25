@@ -23,6 +23,7 @@ import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.serials.SerialFormat;
+import lk.dexlanka.erp.waste.Markdowns;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -71,14 +72,17 @@ public class PosOfflineService {
     private final PosSaleService sales;
     private final ObjectMapper json;
     private final TransactionTemplate nested;
+    private final Markdowns markdowns;
 
     PosOfflineService(
             Store s,
             PosAccess access,
             PosSaleService sales,
             ObjectMapper json,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions,
+            Markdowns markdowns) {
         this.s = s;
+        this.markdowns = markdowns;
         this.access = access;
         this.sales = sales;
         this.json = json;
@@ -195,6 +199,8 @@ public class PosOfflineService {
                 SELECT u.item_id,u.serial_no AS serial FROM serial_units u
                 WHERE u.tenant_id=? AND u.warehouse_id=? AND u.status='IN_STOCK' ORDER BY u.item_id,u.serial_no LIMIT ?""", t, warehouse, MAX_UNITS);
         content.put("units", units);
+        // V128: the markdown rules of the pack's items and the day-old units left, applied the same way offline.
+        content.put("markdowns", markdowns.pack(t, warehouse, date, ids));
         String version = Store.sha256(s.encode(content)).substring(0, 16);
         var out = new LinkedHashMap<String, Object>();
         var now = OffsetDateTime.now(ZoneOffset.UTC);

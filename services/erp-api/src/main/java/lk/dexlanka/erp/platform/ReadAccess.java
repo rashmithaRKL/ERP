@@ -78,6 +78,8 @@ public final class ReadAccess {
     public static final Set<String> BAKE_PLAN_PAGE = roles("PLANNER", "SALES");
     /** V125 Margins: the bake plan roles and finance (recipe costs, margin alerts, what-if). */
     public static final Set<String> MARGINS_PAGE = roles("PLANNER", "SALES", "FINANCE");
+    /** V128 Waste and expiry: the shop manager (SALES) records leftovers; planners and finance read waste and expiry. */
+    public static final Set<String> WASTE_PAGE = roles("SALES", "PLANNER", "FINANCE");
     /** Administration tabs other than Organization (every role opens Organization, which reads /api/state only). */
     public static final Set<String> ADMINISTRATION = roles();
 
@@ -284,6 +286,9 @@ public final class ReadAccess {
                     "/api/bakery/recipes",
                     "/api/bakery/settings"),
             rule(BAKE_PLAN_PAGE, "Bake plan (V125)", "/api/bakery/**"),
+            // V128: leftovers and markdown hints are the shop manager's; the services refuse planners and finance
+            // there.
+            rule(WASTE_PAGE, "Waste and expiry (V128)", "/api/waste/**"),
             // V82 Workforce: every role opens the page for its own time and leave (the services limit other
             // employees' records to supervisors and HR); these tabs are gated by role on the page and in the services.
             rule(
@@ -362,7 +367,9 @@ public final class ReadAccess {
             Map.entry("replenishment", PURCHASING_PAGE),
             Map.entry("serials", roles("WAREHOUSE", "QUALITY", "SALES")),
             // V125: tomorrow's bake and the products below their margin target.
-            Map.entry("bakery", MARGINS_PAGE));
+            Map.entry("bakery", MARGINS_PAGE),
+            // V128: today's leftovers, stock expiring this week, the week's waste and markdown hints.
+            Map.entry("waste", WASTE_PAGE));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");
@@ -417,6 +424,7 @@ public final class ReadAccess {
         pages.put("/pos", POS_PAGE);
         pages.put("/bake-plan", BAKE_PLAN_PAGE);
         pages.put("/margins", MARGINS_PAGE);
+        pages.put("/waste", WASTE_PAGE);
         return Map.copyOf(pages);
     }
 
