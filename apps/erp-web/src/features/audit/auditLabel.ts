@@ -525,6 +525,20 @@ const LABELS: Record<string, string> = {
   POS_TRANSFER_VERIFIED: 'POS bank transfer verified',
   POS_TRANSFER_REJECTED: 'POS bank transfer rejected',
   POS_TRANSFER_EXPIRED: 'POS bank transfer expired',
+  // Payments: PayHere links, LankaQR and card settlement (V127).
+  PAYMENT_SETTINGS_SAVED: 'Payment settings saved',
+  POS_REGISTER_TENDERS_SAVED: 'Register payment methods saved',
+  PAYMENT_LINK_ISSUED: 'Payment link issued',
+  PAYMENT_LINK_RENEWED: 'Payment link renewed',
+  PAYMENT_LINK_CANCELLED: 'Payment link cancelled',
+  PAYMENT_PENDING: 'Online payment pending at the provider',
+  PAYMENT_SUCCEEDED: 'Online payment received',
+  PAYMENT_FAILED: 'Online payment failed',
+  PAYMENT_NOTIFICATION_REJECTED: 'Payment notification rejected',
+  PAYMENT_CHARGEBACK: 'Payment charge-back flagged',
+  PAYMENT_REFUND_RECORDED: 'Online payment refund recorded',
+  PAYMENT_PAYOUT_RECORDED: 'Provider payout recorded',
+  POS_CARD_SETTLEMENT_RECORDED: 'Card terminal batch recorded',
   // Serial numbers and warranty (V112).
   ITEM_SERIAL_SETTINGS_UPDATED: 'Serial tracking and warranty terms updated',
   SERIALS_REGISTERED: 'Serial numbers registered on a lot',
@@ -571,6 +585,12 @@ const LABELS: Record<string, string> = {
   MARGINS_RECOMPUTED: 'Recipe margins recomputed',
   MARGIN_ALERT_RAISED: 'Margin fell below target',
   MARGIN_ALERT_RESOLVED: 'Margin back on target',
+  // V128 waste and expiry control.
+  WASTE_RECORDED: 'Leftovers recorded',
+  WASTE_HISTORY_IMPORTED: 'Earlier waste book imported',
+  MARKDOWN_RULE_SAVED: 'Markdown rule saved',
+  WASTE_SETTINGS_SAVED: 'Waste and expiry settings saved',
+  STOCK_EXPIRING: 'Stock expiring soon',
 };
 
 /** Fallback: a trailing bare verb (e.g. the `CANCEL` in `PO_CANCEL`) is shown in the past tense. */

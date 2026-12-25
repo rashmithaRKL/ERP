@@ -43,7 +43,10 @@ class CompanyScopeScanTest {
      * numbers and the import job's batch numbers). MB-28a: the subscription page's provider notices are workspace-level
      * (they read the audit trail of every company), and a timesheet counts a
      * person's shop-floor time on the shared work centers whichever company's order it was. The fiscal-year start month
-     * is one per workspace, so a closed or closing year of any company locks it.
+     * is one per workspace, so a closed or closing year of any company locks it. V127: payment and payout numbers and
+     * payout references are unique per workspace, so their availability checks read every company; a provider
+     * notification and the signed-out payment page find a payment by its id or link token whatever company it belongs
+     * to (the notification then runs in the payment's company).
      */
     private static final Map<String, Integer> TENANT_WIDE = Map.ofEntries(
             Map.entry("admin/ImportService.java|import_batches", 1),
@@ -57,6 +60,9 @@ class CompanyScopeScanTest {
             Map.entry("manufacturing/OperationService.java|mo_operation_time_logs", 1),
             Map.entry("manufacturing/OperationService.java|mo_operations", 1),
             Map.entry("operator/SubscriptionStateSections.java|audit_events", 1),
+            Map.entry("payments/PaymentIntents.java|payment_intents", 2),
+            Map.entry("payments/PaymentIntents.java|payment_payouts", 1),
+            Map.entry("payments/PublicPayments.java|payment_intents", 1),
             Map.entry("performance/OeeEngine.java|manufacturing_orders", 3),
             Map.entry("performance/OeeEngine.java|mo_operation_reports", 1),
             Map.entry("performance/OeeEngine.java|mo_operation_time_logs", 1),

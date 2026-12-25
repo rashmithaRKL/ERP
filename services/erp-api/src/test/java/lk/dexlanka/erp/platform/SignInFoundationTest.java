@@ -1,6 +1,7 @@
 package lk.dexlanka.erp.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -430,6 +431,41 @@ class SignInFoundationTest extends IntegrationTestBase {
                         "SELECT count(*) FROM person_tokens WHERE person_id=? AND purpose='PASSWORD_RESET'",
                         personOf(user)))
                 .isEqualTo(3);
+    }
+
+    @Test
+    void aLegacyAddressChangeMovesTheSignInUnlessAnotherWorkspaceUsesIt() throws Exception {
+        var tenant = createTenant("Address change").id();
+        var user = createUser(tenant, "SALES", PASSWORD);
+        String person = personOf(user);
+        update("UPDATE persons SET email_verified_at=now() WHERE id=?", person);
+        requestReset(user.email()).andExpect(status().isAccepted());
+        String moved = "moved-" + id().substring(0, 8) + "@example.test";
+
+        // The demo client's rename writes users.email the old way: the person's address follows.
+        update("UPDATE users SET email=? WHERE tenant_id=? AND id=?", moved, tenant, user.id());
+        var p = row("SELECT email,email_verified_at FROM persons WHERE id=?", person);
+        assertThat(p.get("email")).isEqualTo(moved);
+        assertThat(p.get("email_verified_at")).isNull();
+        assertThat(count(
+                        "SELECT count(*) FROM person_tokens WHERE person_id=? AND used_at IS NULL AND revoked_at IS NULL",
+                        person))
+                .isZero();
+        loginAttempt(moved, PASSWORD).andExpect(status().isOk());
+        loginAttempt(user.email(), PASSWORD).andExpect(status().isUnauthorized());
+
+        // Once another workspace uses the same sign-in, this workspace cannot move it.
+        join(person, createTenant("Address change B").id(), "VIEWER");
+        assertThatThrownBy(() -> update(
+                        "UPDATE users SET email=? WHERE tenant_id=? AND id=?",
+                        "elsewhere@example.test",
+                        tenant,
+                        user.id()))
+                .hasMessageContaining("also used in another workspace");
+        assertThat(row("SELECT email FROM persons WHERE id=?", person).get("email"))
+                .isEqualTo(moved);
+        assertThat(count("SELECT count(*) FROM users WHERE person_id=? AND email<>?", person, moved))
+                .isZero();
     }
 
     @Test

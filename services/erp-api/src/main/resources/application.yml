@@ -76,6 +76,19 @@ app:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}
     required-for-admins: ${MFA_REQUIRED_FOR_ADMINS:true}
+  # V127 payments (docs/security/PAYMENTS.md). Secrets only from the environment; never logged or returned. Without a
+  # merchant id and secret PayHere stays "not configured" (the local demo then simulates its sandbox).
+  payments:
+    payhere:
+      merchant-id: ${PAYHERE_MERCHANT_ID:}
+      merchant-secret: ${PAYHERE_MERCHANT_SECRET:}
+      # sandbox or live; anything else is "not configured".
+      mode: ${PAYHERE_MODE:sandbox}
+    # The web app's public address for payment links and the notify URL (https://erp.example.lk); blank = the address
+    # of the request that issued the link.
+    public-url: ${PUBLIC_URL:}
+    # base64 of 32 random bytes for payment link tokens; blank = derived from MFA_ENCRYPTION_KEY.
+    link-key: ${PAYMENT_LINK_KEY:}
   # V36 licensing, secure defaults (lk.dexlanka.erp.licensing.LicensingSettings; docs/deployment/OPERATIONS.md).
   licensing:
     enforce: true

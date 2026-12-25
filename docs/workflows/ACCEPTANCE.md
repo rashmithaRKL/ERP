@@ -1234,14 +1234,15 @@ The screens are built on `v116-cod-web`; until it merges, each step can be check
 6. After upgrading a database that already had transfers of dated lots, **Administration → Audit trail** shows one *Lot expiry dates restored* entry per workspace (none when nothing needed repair).
 
 
-## CakeRBakers sample client acceptance (demo profile)
+## Choice Of Collection sample client acceptance (demo profile)
 
 A separate demo workspace for showing a bakery client (`pos.CakeRBakersDemoSeed`, `DemoSeed.ORDER + 1200`). The sign-in
-page lists its three accounts under the heading *CakeRBakers (sample client workspace)*.
+page lists its three accounts under the heading *Choice Of Collection (sample client workspace)*.
 
-1. Sign in as `owner@cakerbakers.demo` / `CakeR-Owner-2026`. The header reads CakeRBakers with the caramel accent; the
+1. Sign in as `owner@choiceofcollection.demo` / `CakeR-Owner-2026`. The header reads Choice Of Collection with the caramel accent; the
    navigation shows only Overview, Inventory, Quality control (Inventory's lot release), Products & materials,
-   Accounting, Receivables, Payables, Point of sale, Bake plan, Recipe margins (V125) and Settings (no Manufacturing,
+   Accounting, Receivables, Payables, Point of sale, Bake plan, Recipe margins (V125), Waste & expiry (V128) and
+   Settings (no Manufacturing,
    Sales, Purchasing, Traceability,
    Maintenance, Scheduling, Analytics or Workforce).
    `GET /api/manufacturing/orders` answers 403 `MODULE_NOT_ENTITLED`.
@@ -1250,12 +1251,43 @@ page lists its three accounts under the heading *CakeRBakers (sample client work
 3. Point of sale back office: registers *Front counter* and *Cake counter*, the price book with 33 products, two
    couriers, today's closed morning shift and open afternoon shift. The cake calendar shows four cakes this week (one in
    production, one ready, one scheduled, one wedding cake not yet scheduled) and two reservations.
-4. Sign in as `cashier@cakerbakers.demo` / `CakeR-Cashier-2026` on *Front counter*: sell with cash, card (the demo
+4. Sign in as `cashier@choiceofcollection.demo` / `CakeR-Cashier-2026` on *Front counter*: sell with cash, card (the demo
    terminal's approve button appears) and bank transfer / QR (the till shows the reference). An approval asks for the
    owner's supervisor PIN **560731** (demo only; cashiers have no PIN of their own).
-5. Sign in as `accounts@cakerbakers.demo` / `CakeR-Accounts-2026` (FINANCE): of today's two bank-transfer sales one is
+5. Sign in as `accounts@choiceofcollection.demo` / `CakeR-Accounts-2026` (FINANCE): of today's two bank-transfer sales one is
    verified against the imported credit and one is pending; the daily reconciliation for today flags nothing.
 6. The demo workspace and its personas still sign in as before.
+
+## Payments acceptance (V127, Phase B4)
+
+On the Choice Of Collection demo (after the API restart that applies V127). PayHere runs its **simulated sandbox** (no
+credentials in the demo; no call leaves the machine). Every amount below is fictional.
+
+1. Sign in as `owner@choiceofcollection.demo`. Administration → **Payments**: the provider card reads PayHere, *Demo sandbox
+   (simulated)*, merchant `****DBOX`; no secret field exists. Payment links are on with a 50% deposit and 72 hours;
+   LankaQR is on with the *LankaQR* method and the merchant data *Choice Of Collection*, *Nugegoda*, 5462. Clear the
+   merchant ID: *Save* is refused with the reason. Each register lists its payment methods (none ticked = all).
+2. Point of sale → **Online payments**: the custom cake's deposit (`Order deposit PU-…`, *Paid*, VISA) with its
+   history (*Link sent* by the owner, then *Paid* from PayHere's notification) and the LankaQR sale (*Pending*).
+   Filter *Needs attention*: empty. Point of sale → **Pickups**: that cake shows its advance; the other open orders
+   without an advance show **Pay deposit online**.
+3. Press **Pay deposit online** on another open order: a link `/pay#…` and *Copy link* appear. Open it in a private
+   window (no sign-in): the page shows Choice Of Collection, the order, the amount and *Test payment*; press **Simulate a
+   successful payment**. Back in Online payments the new payment is *Paid*; the order now has its advance. Open the link
+   again: *This payment has been received*. Change one character of the token: *not valid*.
+4. Accounting → **Reconciliation** for today: `ONLINE_PAYMENTS_UNSETTLED` lists the paid deposits against
+   `ONLINE_PAYMENT_CLEARING` and is not flagged. As `accounts@choiceofcollection.demo` (FINANCE), Online payments → **Record
+   payout** for the deposits with a net a little below their total: the fees appear in `PAYMENT_PROVIDER_FEES` and the
+   line clears.
+5. Sign in as `cashier@choiceofcollection.demo` on *Front counter*: sell with **LankaQR**. The checkout shows the QR code for
+   the amount; *Complete sale* stays off until the reference is typed and **Paid** is ticked. Scan the code with a
+   phone's QR reader: the text begins `000201010212` and ends with `6304` and four hex digits (a banking app refuses
+   the fictional merchant). Pay by card choosing *Visa* and terminal `TID1`: the receipt keeps both.
+6. As FINANCE, verify the LankaQR transfer against the statement (V118): the payment turns *Paid* in Online payments.
+7. Point of sale → **Card settlements**: yesterday's batch for *Front counter* reads *Matched*. Record today's batch with
+   a total one rupee off: a note is required; Reconciliation flags `POS_CARD_SETTLEMENT`. Record a recount with the
+   right total: the earlier record shows *Recounted* and the flag clears.
+8. Check the dark theme and a phone-width frame of the pay page, Online payments and Administration → Payments.
 
 ## Companies and memberships browser acceptance (MB-28a)
 
@@ -1264,7 +1296,7 @@ existing data and the empty demo company `EXPORT` ("DexLanka Exports (demo)"); t
 accountant (Sanduni Rajapaksa) are members of both.
 
 1. Sign in as the planner (Dilini Fernando): there is no company switcher in the top bar (one membership), every page
-   shows the same data as before V121. CakeRBakers stays single-company: its owner sees no switcher and
+   shows the same data as before V121. Choice Of Collection stays single-company: its owner sees no switcher and
    Administration → Companies lists `MAIN` only.
 2. Switch to the administrator. The top bar shows the **Company** switcher on `MAIN · …`. Open Sales and note an order
    number, then open Administration → **Companies**: two companies, `MAIN` (Primary company) and `EXPORT`, both
@@ -1288,14 +1320,14 @@ accountant (Sanduni Rajapaksa) are members of both.
 7. Check the dark theme, a phone-width frame and the installed iOS and Android app styles: the switcher shrinks, sits
    in the iOS toolbar capsule without its own border, and the top bar does not scroll sideways.
 
-## Bake plan and recipe margins browser acceptance (V125, CakeRBakers)
+## Bake plan and recipe margins browser acceptance (V125, Choice Of Collection)
 
-After the API restart that applies V125, the CakeRBakers demo has 26 recipes (cakes, bread, short eats, pastries and
+After the API restart that applies V125, the Choice Of Collection demo has 26 recipes (cakes, bread, short eats, pastries and
 cake-order products) over 25 baking ingredients and 4 sub-recipes, 56 days of earlier sales, a Poya day five days ahead
 (×1.3), the plans of the last seven days, a gateaux category target of 40% and one margin alert: mackerel went up to
 Rs. 2,000/kg, so the fish bun is below its 25% target.
 
-1. Sign in as `owner@cakerbakers.demo`. The Business overview's quick links show *Tomorrow's bake: N products · …* and
+1. Sign in as `owner@choiceofcollection.demo`. The Business overview's quick links show *Tomorrow's bake: N products · …* and
    *1 product below target margin*; the Attention Center lists the fish bun's alert with the mackerel price as its
    cause. The sidebar has **Bake plan** and **Recipe margins** after Point of sale.
 2. **Bake plan → Plan** (tomorrow): products grouped by section, each with its suggested quantity and a reason such as
@@ -1318,18 +1350,48 @@ Rs. 2,000/kg, so the fish bun is below its 25% target.
    directly or through a sub-recipe, are costed again, and any that fall below target raise an alert. **What if**:
    flour at Rs. 260/kg lists every product using it with its new margin and a suggested price rounded to Rs. 5 or 10;
    **Targets by category** sets gateaux to 45% and the gateaux margins are judged against it.
-7. Sign in as `accounts@cakerbakers.demo` (FINANCE): Recipe margins opens (prices can be recorded); Bake plan is not
+7. Sign in as `accounts@choiceofcollection.demo` (FINANCE): Recipe margins opens (prices can be recorded); Bake plan is not
    in the navigation. The cashier sees neither.
 8. Check the dark theme and a phone-width frame: the plan lines fold into cards with the reason under the product and
    the quantity box still reachable.
+
+## Waste and expiry browser acceptance (V128, Choice Of Collection)
+
+After the API restart that applies V128, the Choice Of Collection demo has four weeks of waste history (bread and short eats
+3–8% of what was made, cakes 1–3%, a bad Poya day at about a quarter), an evening markdown on bread and short eats
+(30% from 18:00 to 21:30), a day-old rule on cakes (40%, one more day), a chilled delivery expiring this week (milk,
+cream and cream cheese, Rs. 8,880 at cost; eggs outside the window) and this morning's dropped tray already wasted.
+
+1. Sign in as `owner@choiceofcollection.demo`. The Business overview shows **Expiring this week: Rs. 8,880** (3 lots); the
+   Attention Center lists the expiring lots, soonest first, and after 17:00 the leftovers to record and any
+   "consider a markdown" hints. The sidebar has **Waste & expiry** after Recipe margins.
+2. **Waste & expiry → Leftovers**: today's lots on their last day at the shop, each with its cost. Fish buns default to
+   Waste (Expired), cake slices to *Mark down −40% to tomorrow*. Waste part of a cake lot first, choose a reason, and
+   **Record leftovers**: the summary shows what was wasted; Inventory shows the wasted stock gone and the carried lot
+   expiring tomorrow; Accounting → Journals shows Dr Waste and shrinkage / Cr inventory at cost. Recording the same lot
+   again is refused.
+3. **Point of sale** after 18:00: a fish bun line shows *Evening bread −30%* under its name and the total is 30% less;
+   a 10% discount on top needs no supervisor, 15% does. A carried-over cake slice sells at 40% off ("Day-old −40%").
+   Take the till offline: the same markdowns apply, and after sync the sale imports without a discount review.
+4. **Markdowns**: the two rules with their windows and the markdowns given at the till this week; as the owner add a
+   rule for one product, edit it, and switch it off. Two active rules of a kind for the same target are refused.
+5. **Expiring**: milk (2 days), cream (3) and cream cheese (5) with their value; **Check now** raises nothing new (one
+   alert per lot). Administration → Notifications → Test inbox has the owner's *Stock expiring* message listing them.
+6. **Waste report**: the last 28 days by day with the Poya day the worst, waste % against what was sold, the reasons
+   (donated on Sundays), the products with the most money lost; switch to week and month; **Export CSV** downloads
+   every wasted line.
+7. **Bake plan → Plan vs sold** shows what was wasted each day; the Poya day is not counted as a sell-out.
+8. Sign in as `accounts@choiceofcollection.demo` (FINANCE): Waste & expiry opens on the report (no Leftovers tab, read-only
+   rules and settings). The cashier does not see the page. Check the dark theme and a phone-width frame: the leftover
+   rows and the expiring list fold into one column.
 
 ## Notifications browser acceptance (V124)
 
 The demo sends nothing outside the computer: every channel uses the development provider, and what it "delivers"
 appears in Administration → Notifications → Test inbox.
 
-1. Sign in as the CakeRBakers owner (`owner@cakerbakers.demo`) and open Settings → Notifications. Setup shows SMS,
-   WhatsApp and E-mail as *Test inbox*, the shop name *CakeRBakers*, the owner's mobile `+94771230000`, the summary at
+1. Sign in as the Choice Of Collection owner (`owner@choiceofcollection.demo`) and open Settings → Notifications. Setup shows SMS,
+   WhatsApp and E-mail as *Test inbox*, the shop name *Choice Of Collection*, the owner's mobile `+94771230000`, the summary at
    21:00 and the switched-on events. No password, key or token appears anywhere on the page.
 2. Test inbox lists the seeded messages: a cake order confirmation, "your cake … is ready for pickup" by SMS and by
    WhatsApp, and yesterday's end-of-day summary by SMS and e-mail. Delivery log shows them as *Sent* with masked numbers

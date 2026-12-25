@@ -281,7 +281,7 @@ class DemoAccountsTest extends IntegrationTestBase {
         mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
         long version = ((Number) row(userRow, admin.id()).get("session_version")).longValue();
 
-        // The default (only the CakeRBakers owner): the next start disables it on this existing database.
+        // The default (only the Choice Of Collection owner): the next start disables it on this existing database.
         var shared = new DemoAccounts(s, passwords);
         shared.apply("no-such-operator", tenant, admin.id());
         var disabled = row(userRow, admin.id());

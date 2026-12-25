@@ -4,12 +4,12 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 841,
-    "permissions": 625,
-    "read": 63,
-    "action": 443,
-    "state": 50,
-    "page": 28,
+    "endpoints": 875,
+    "permissions": 649,
+    "read": 67,
+    "action": 461,
+    "state": 51,
+    "page": 29,
     "field": 4,
     "approval": 7,
     "platform": 30
@@ -145,7 +145,7 @@
     "description": "Point of sale → Till",
     "modules": [ "POS" ],
     "roles": [ "ADMIN", "SALES", "CASHIER" ],
-    "source": "ReadAccess.RULES [/api/pos/till, /api/pos/catalog, /api/pos/scan, /api/pos/approvers, /api/pos/lookup, /api/pos/pickups, /api/pos/pickups/*, /api/pos/customers, /api/pos/insights/*, /api/pos/bank-transfer-methods, /api/pos/offline/pack]",
+    "source": "ReadAccess.RULES [/api/pos/till, /api/pos/catalog, /api/pos/scan, /api/pos/approvers, /api/pos/lookup, /api/pos/pickups, /api/pos/pickups/*, /api/pos/customers, /api/pos/insights/*, /api/pos/bank-transfer-methods, /api/pos/offline/pack, /api/pos/lankaqr]",
     "endpoints": [ {
       "method": "GET",
       "path": "/api/pos/approvers",
@@ -218,6 +218,19 @@
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
       } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/lankaqr",
+      "handler": "PaymentsController#lankaqr",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentsQuery#lankaqr",
+        "roles": [ "CASHIER", "SALES" ],
+        "detail": "allow(\"SALES\", \"CASHIER\")"
+      } ],
+      "roleLogic": [ "PaymentsQuery#lankaqr" ]
     }, {
       "method": "GET",
       "path": "/api/pos/lookup",
@@ -504,6 +517,30 @@
     "source": "ReadAccess.RULES [/api/pos/**]",
     "endpoints": [ {
       "method": "GET",
+      "path": "/api/pos/card-settlements",
+      "handler": "PaymentsController#cardSettlements",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CardSettlements#list",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(ROLES)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/card-settlements/preview",
+      "handler": "PaymentsController#cardPreview",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CardSettlements#preview",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(ROLES)"
+      } ]
+    }, {
+      "method": "GET",
       "path": "/api/pos/cod-remittances",
       "handler": "CodDeliveryController#remittances",
       "module": "POS",
@@ -672,6 +709,79 @@
         "roles": [ "FINANCE", "SALES" ],
         "detail": "allow(PosAccess.BACK_OFFICE)"
       } ]
+    } ]
+  }, {
+    "id": "payments.settings.read",
+    "kind": "read",
+    "description": "Administration → Payments (V127)",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/payments/settings]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/payments/settings",
+      "handler": "PaymentsController#settings",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentSettings#view",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "payments.payouts.read",
+    "kind": "read",
+    "description": "Point of sale → Online payments → Payouts (V127)",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/payments/payouts]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/payments/payouts",
+      "handler": "PaymentsController#payouts",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentsQuery#payouts",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "payments.intents.read",
+    "kind": "read",
+    "description": "Point of sale → Online payments (V127)",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/payments/intents, /api/payments/intents/*]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/payments/intents",
+      "handler": "PaymentsController#list",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentsQuery#list",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/payments/intents/{id}",
+      "handler": "PaymentsController#get",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentsQuery#get",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(READERS)"
+      } ],
+      "roleLogic": [ "PaymentsQuery#get" ]
     } ]
   }, {
     "id": "admin.periods.read",
@@ -3956,6 +4066,124 @@
       "handler": "BakeryController#results",
       "module": "INVENTORY",
       "access": "workspace"
+    } ]
+  }, {
+    "id": "waste.read",
+    "kind": "read",
+    "description": "Waste and expiry (V128)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/waste/**]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/waste/expiry",
+      "handler": "WasteController#expiry",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#expiry",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/leftovers",
+      "handler": "WasteController#leftovers",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#leftovers",
+        "roles": [ "SALES" ],
+        "detail": "allow(SHOP)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/markdowns",
+      "handler": "WasteController#rules",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#rules",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/records",
+      "handler": "WasteController#records",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#records",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/records/{id}",
+      "handler": "WasteController#record",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#record",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/report",
+      "handler": "WasteController#report",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#report",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/report/export",
+      "handler": "WasteController#export",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#reportCsv",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/settings",
+      "handler": "WasteController#settings",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#settings",
+        "roles": [ "FINANCE", "PLANNER", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/waste/suggestions",
+      "handler": "WasteController#suggestions",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteQuery#suggestions",
+        "roles": [ "SALES" ],
+        "detail": "allow(SHOP)"
+      } ],
+      "roles": [ "ADMIN", "SALES" ]
     } ]
   }, {
     "id": "workforce.timesheets.read",
@@ -9344,6 +9572,172 @@
       } ]
     } ]
   }, {
+    "id": "payments.deposit_links.create",
+    "kind": "action",
+    "description": "POST /api/payments/deposit-links",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/deposit-links",
+      "handler": "PaymentsController#depositLink",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentIntents#depositLink",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(LINK_ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "payments.intents.cancel",
+    "kind": "action",
+    "description": "POST /api/payments/intents/{id}/cancel",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/intents/{id}/cancel",
+      "handler": "PaymentsController#cancel",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentIntents#cancel",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(LINK_ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "payments.intents.refund.create",
+    "kind": "action",
+    "description": "POST /api/payments/intents/{id}/refund",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/intents/{id}/refund",
+      "handler": "PaymentsController#refund",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentIntents#refund",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "payments.intents.renew.create",
+    "kind": "action",
+    "description": "POST /api/payments/intents/{id}/renew",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/intents/{id}/renew",
+      "handler": "PaymentsController#renew",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentIntents#renew",
+        "roles": [ "CASHIER", "FINANCE", "SALES" ],
+        "detail": "allow(LINK_ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "payments.invoice_links.create",
+    "kind": "action",
+    "description": "POST /api/payments/invoice-links",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/invoice-links",
+      "handler": "PaymentsController#invoiceLink",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentIntents#invoiceLink",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(INVOICE_ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "payments.payouts.create",
+    "kind": "action",
+    "description": "POST /api/payments/payouts",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/payouts",
+      "handler": "PaymentsController#payout",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "PaymentIntents#payout",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "payments.registers.methods.create",
+    "kind": "action",
+    "description": "POST /api/payments/registers/{registerId}/methods",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/registers/{registerId}/methods",
+      "handler": "PaymentsController#registerMethods",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "PaymentSettings#registerMethods",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "payments.settings.update",
+    "kind": "action",
+    "description": "POST /api/payments/settings",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/payments/settings",
+      "handler": "PaymentsController#saveSettings",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "PaymentSettings#save",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
     "id": "performance.close",
     "kind": "action",
     "description": "POST /api/performance/close",
@@ -9382,6 +9776,27 @@
         "kind": "admin-only",
         "at": "PosOverrideService#unlock",
         "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "pos.card_settlements.create",
+    "kind": "action",
+    "description": "POST /api/pos/card-settlements",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/card-settlements",
+      "handler": "PaymentsController#recordCardSettlement",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CardSettlements#record",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(ROLES)"
       } ]
     } ]
   }, {
@@ -10387,6 +10802,51 @@
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
       } ]
+    } ]
+  }, {
+    "id": "public.payments.payhere.notify",
+    "kind": "action",
+    "description": "POST /api/public/payments/payhere/notify",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/payments/payhere/notify",
+      "handler": "PaymentsController#notify",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "public.payments.simulate.create",
+    "kind": "action",
+    "description": "POST /api/public/payments/simulate",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/payments/simulate",
+      "handler": "PaymentsController#simulate",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "public.payments.view.create",
+    "kind": "action",
+    "description": "POST /api/public/payments/view",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/payments/view",
+      "handler": "PaymentsController#view",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
     } ]
   }, {
     "id": "purchases.approve",
@@ -12908,6 +13368,128 @@
       "roleLogic": [ "CatalogService#user" ]
     } ]
   }, {
+    "id": "waste.expiry.scan.create",
+    "kind": "action",
+    "description": "POST /api/waste/expiry/scan",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/expiry/scan",
+      "handler": "WasteController#scan",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteService#scan",
+        "roles": [ "SALES" ],
+        "detail": "allow(WasteQuery.SHOP)"
+      } ]
+    } ]
+  }, {
+    "id": "waste.history.create",
+    "kind": "action",
+    "description": "POST /api/waste/history",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/history",
+      "handler": "WasteController#history",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#history",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "waste.leftovers.create",
+    "kind": "action",
+    "description": "POST /api/waste/leftovers",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/leftovers",
+      "handler": "WasteController#recordLeftovers",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WasteService#leftovers",
+        "roles": [ "SALES" ],
+        "detail": "allow(WasteQuery.SHOP)"
+      } ]
+    } ]
+  }, {
+    "id": "waste.markdowns.create",
+    "kind": "action",
+    "description": "POST /api/waste/markdowns",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/markdowns",
+      "handler": "WasteController#createRule",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#createRule",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "waste.markdowns.update",
+    "kind": "action",
+    "description": "POST /api/waste/markdowns/{id}",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/markdowns/{id}",
+      "handler": "WasteController#updateRule",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#updateRule",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "waste.settings.update",
+    "kind": "action",
+    "description": "POST /api/waste/settings",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/waste/settings",
+      "handler": "WasteController#saveSettings",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "WasteService#saveSettings",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
     "id": "workforce.attendance.clock_in",
     "kind": "action",
     "description": "POST /api/workforce/attendance/clock-in",
@@ -13797,6 +14379,14 @@
     "source": "ReadAccess.STATE",
     "stateKey": "warehouses"
   }, {
+    "id": "state.waste.read",
+    "kind": "state",
+    "description": "/api/state section waste",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "waste"
+  }, {
     "id": "state.workforce.read",
     "kind": "state",
     "description": "/api/state section workforce",
@@ -14056,6 +14646,14 @@
     "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
     "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
     "path": "/margins"
+  }, {
+    "id": "page.waste.open",
+    "kind": "page",
+    "description": "Open Waste & expiry (/waste)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/waste"
   }, {
     "id": "page.payables.open",
     "kind": "page",
@@ -14765,6 +15363,12 @@
       "path": "/api/telemetry/observations",
       "roles": [ "ADMIN" ],
       "when": [ "machineId == null" ]
+    }, {
+      "path": "/api/waste/leftovers",
+      "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/waste/suggestions",
+      "roles": [ "ADMIN", "SALES" ]
     } ],
     "pageMismatches": [ ]
   }

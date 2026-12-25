@@ -28,7 +28,7 @@ class TenantContextUsageTest {
             Map.entry("platform/Persons.java", "MB-2a: a person's memberships, each in its own workspace"),
             Map.entry("platform/PasswordRecovery.java", "MB-2b: reset links, through the person's memberships"),
             Map.entry("platform/Invitations.java", "MB-2b: an invitation link's workspace"),
-            Map.entry("platform/InvitationDemoSeed.java", "demo seed: the CakeRBakers workspace"),
+            Map.entry("platform/InvitationDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
             Map.entry("platform/SecurityEvents.java", "sign-in events: the account's workspace"),
             Map.entry("platform/AccountActivation.java", "activation links: the link's workspace; operator issue"),
             Map.entry("platform/TenantSetup.java", "a new workspace's own rows"),
@@ -43,13 +43,20 @@ class TenantContextUsageTest {
             Map.entry("licensing/OnlineValidator.java", "scheduler and queued check: per company"),
             Map.entry("pos/PosPickupExpiryJob.java", "scheduler: per workspace with overdue pickups"),
             Map.entry("demo/DemoSeed.java", "demo seed: the demo and first-start workspaces"),
-            Map.entry("pos/CakeRBakersDemoSeed.java", "demo seed: the CakeRBakers workspace"),
-            Map.entry("pos/CakeRBakersImageSeed.java", "demo seed: the CakeRBakers workspace"),
-            Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the CakeRBakers workspace"),
-            Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the CakeRBakers workspace"),
-            Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the CakeRBakers bake plan and recipes"),
+            Map.entry("pos/CakeRBakersDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
+            Map.entry("pos/CakeRBakersImageSeed.java", "demo seed: the Choice Of Collection workspace"),
+            Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
+            Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the Choice Of Collection workspace"),
+            Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the Choice Of Collection bake plan and recipes"),
+            Map.entry("waste/WasteDemoSeed.java", "demo seed: the Choice Of Collection waste book and markdowns"),
             Map.entry("pos/ShopServerEdgeService.java", "V126 shop server: the workspace its credential or code names"),
-            Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the CakeRBakers workspace"));
+            Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the Choice Of Collection workspace"),
+            Map.entry("pos/CakeRBakersPaymentsDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
+            Map.entry("pos/CakeRBakersRename.java", "demo start: renaming the sample client's rows"),
+            Map.entry(
+                    "payments/PaymentNotifications.java",
+                    "PayHere notify: the order's workspace (after its signature)"),
+            Map.entry("payments/PublicPayments.java", "payment page: the link's workspace"));
 
     /** Files whose methods take a {@code @WorkspaceId} parameter: platform operator commands on one workspace. */
     static final Set<String> OPERATOR_WORKSPACE_METHODS = Set.of(
@@ -105,7 +112,9 @@ class TenantContextUsageTest {
                     migrations.put(file.getFileName().toString(), text);
             }
         }
-        assertThat(migrations.keySet()).containsExactly("V120__row_level_security.sql", "V129__persons_sign_in.sql");
+        // V127 and V129 add reviewed lookups of the same shape (RLS.md, definer functions).
+        assertThat(migrations.keySet())
+                .containsExactly("V120__row_level_security.sql", "V127__payments.sql", "V129__persons_sign_in.sql");
         for (String text : migrations.values()) {
             // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
             assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")

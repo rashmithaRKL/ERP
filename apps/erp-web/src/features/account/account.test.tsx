@@ -11,8 +11,8 @@ import { SessionRow } from './AccountSecurity';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 const invitation: InvitationDetails = {
-  workspaceName: 'CakeRBakers',
-  email: 'assistant@cakerbakers.demo',
+  workspaceName: 'Choice Of Collection',
+  email: 'assistant@choiceofcollection.demo',
   name: 'Shop assistant',
   role: 'SALES',
   expiresAt: '2026-12-31T04:30:00Z',
@@ -39,7 +39,7 @@ const session = (over: Partial<SignInSession> = {}): SignInSession => ({
   browser: 'Brave',
   place: 'Colombo',
   address: '10.0.0.4',
-  workspace: 'CakeRBakers',
+  workspace: 'Choice Of Collection',
   method: 'PASSWORD',
   signedInAt: '2026-12-25T03:00:00Z',
   lastActiveAt: '2026-12-25T04:00:00Z',
@@ -84,11 +84,11 @@ describe('account links', () => {
   it('shows the account and the new-password fields for a usable reset link', () => {
     const html = view('reset', {
       name: 'reset',
-      email: 'owner@cakerbakers.demo',
+      email: 'owner@choiceofcollection.demo',
       expiresAt: invitation.expiresAt,
     });
     expect(html).toContain('Choose a new password');
-    expect(html).toContain('owner@cakerbakers.demo');
+    expect(html).toContain('owner@choiceofcollection.demo');
     expect(html).toContain('name="newPassword"');
     expect(html).toContain('name="confirmPassword"');
     expect(html).not.toContain('currentPassword');
@@ -102,7 +102,7 @@ describe('account links', () => {
 
   it('lets a new person choose a name and password to join', () => {
     const html = view('invite', { name: 'invite', details: invitation });
-    expect(html).toContain('Join CakeRBakers');
+    expect(html).toContain('Join Choice Of Collection');
     expect(html).toContain('Sales');
     expect(html).toContain('name="name"');
     expect(html).toContain('value="Shop assistant"');
@@ -159,20 +159,20 @@ describe('signed-in devices and workspaces', () => {
     const base = {
       id: 'u',
       name: 'Owner',
-      email: 'owner@cakerbakers.demo',
+      email: 'owner@choiceofcollection.demo',
       role: 'ADMIN',
       tenant: { id: 'a' },
     };
     const one = {
       ...base,
-      workspaces: [{ id: 'a', name: 'CakeRBakers', role: 'ADMIN', current: true }],
+      workspaces: [{ id: 'a', name: 'Choice Of Collection', role: 'ADMIN', current: true }],
     } as User;
     expect(otherWorkspaces(one)).toEqual([]);
     expect(renderToStaticMarkup(<WorkspaceSwitcher user={one} notify={() => {}} />)).toBe('');
     const two = {
       ...base,
       workspaces: [
-        { id: 'a', name: 'CakeRBakers', role: 'ADMIN', current: true },
+        { id: 'a', name: 'Choice Of Collection', role: 'ADMIN', current: true },
         { id: 'b', name: 'Second shop', role: 'CASHIER', current: false },
       ],
     } as User;

@@ -25,6 +25,9 @@ const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
 const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 const ActivationPage = lazy(() => import('../pages/ActivationPage'));
 const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage'));
+// V127: a customer's payment link (`/pay#<token>`), with or without a session.
+const PayPage = lazy(() => import('../pages/PayPage'));
+const PAY_PATH = '/pay';
 const OfflineTillApp = lazy(() =>
   import('../pages/PosPage').then((page) => ({ default: page.OfflineTillApp })),
 );
@@ -52,6 +55,7 @@ export default function App() {
   const pathname = useLocation().pathname;
   const linkPage = ACCOUNT_LINK_PATHS.includes(pathname);
   const activating = pathname === ACTIVATE_PATH || linkPage;
+  const paying = pathname === PAY_PATH;
   const [dark, setDark] = useState(() => readDevice('theme') === 'dark');
   const [switching, setSwitching] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -82,7 +86,7 @@ export default function App() {
     },
     retry: false,
     refetchOnWindowFocus: true,
-    enabled: !activating,
+    enabled: !activating && !paying,
   });
   const user = userQuery.data;
   const accent = user && user.kind !== 'OPERATOR' ? user.branding?.accentColor : null;
@@ -146,6 +150,14 @@ export default function App() {
     }
   }
 
+  if (paying)
+    return (
+      <PageErrorBoundary>
+        <Suspense fallback={<OpeningWorkspace />}>
+          <PayPage />
+        </Suspense>
+      </PageErrorBoundary>
+    );
   if (activating)
     return (
       <PageErrorBoundary>

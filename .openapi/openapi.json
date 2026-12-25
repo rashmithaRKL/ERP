@@ -26756,184 +26756,6 @@
         }
       }
     },
-    "/pos/shop-servers": {
-      "get": {
-        "summary": "V126 shop servers of the workspace (revoked last) with connectivity, last heartbeat, queue, version and last sync; ADMIN, SALES and FINANCE",
-        "responses": {
-          "200": {
-            "description": "`{items:[{id,name,site_id,site_name,status,connectivity,offline_since,last_heartbeat_at,queue_length,version,silent,update_required,last_sync}], min_version, silent_after_seconds}`"
-          },
-          "403": {
-            "description": "Role denied, or POS module not entitled (`MODULE_NOT_ENTITLED`)"
-          }
-        }
-      },
-      "post": {
-        "summary": "V126 create a shop server for a site (ADMIN); the answer carries the one-time pairing code (24 hours), shown once",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "name",
-                  "siteId"
-                ],
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "siteId": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The shop server with `pairing_code` (`dlsp1_\u2026`); a replay with the same key returns `pairing_code: null`"
-          },
-          "403": {
-            "description": "Not ADMIN"
-          },
-          "404": {
-            "description": "Site not found"
-          },
-          "409": {
-            "description": "The site already has a shop server, the name is taken, or idempotency conflict"
-          }
-        }
-      }
-    },
-    "/pos/shop-servers/{id}": {
-      "get": {
-        "summary": "V126 one shop server with its last 20 forwarding runs and the receipt blocks it holds",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The shop server with `syncs` and `blocks`"
-          },
-          "404": {
-            "description": "Not found"
-          }
-        }
-      }
-    },
-    "/pos/shop-servers/{id}/pairing-code": {
-      "post": {
-        "summary": "V126 a new one-time pairing code for a shop server not paired yet (ADMIN); the earlier code stops working",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [],
-                "properties": {
-                  "note": {
-                    "type": "string",
-                    "maxLength": 300
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The shop server with `pairing_code` (null on a replay)"
-          },
-          "409": {
-            "description": "Already paired or revoked"
-          }
-        }
-      }
-    },
-    "/pos/shop-servers/{id}/revoke": {
-      "post": {
-        "summary": "V126 revoke a shop server (ADMIN): its credential stops working at once and its receipt blocks are retired",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "reason"
-                ],
-                "properties": {
-                  "reason": {
-                    "type": "string",
-                    "maxLength": 300
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The shop server, with `queued_at_revoke` (sales it last reported waiting)"
-          },
-          "409": {
-            "description": "Already revoked"
-          }
-        }
-      }
-    },
     "/pos/scan": {
       "get": {
         "summary": "The register-priced entry of an item barcode or weight label",
@@ -27172,6 +26994,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "markdowns",
+            "in": "query",
+            "required": false,
+            "description": "V128: false prices without today's markdowns (a pickup booking); by default a walk-in line gets the owner's markdown inside its discount and carries `markdown {label, kind, amount, …}`",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           }
         ],
         "responses": {
@@ -27350,7 +27182,7 @@
                     "items": {
                       "type": "object"
                     },
-                    "description": "Payments for the remaining balance. A fully prepaid pickup can use an empty array."
+                    "description": "Payments for the remaining balance. A fully prepaid pickup can use an empty array. V127: a CARD tender may add cardBrand (VISA, MASTERCARD, AMEX, UNIONPAY, JCB, DISCOVER, DINERS, LANKAPAY, OTHER) and terminalId ([A-Za-z0-9_-]{1,20}); a register with a tender list refuses other methods."
                   }
                 }
               }
@@ -31980,6 +31812,539 @@
         }
       }
     },
+    "/waste/leftovers": {
+      "get": {
+        "summary": "The day's leftovers at the shop: lots whose last sellable day has come, with the day-old markdown each may take (V128)",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default today)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop (default the waste settings' shop)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{date, today, warehouse_id, warehouse_name, lines: [{lot_id, lot_number, item_id, sku, name, uom, category, made_on, expiry_date, shelf_life_days, last_day, quantity, on_hand, unit_cost, value, days_over, carried, markdown, can_keep, keep_until}], lots, units, value, records}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES, or the module is not in the plan"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record the leftovers: waste with a reason (at lot cost, Dr WASTE_EXPENSE), mark down for tomorrow or keep (V128, SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The waste record with its lines; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A lot not at the shop, not free or carried over twice, a carry-over that is not the whole rest, a day older than 7 days, or a closed period, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WasteLeftovers"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/records": {
+      "get": {
+        "summary": "Waste records between two dates (V128)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 27 days before to)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default today)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, items: [{id, number, kind, business_date, warehouse_id, warehouse_name, notes, waste_quantity, waste_value, markdown_quantity, kept_quantity, recorded_at, recorded_by_name}]}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/records/{id}": {
+      "get": {
+        "summary": "One waste record with its lines (V128)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record with `lines`"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/waste/history": {
+      "post": {
+        "summary": "Import a paper waste book: one IMPORTED record per day, nothing posted (V128, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{records, days, lines, value}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A day older than 400 days or in the future, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WasteHistory"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/markdowns": {
+      "get": {
+        "summary": "Markdown rules and the markdowns given at the till in the last 7 days (V128)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, name, kind, item_id, sku, item_name, category_id, category_name, percent, starts_at, ends_at, extra_days, active, version, updated_at, updated_by_name}], given: {lines, amount, units}}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a markdown rule (V128, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rule; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Another active rule of the kind covers the product or category, or the window ends before it starts, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownRule"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/markdowns/{id}": {
+      "post": {
+        "summary": "Change a markdown rule (send the current version) (V128, ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rule; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "The version moved, or another active rule of the kind covers the target, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownRule"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/suggestions": {
+      "get": {
+        "summary": "Consider-a-markdown hints: stock above what the weekday usually sells after now (V128)",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, active, items: [{item_id, sku, name, uom, stock, expected, surplus, rule, rule_active}]}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/expiry": {
+      "get": {
+        "summary": "Released stock past or inside its expiry alert window, soonest first (V128)",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Warehouse",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{default_days, categories, items: [{lot_id, lot_number, item_id, sku, name, uom, category, warehouse_name, expiry_date, quantity, reserved, value, alert_days, days_left}], totals: {lots, value, week_lots, week_value, expired_lots, expired_value}, alerts: {open, last_raised}}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/expiry/scan": {
+      "post": {
+        "summary": "Run the expiry scan now (also the 07:00 job WASTE_EXPIRY_SCAN): one alert per lot and date, STOCK_EXPIRING to the owner (V128, SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{date, raised, raised_value, cleared, open}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Nothing, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/waste/settings": {
+      "get": {
+        "summary": "Waste settings: shop, expiry windows, heavy-waste share and hint time (V128)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{warehouse_id, expiry_days, heavy_waste_pct, suggest_at, suggest_margin_pct, updated_at, shop_warehouse_id, categories: [{category_id, name, days}]}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save the waste settings (V128, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "An inactive warehouse or unknown category, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WasteSettings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/report": {
+      "get": {
+        "summary": "Waste by day, week or month: money lost, waste %, reasons, products and markdowns given (V128)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 27 days before to; up to a year)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default today)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "day, week or month (default day)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, group, warehouse_id, headline: {money_lost, waste_quantity, sold_quantity, waste_pct, previous_money_lost, change_pct, markdown_amount, markdown_quantity, days}, trend, reasons, products, top}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/report/export": {
+      "get": {
+        "summary": "The wasted lines of a period as CSV (V128)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv `waste-report-to-<date>.csv`: date, record, kind, sku, product, reason, quantity, unit, unit_cost, value, lot",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed date or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE"
+          }
+        }
+      }
+    },
     "/pos/offline/pack": {
       "get": {
         "summary": "The offline pack of a register for this device: prices, tax, barcodes, unit codes, cash and card, the caller's open shift and the device's offline receipt block (V123)",
@@ -33377,6 +33742,1201 @@
           },
           "409": {
             "description": "Sale not completed, channel switched off or not a mobile number"
+          }
+        }
+      }
+    },
+    "/payments/settings": {
+      "get": {
+        "summary": "Payment settings: provider status (never the secret), LankaQR merchant data, links, deposit %, registers (V127)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{settings, currency, providers: [{provider, name, configured, mode, merchant (masked), checkout_url, simulated}], lankaqr_methods, methods, registers: [{id, code, name, active, method_ids}]}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save payment settings (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "lankaqrEnabled",
+                  "onlineEnabled",
+                  "depositPercent",
+                  "linkValidHours"
+                ],
+                "properties": {
+                  "lankaqrEnabled": {
+                    "type": "boolean"
+                  },
+                  "lankaqrMethodId": {
+                    "type": "string",
+                    "description": "BANK method with verified transfers"
+                  },
+                  "lankaqrAccountTag": {
+                    "type": "string",
+                    "description": "^(2[6-9]|[34][0-9]|5[01])$"
+                  },
+                  "lankaqrGui": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9.-]{1,32}$"
+                  },
+                  "lankaqrMerchantId": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9.-]{1,32}$"
+                  },
+                  "lankaqrMerchantName": {
+                    "type": "string",
+                    "description": "^[ -~]{1,25}$"
+                  },
+                  "lankaqrMerchantCity": {
+                    "type": "string",
+                    "description": "^[ -~]{1,15}$"
+                  },
+                  "lankaqrMcc": {
+                    "type": "string",
+                    "description": "^[0-9]{4}$"
+                  },
+                  "lankaqrStaticOnly": {
+                    "type": "boolean"
+                  },
+                  "onlineEnabled": {
+                    "type": "boolean"
+                  },
+                  "depositPercent": {
+                    "type": "number",
+                    "description": "0 < p <= 100, two decimals"
+                  },
+                  "linkValidHours": {
+                    "type": "integer",
+                    "description": "1-720"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the settings; audit PAYMENT_SETTINGS_SAVED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/registers/{registerId}/methods": {
+      "post": {
+        "summary": "The payment methods a register takes; empty = every active method (V127)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "methodIds"
+                ],
+                "properties": {
+                  "methodIds": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the register's list; audit POS_REGISTER_TENDERS_SAVED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/deposit-links": {
+      "post": {
+        "summary": "PayHere link for an open cake order or booking without an advance, or a planned COD order's whole total (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pickupId"
+                ],
+                "properties": {
+                  "pickupId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": "number",
+                    "description": "optional; default the deposit percentage of the order total (the whole total for COD)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, number, amount, currency, status: CREATED, sandbox, link}` (link = <public-url>/pay#<token>); audit PAYMENT_LINK_ISSUED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Links off or PayHere not configured, order not open, advance taken, out for delivery, open link exists, amount above the total, no named customer, store credit method inactive, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/invoice-links": {
+      "post": {
+        "summary": "PayHere link for a posted invoice's open amount (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "invoiceId"
+                ],
+                "properties": {
+                  "invoiceId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": "number",
+                    "description": "optional; at most the open amount"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "as /payments/deposit-links; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/intents": {
+      "get": {
+        "summary": "Online and LankaQR payments (V127)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CREATED, PENDING, SUCCEEDED, FAILED, EXPIRED, REFUNDED"
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "PAYHERE or LANKAQR"
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "DEPOSIT, INVOICE or POS_SALE"
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "true = flagged and not refunded"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd (Colombo, creation)"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "number, reference, customer or PayHere payment id"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "1-500, default 100"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, number, provider, purpose, amount, currency, status, recorded_status, attention, reference, provider_payment_id, provider_method, created_at, succeeded_at, expires_at, refunded_at, payout_id, customer, receipt_number, ...}], totals: {succeeded, awaiting_payout}}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}": {
+      "get": {
+        "summary": "A payment with its events and open link (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the intent with document numbers, `events: [{source, outcome, from_status, to_status, provider_status, amount, currency, detail, created_at, actor}]` and `link` (null when closed); never the token hash"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}/renew": {
+      "post": {
+        "summary": "A new link for an open PayHere payment; the previous token stops working (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the link result; audit PAYMENT_LINK_RENEWED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}/cancel": {
+      "post": {
+        "summary": "Close an open payment link (EXPIRED) (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "description": "3-400 characters"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the intent; audit PAYMENT_LINK_CANCELLED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}/refund": {
+      "post": {
+        "summary": "Record a refund made in the PayHere portal (record-only) (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reference",
+                  "note"
+                ],
+                "properties": {
+                  "reference": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_./-]{1,80}$"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "3-400 characters"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the intent REFUNDED: invoice receipt reversed or deposit advance refunded, crediting ONLINE_PAYMENT_CLEARING; audit PAYMENT_REFUND_RECORDED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/payouts": {
+      "get": {
+        "summary": "PayHere payouts received in the bank (V127)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, number, payout_date, gross, fees, net, reference, intents, bank_name, account_last4, created_by}]}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a PayHere payout: Dr bank (net), Dr PAYMENT_PROVIDER_FEES / Cr ONLINE_PAYMENT_CLEARING (gross) (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "intentIds",
+                  "payoutDate",
+                  "bankAccountId",
+                  "net",
+                  "reference"
+                ],
+                "properties": {
+                  "intentIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "payoutDate": {
+                    "type": "string",
+                    "description": "yyyy-MM-dd, not in the future"
+                  },
+                  "bankAccountId": {
+                    "type": "string"
+                  },
+                  "net": {
+                    "type": "number",
+                    "description": "> 0, at most the payments' total"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_./-]{1,80}$, once per workspace"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the payout; audit PAYMENT_PAYOUT_RECORDED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/lankaqr": {
+      "get": {
+        "summary": "The till's LankaQR: on/off and its method, and with an amount the EMVCo payload (V127)",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "the caller's open shift"
+          },
+          {
+            "name": "amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "dynamic code amount"
+          },
+          {
+            "name": "reference",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "transfer reference"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{enabled, online_links}`, and when enabled `{method_id, static_only, merchant_name, merchant_city, payload, dynamic, amount, reference}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/pos/card-settlements": {
+      "get": {
+        "summary": "Card terminal batches per register and day (V127)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd, default 30 days before to"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd, default today"
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "optional"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, number, register_code, register_name, business_date, terminal_id, batch_number, batch_total, batch_count, till_total, till_count, difference, status: MATCHED|DIFFERENCE|SUPERSEDED, note, source, recorded_by, recorded_at, superseded_at}]}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a register's end-of-day card terminal batch; a second record supersedes the first (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "businessDate",
+                  "terminalId",
+                  "batchNumber",
+                  "batchTotal",
+                  "batchCount"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "businessDate": {
+                    "type": "string",
+                    "description": "yyyy-MM-dd, not in the future"
+                  },
+                  "terminalId": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{1,20}$"
+                  },
+                  "batchNumber": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{1,20}$"
+                  },
+                  "batchTotal": {
+                    "type": "number",
+                    "description": ">= 0"
+                  },
+                  "batchCount": {
+                    "type": "integer",
+                    "description": "0-100000"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "required (3-400) when the batch differs from the till"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{status: MATCHED|DIFFERENCE, difference, ...}`; audit POS_CARD_SETTLEMENT_RECORDED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/card-settlements/preview": {
+      "get": {
+        "summary": "The till's card payments of a register and day, for the batch form (V127)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "register"
+          },
+          {
+            "name": "businessDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{register, business_date, till_total, till_count, terminals, current}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/public/payments/view": {
+      "post": {
+        "summary": "The customer's payment page (no session; V127)",
+        "description": "Looks the token's SHA-256 up through workspace_of_payment_link and reads the payment inside that workspace's row-level security. Returns only the business, what is paid, the amount and the state. 30 requests a minute per address.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$, from the /pay#<token> fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{business, description, payment_number, order_id, amount, currency, status, expires_at, payable, sandbox, simulated}` and, when payable outside the simulated sandbox, `{checkout_url, fields, payer_fields}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "This payment link is not valid (unknown, malformed or retired)"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/public/payments/simulate": {
+      "post": {
+        "summary": "The demo's simulated payment (simulated sandbox only; V127)",
+        "description": "Signs a PayHere notification with the per-process demo secret and sends it through the notify path.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "outcome"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "description": "SUCCESS or FAILED"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{outcome, status}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not available outside the simulated sandbox, or link not valid"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/public/payments/payhere/notify": {
+      "post": {
+        "summary": "PayHere notify URL (server to server, no session, CSRF-exempt; V127)",
+        "description": "Checks, in order: provider configured; fields present and merchant ours; md5sig = upper(md5(merchant_id + order_id + payhere_amount + payhere_currency + status_code + upper(md5(secret)))) in constant time. Only then is the order's workspace looked up. Idempotent per PayHere payment id and status; out-of-order reports are recorded IGNORED; another amount or currency is REJECTED and flagged. Status 2 posts the receipt into ONLINE_PAYMENT_CLEARING.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "merchant_id",
+                  "order_id",
+                  "payment_id",
+                  "payhere_amount",
+                  "payhere_currency",
+                  "status_code",
+                  "md5sig"
+                ],
+                "properties": {
+                  "merchant_id": {
+                    "type": "string"
+                  },
+                  "order_id": {
+                    "type": "string"
+                  },
+                  "payment_id": {
+                    "type": "string"
+                  },
+                  "payhere_amount": {
+                    "type": "string"
+                  },
+                  "payhere_currency": {
+                    "type": "string"
+                  },
+                  "status_code": {
+                    "type": "string"
+                  },
+                  "md5sig": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "status_message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{outcome: CHANGED|NOTED|IGNORED|REJECTED, status}`"
+          },
+          "400": {
+            "description": "Invalid notification (missing field, another merchant, bad signature); nothing written"
+          },
+          "404": {
+            "description": "Unknown order; nothing written"
+          }
+        }
+      }
+    },
+    "/pos/shop-servers": {
+      "get": {
+        "summary": "V126 shop servers of the workspace (revoked last) with connectivity, last heartbeat, queue, version and last sync; ADMIN, SALES and FINANCE",
+        "responses": {
+          "200": {
+            "description": "`{items:[{id,name,site_id,site_name,status,connectivity,offline_since,last_heartbeat_at,queue_length,version,silent,update_required,last_sync}], min_version, silent_after_seconds}`"
+          },
+          "403": {
+            "description": "Role denied, or POS module not entitled (`MODULE_NOT_ENTITLED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "V126 create a shop server for a site (ADMIN); the answer carries the one-time pairing code (24 hours), shown once",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "siteId"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "siteId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The shop server with `pairing_code` (`dlsp1_…`); a replay with the same key returns `pairing_code: null`"
+          },
+          "403": {
+            "description": "Not ADMIN"
+          },
+          "404": {
+            "description": "Site not found"
+          },
+          "409": {
+            "description": "The site already has a shop server, the name is taken, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/shop-servers/{id}": {
+      "get": {
+        "summary": "V126 one shop server with its last 20 forwarding runs and the receipt blocks it holds",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shop server with `syncs` and `blocks`"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/pos/shop-servers/{id}/pairing-code": {
+      "post": {
+        "summary": "V126 a new one-time pairing code for a shop server not paired yet (ADMIN); the earlier code stops working",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The shop server with `pairing_code` (null on a replay)"
+          },
+          "409": {
+            "description": "Already paired or revoked"
+          }
+        }
+      }
+    },
+    "/pos/shop-servers/{id}/revoke": {
+      "post": {
+        "summary": "V126 revoke a shop server (ADMIN): its credential stops working at once and its receipt blocks are retired",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The shop server, with `queued_at_revoke` (sales it last reported waiting)"
+          },
+          "409": {
+            "description": "Already revoked"
           }
         }
       }
@@ -40927,6 +42487,231 @@
           },
           "thresholdPct": {
             "type": "number"
+          }
+        }
+      },
+      "WasteLeftovers": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "yyyy-mm-dd, today or up to 7 days back (default today)"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "required": [
+                "lotId",
+                "action",
+                "quantity"
+              ],
+              "properties": {
+                "lotId": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "WASTE",
+                    "MARKDOWN",
+                    "KEEP"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "EXPIRED",
+                    "DAMAGED",
+                    "QUALITY",
+                    "STAFF_MEAL",
+                    "DONATED",
+                    "RETURNED"
+                  ],
+                  "description": "WASTE only"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "A carry-over takes exactly the lot's free stock less what is wasted"
+                }
+              }
+            }
+          }
+        }
+      },
+      "WasteHistory": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "maxItems": 3000,
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "itemId",
+                "reason",
+                "quantity"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "itemId": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "EXPIRED",
+                    "DAMAGED",
+                    "QUALITY",
+                    "STAFF_MEAL",
+                    "DONATED",
+                    "RETURNED"
+                  ]
+                },
+                "quantity": {
+                  "type": "number"
+                },
+                "unitCost": {
+                  "type": "number",
+                  "description": "Default the item's latest lot cost"
+                }
+              }
+            }
+          }
+        }
+      },
+      "MarkdownRule": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "percent",
+          "active"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "EVENING",
+              "DAY_OLD"
+            ]
+          },
+          "itemId": {
+            "type": "string",
+            "description": "One product, or"
+          },
+          "categoryId": {
+            "type": "string",
+            "description": "one category"
+          },
+          "percent": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 90
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "HH:mm (required for EVENING)"
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "HH:mm (default the end of the day)"
+          },
+          "extraDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "DAY_OLD: more days on sale"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "The current version when changing a rule"
+          }
+        }
+      },
+      "WasteSettings": {
+        "type": "object",
+        "required": [
+          "expiryDays",
+          "heavyWastePct",
+          "suggestAt",
+          "suggestMarginPct",
+          "categories"
+        ],
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "expiryDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "heavyWastePct": {
+            "type": "number",
+            "maximum": 100
+          },
+          "suggestAt": {
+            "type": "string",
+            "description": "HH:mm"
+          },
+          "suggestMarginPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "categoryId",
+                "days"
+              ],
+              "properties": {
+                "categoryId": {
+                  "type": "string"
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 365
+                }
+              }
+            }
           }
         }
       }

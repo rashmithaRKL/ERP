@@ -13,9 +13,9 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * V129 (MB-2b) demo: one pending invitation in the CakeRBakers workspace, sent by the owner to a new shop assistant
- * ({@value #EMAIL}, SALES), so Administration → Users shows an open invitation and the Test inbox holds the e-mail with
- * its link. Through the real command, once (key {@value #KEY}); only with the development inbox on, so nothing leaves
+ * V129 (MB-2b) demo: one pending invitation in the Choice Of Collection workspace, sent by the owner to a new shop
+ * assistant ({@value #EMAIL}, SALES), so Administration → Users shows an open invitation and the Test inbox holds the
+ * e-mail with its link. Through the real command, once (key {@value #KEY}); only with the development inbox on, so nothing leaves
  * the computer. Accepting it in the demo creates the assistant's sign-in, like a real invitation.
  */
 @Component
@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 @Order(DemoSeed.ORDER + 1290)
 public class InvitationDemoSeed implements ApplicationRunner {
     static final String KEY = "demo-cakerbakers-invite-assistant";
-    static final String EMAIL = "assistant@cakerbakers.demo";
+    static final String EMAIL = "assistant@choiceofcollection.demo";
     private static final Logger log = LoggerFactory.getLogger(InvitationDemoSeed.class);
 
     private final Store s;
@@ -67,7 +67,7 @@ public class InvitationDemoSeed implements ApplicationRunner {
                 invitations.invite(owner, new Invitations.Invite(EMAIL, "Shop assistant", "SALES", null), KEY);
         } catch (RuntimeException e) {
             log.warn(
-                    "CakeRBakers invitation demo was not seeded [{}]",
+                    "Choice Of Collection invitation demo was not seeded [{}]",
                     e.getClass().getSimpleName());
         }
     }

@@ -78,6 +78,8 @@ public final class ReadAccess {
     public static final Set<String> BAKE_PLAN_PAGE = roles("PLANNER", "SALES");
     /** V125 Margins: the bake plan roles and finance (recipe costs, margin alerts, what-if). */
     public static final Set<String> MARGINS_PAGE = roles("PLANNER", "SALES", "FINANCE");
+    /** V128 Waste and expiry: the shop manager (SALES) records leftovers; planners and finance read waste and expiry. */
+    public static final Set<String> WASTE_PAGE = roles("SALES", "PLANNER", "FINANCE");
     /** Administration tabs other than Organization (every role opens Organization, which reads /api/state only). */
     public static final Set<String> ADMINISTRATION = roles();
 
@@ -125,7 +127,9 @@ public final class ReadAccess {
                     "/api/pos/insights/*",
                     "/api/pos/bank-transfer-methods",
                     // V123: the till's offline pack (its own shift, the device's receipt block).
-                    "/api/pos/offline/pack"),
+                    "/api/pos/offline/pack",
+                    // V127: the LankaQR code of a payment (cashier: own shift).
+                    "/api/pos/lankaqr"),
             rule(
                     POS_PAGE,
                     "Point of sale → Sessions, Receipts (cashier: own)",
@@ -146,6 +150,15 @@ public final class ReadAccess {
                     "/api/pos/bank-transfers",
                     "/api/pos/bank-transfers/*"),
             rule(roles("SALES", "FINANCE"), "Point of sale → setup and reports", "/api/pos/**"),
+            // V127 payments: settings (Administration; FINANCE reads them), the payments log for the roles that send
+            // payment links and reconcile them, and payouts for FINANCE.
+            rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Administration → Payments (V127)", "/api/payments/settings"),
+            rule(ACCOUNTING_PAGE, "Point of sale → Online payments → Payouts (V127)", "/api/payments/payouts"),
+            rule(
+                    roles("SALES", "FINANCE"),
+                    "Point of sale → Online payments (V127)",
+                    "/api/payments/intents",
+                    "/api/payments/intents/*"),
             // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
             rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
             rule(ADMINISTRATION, "Administration → Industry packages (V83)", "/api/admin/industry-packages/**"),
@@ -284,6 +297,9 @@ public final class ReadAccess {
                     "/api/bakery/recipes",
                     "/api/bakery/settings"),
             rule(BAKE_PLAN_PAGE, "Bake plan (V125)", "/api/bakery/**"),
+            // V128: leftovers and markdown hints are the shop manager's; the services refuse planners and finance
+            // there.
+            rule(WASTE_PAGE, "Waste and expiry (V128)", "/api/waste/**"),
             // V82 Workforce: every role opens the page for its own time and leave (the services limit other
             // employees' records to supervisors and HR); these tabs are gated by role on the page and in the services.
             rule(
@@ -363,7 +379,9 @@ public final class ReadAccess {
             Map.entry("replenishment", PURCHASING_PAGE),
             Map.entry("serials", roles("WAREHOUSE", "QUALITY", "SALES")),
             // V125: tomorrow's bake and the products below their margin target.
-            Map.entry("bakery", MARGINS_PAGE));
+            Map.entry("bakery", MARGINS_PAGE),
+            // V128: today's leftovers, stock expiring this week, the week's waste and markdown hints.
+            Map.entry("waste", WASTE_PAGE));
 
     /** Hidden sections that the web app types as required arrays: an empty array keeps shared pages working. */
     public static final Set<String> STATE_PLACEHOLDERS = Set.of("sales", "purchases", "mrp", "boms", "bomLines");
@@ -418,6 +436,7 @@ public final class ReadAccess {
         pages.put("/pos", POS_PAGE);
         pages.put("/bake-plan", BAKE_PLAN_PAGE);
         pages.put("/margins", MARGINS_PAGE);
+        pages.put("/waste", WASTE_PAGE);
         return Map.copyOf(pages);
     }
 

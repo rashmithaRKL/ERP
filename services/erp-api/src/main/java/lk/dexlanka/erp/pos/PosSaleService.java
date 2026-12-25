@@ -20,6 +20,7 @@ import lk.dexlanka.erp.sales.CreditControl;
 import lk.dexlanka.erp.serials.SerialHooks;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
+import lk.dexlanka.erp.waste.Markdowns;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
@@ -101,6 +102,21 @@ public class PosSaleService {
     @Transactional(readOnly = true)
     public Map<String, Object> quote(
             Actor a, String registerId, PosCommands.Cart c, String pickupId, List<PosCommands.PickupLine> pickupLines) {
+        return quote(a, registerId, c, pickupId, pickupLines, true);
+    }
+
+    /**
+     * {@code markdowns} false (V128): the quote of a pickup booking, priced without today's markdowns as the booking
+     * itself is.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> quote(
+            Actor a,
+            String registerId,
+            PosCommands.Cart c,
+            String pickupId,
+            List<PosCommands.PickupLine> pickupLines,
+            boolean markdowns) {
         a.allow(PosAccess.TILL);
         require(pickupLines == null || !blank(pickupId), "Choose the pickup to collect");
         var register = access.sellingRegister(a, registerId, false);
@@ -112,7 +128,9 @@ public class PosSaleService {
                 ? Store.today()
                 : LocalDate.parse(String.valueOf(open.getFirst().get("business_date")));
         var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false, pickupLines, null);
-        var priced = pricing.price(a, register, date, pickup == null ? c : pickup.cart());
+        var priced = pickup == null
+                ? pricing.price(a, register, date, c, null, markdowns ? Markdowns.at(date) : null)
+                : pricing.price(a, register, date, pickup.cart());
         var out = new LinkedHashMap<String, Object>(priced.toMap());
         if (priced.customer() != null) {
             String customer = str(priced.customer(), "id");
@@ -289,7 +307,9 @@ public class PosSaleService {
         var pickup = k.pickup();
         var cart = k.cart();
         var off = k.offline();
-        var priced = off == null ? pricing.price(a, register, date, cart) : offlinePrice(a, register, date, k, off);
+        var priced = off == null
+                ? pricing.price(a, register, date, cart, null, pickup == null ? Markdowns.at(date) : null)
+                : offlinePrice(a, register, date, k, off);
         if (pickup != null)
             require(
                     priced.overrides().isEmpty(),
@@ -332,9 +352,15 @@ public class PosSaleService {
         for (var t : k.tenders()) {
             var m = s.one("SELECT * FROM pos_payment_methods WHERE tenant_id=? AND id=?", a.tenant(), t.methodId());
             String type = str(m, "type");
-            if (off == null)
+            if (off == null) {
                 require(Boolean.TRUE.equals(m.get("active")), m.get("name") + " is not an active payment method");
-            else {
+                // V127: a register with a tender list takes only those methods.
+                require(
+                        s.list("""
+                                SELECT 1 FROM pos_register_methods WHERE tenant_id=? AND register_id=?
+                                HAVING COUNT(*)>0 AND COUNT(*) FILTER (WHERE method_id=?)=0""", a.tenant(), registerId, t.methodId()).isEmpty(),
+                        m.get("name") + " is not taken at this register");
+            } else {
                 require(
                         type.equals("CASH") || type.equals("CARD"),
                         m.get("name") + " is not taken offline: an offline sale is paid in cash or by card");
@@ -597,6 +623,7 @@ public class PosSaleService {
                                 i.quantity(),
                                 Store.money(i.cost()));
         }
+        pricing.recordMarkdowns(a, saleId, priced);
         int tenderNo = 0;
         for (var plan : plans) {
             tenderNo++;
@@ -604,8 +631,8 @@ public class PosSaleService {
             s.db().update(
                             """
                                 INSERT INTO pos_sale_tenders(id,tenant_id,sale_id,line_no,method_id,type,account,amount,tendered,
-                                    reference,card_last4,approval_code)
-                                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                    reference,card_last4,approval_code,card_brand,terminal_id)
+                                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             id(),
                             a.tenant(),
                             saleId,
@@ -617,7 +644,9 @@ public class PosSaleService {
                             plan.tendered(),
                             blank(t.reference()) ? null : t.reference().strip(),
                             t.cardLast4(),
-                            t.approvalCode());
+                            t.approvalCode(),
+                            "CARD".equals(plan.method().get("type")) ? t.cardBrand() : null,
+                            "CARD".equals(plan.method().get("type")) ? t.terminalId() : null);
         }
         var coded = priced.taxResult().lines().stream()
                 .filter(lt -> lt.taxCodeId() != null)
@@ -686,7 +715,8 @@ public class PosSaleService {
             if (flags.stream().noneMatch(f -> detail.equals(f.get("detail")))) flags.add(conflict(code, detail));
         };
         var cart = k.cart();
-        var priced = pricing.price(a, register, date, cart, flagged);
+        var at = date.atTime(off.soldAt().atZoneSameInstant(Store.BUSINESS_ZONE).toLocalTime());
+        var priced = pricing.price(a, register, date, cart, flagged, at);
         // What the till let through without a supervisor (a keyed price, a discount above the register's limit).
         var approvals = new ArrayList<Map<String, Object>>();
         for (var r : priced.overrides())
@@ -721,7 +751,8 @@ public class PosSaleService {
                             cart.saleDiscountPct(),
                             cart.saleDiscountAmount(),
                             cart.overrideIds()),
-                    flagged);
+                    flagged,
+                    at);
             off.flag(
                     "PRICE_CHANGED",
                     "Sold offline for " + PosSessionService.rs(cents(k.expectedTotal())) + " at the till's prices;"

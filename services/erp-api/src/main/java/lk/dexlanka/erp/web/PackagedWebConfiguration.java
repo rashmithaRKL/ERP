@@ -49,15 +49,18 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
     private static final Pattern ASSET = Pattern.compile(ASSETS + HASHED_FILE);
     private static final Pattern ASSET_REFERENCE = Pattern.compile("\\b(src|href)=\"(/assets/[^\"\\s]+)\"");
     // Matches infrastructure/docker/nginx.conf where it matters: printed statements and schedules render a <style>
-    // block inside a srcdoc frame, which inherits this policy, so inline styles must be allowed.
+    // block inside a srcdoc frame, which inherits this policy, so inline styles must be allowed. V127: the customer's
+    // payment page posts its signed form to PayHere's hosted checkout (docs/security/PAYMENTS.md).
     private static final String CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; "
             + "style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; "
-            + "manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+            + "manifest-src 'self'; worker-src 'self'; base-uri 'none'; "
+            + "form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk; frame-ancestors 'none'";
 
     private final Set<String> pages;
 
     PackagedWebConfiguration(ModuleCatalog modules) {
-        var routes = new HashSet<>(Set.of(INDEX, "/operator", "/operator/"));
+        // V127: /pay is the customer's payment link page (no session).
+        var routes = new HashSet<>(Set.of(INDEX, "/operator", "/operator/", "/pay", "/pay/"));
         for (String page : modules.pages()) {
             if (!page.matches("/(?:[a-z][a-z0-9-]*)?") || "/api".equals(page) || "/error".equals(page)) {
                 throw new IllegalStateException("Invalid packaged web route: " + page);

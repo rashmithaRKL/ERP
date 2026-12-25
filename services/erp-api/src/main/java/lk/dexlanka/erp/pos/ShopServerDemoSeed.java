@@ -22,7 +22,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V126 demo: the CakeRBakers sample client ({@link CakeRBakersDemoSeed}) has one paired "Front shop server" for its
+ * V126 demo: the Choice Of Collection sample client ({@link CakeRBakersDemoSeed}) has one paired "Front shop server" for its
  * bakery and shop, online, with two earlier forwarding runs (one after a 38-minute internet outage: 37 offline sales
  * synced, 2 needed review). Demo data only: no shop server computer exists, so its credential is a hash of a secret
  * nobody holds, and while the demo runs its heartbeat is refreshed every minute so it stays online.
@@ -60,7 +60,7 @@ public class ShopServerDemoSeed implements ApplicationRunner {
         try {
             TenantContext.run(tenant, () -> tx.executeWithoutResult(status -> seedInto(tenant, "FRONT")));
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers shop server demo was not added: {}", e.getMessage());
+            log.warn("Choice Of Collection shop server demo was not added: {}", e.getMessage());
         }
     }
 

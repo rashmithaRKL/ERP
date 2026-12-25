@@ -7,17 +7,21 @@ import { text } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { centsToDecimal, toCents } from '../accounting/cents';
 import { posCents } from './money';
-import { checkTenders, lineKey, proposeAmount, quickCash } from './cart';
+import { CARD_BRANDS, checkTenders, lineKey, proposeAmount, quickCash } from './cart';
 import type { MethodType, TenderDraft } from './cart';
 import type { Quote } from './api';
 import type { PayPreset } from './sale';
 import { BankTransferTender } from './BankTransferTender';
 import type { TransferMethod } from './bankTransfer';
+import { LankaQrTender } from '../payments/LankaQrTender';
 
 type CheckoutTender = TenderDraft & {
   terminalApproval?: 'manual' | 'demo';
   /** V118: the bank method verifies transfers (its account, hint and suggested reference). */
   transfer?: TransferMethod;
+  /** V127: the method shows a LankaQR code, and the cashier confirmed the customer's success screen. */
+  qr?: boolean;
+  qrPaid?: boolean;
 };
 
 /**
@@ -37,6 +41,7 @@ export function PayDialog({
   pending,
   error,
   transferMethods,
+  lankaqrSession,
   onPay,
   onClose,
 }: {
@@ -55,6 +60,8 @@ export function PayDialog({
   error: string;
   /** V118: the active bank methods that verify transfers (`GET /pos/bank-transfer-methods`). */
   transferMethods?: TransferMethod[];
+  /** V127: the open shift for the till's LankaQR code (`GET /pos/lankaqr`); none = no code shown. */
+  lankaqrSession?: string;
   onPay: (tenders: TenderDraft[]) => void;
   onClose: () => void;
 }) {
@@ -78,6 +85,7 @@ export function PayDialog({
     : check.problem ||
       (offlineCard ? 'Type the terminal’s approval code for a card payment taken offline.' : '');
   const unconfirmedCard = tenders.some((t) => t.type === 'CARD' && !t.terminalApproval);
+  const unconfirmedQr = tenders.some((t) => t.qr && !t.qrPaid);
   const update = (key: string, changes: Partial<CheckoutTender>) =>
     setTenders((all) =>
       all.map((t) => {
@@ -87,9 +95,13 @@ export function PayDialog({
             ...t,
             ...changes,
             terminalApproval: undefined,
+            qrPaid: false,
             ...(t.terminalApproval === 'demo' ? { reference: '', approvalCode: '' } : {}),
           };
         }
+        // A new LankaQR reference needs a new confirmation.
+        if (changes.reference !== undefined && changes.reference !== t.reference && t.qrPaid)
+          return { ...t, ...changes, qrPaid: false };
         return { ...t, ...changes };
       }),
     );
@@ -200,6 +212,18 @@ export function PayDialog({
                   onChange={(e) => update(t.key, { reference: e.target.value })}
                   disabled={pending}
                 />
+                {t.transfer && lankaqrSession && (
+                  <LankaQrTender
+                    sessionId={lankaqrSession}
+                    methodId={t.methodId}
+                    amount={toCents(t.amount) ?? 0n}
+                    reference={t.reference}
+                    confirmed={!!t.qrPaid}
+                    onConfirm={(qrPaid) => update(t.key, { qrPaid })}
+                    onActive={(qr) => qr !== !!t.qr && update(t.key, { qr })}
+                    disabled={pending}
+                  />
+                )}
                 {t.transfer && (
                   <BankTransferTender
                     amount={toCents(t.amount) ?? 0n}
@@ -228,6 +252,27 @@ export function PayDialog({
                       maxLength={12}
                       value={t.approvalCode}
                       onChange={(e) => update(t.key, { approvalCode: e.target.value })}
+                      disabled={pending}
+                    />
+                    <select
+                      aria-label="Card brand"
+                      value={t.cardBrand ?? ''}
+                      onChange={(e) => update(t.key, { cardBrand: e.target.value })}
+                      disabled={pending}
+                    >
+                      <option value="">Card brand</option>
+                      {CARD_BRANDS.map((brand) => (
+                        <option key={brand} value={brand}>
+                          {brand === 'LANKAPAY' ? 'LankaPay' : brand.charAt(0) + brand.slice(1).toLowerCase()}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label="Terminal ID"
+                      placeholder="Terminal ID"
+                      maxLength={20}
+                      value={t.terminalId ?? ''}
+                      onChange={(e) => update(t.key, { terminalId: e.target.value })}
                       disabled={pending}
                     />
                     <div className="pos-card-terminal">
@@ -296,11 +341,13 @@ export function PayDialog({
         <span>
           {unconfirmedCard
             ? 'Awaiting card approval'
-            : check.change > 0n
-              ? 'Change to give'
-              : due > 0n
-                ? 'Still to pay'
-                : 'Paid in full'}
+            : unconfirmedQr
+              ? 'Awaiting LankaQR payment'
+              : check.change > 0n
+                ? 'Change to give'
+                : due > 0n
+                  ? 'Still to pay'
+                  : 'Paid in full'}
         </span>
         <strong>{posCents(check.change > 0n ? check.change : due)}</strong>
       </div>
@@ -328,7 +375,7 @@ export function PayDialog({
         <button
           type="button"
           className="button primary"
-          disabled={pending || !usable || !!problem || unconfirmedCard}
+          disabled={pending || !usable || !!problem || unconfirmedCard || unconfirmedQr}
           onClick={() => onPay(tenders)}
         >
           {pending && <LoaderCircle className="spin" size={15} />}

@@ -196,6 +196,37 @@ CREATE TRIGGER users_mirror_credentials
     EXECUTE FUNCTION mirror_user_credentials();
 ALTER TABLE users ENABLE ALWAYS TRIGGER users_mirror_credentials;
 
+-- users.email is a copy of the person's address. A legacy write of it (the demo client's rename of its sample sign-ins,
+-- operator scripts) moves the person's address too, so the sign-in follows; the address is then unconfirmed and open
+-- links sent to the old one are revoked. Refused for a person who belongs to another workspace as well: one
+-- workspace never moves a sign-in that another one uses. The memberships are counted through person_memberships,
+-- because this workspace's own scope cannot see the others.
+CREATE FUNCTION mirror_user_email() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE p persons%ROWTYPE;
+BEGIN
+  SELECT * INTO p FROM persons WHERE id = NEW.person_id FOR UPDATE;
+  IF NOT FOUND OR p.email = NEW.email THEN
+    RETURN NULL;
+  END IF;
+  IF (SELECT count(*) FROM person_memberships(NEW.person_id)) > 1 THEN
+    RAISE EXCEPTION 'This sign-in is also used in another workspace; its address cannot be changed here'
+      USING ERRCODE = '23514';
+  END IF;
+  UPDATE persons SET email = NEW.email,
+                     email_verified_at = CASE WHEN lower(email) = lower(NEW.email) THEN email_verified_at END,
+                     updated_at = now()
+  WHERE id = p.id;
+  IF lower(p.email) IS DISTINCT FROM lower(NEW.email) THEN
+    UPDATE person_tokens SET revoked_at = now()
+    WHERE person_id = p.id AND used_at IS NULL AND revoked_at IS NULL;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER users_mirror_email AFTER UPDATE OF email ON users FOR EACH ROW
+    WHEN (NEW.email IS DISTINCT FROM OLD.email)
+    EXECUTE FUNCTION mirror_user_email();
+ALTER TABLE users ENABLE ALWAYS TRIGGER users_mirror_email;
+
 -- A person's sign-in name is not a platform operator's (the V42 single name space), and the reverse.
 CREATE OR REPLACE FUNCTION reject_shared_sign_in_email() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

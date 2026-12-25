@@ -16,7 +16,8 @@ import java.util.Locale;
  * <ol>
  *   <li>History: the same weekday in the last N weeks (most recent first). A day the owner marked as special is divided
  *       by its multiplier (a Poya day that sold 1.3 × counts as a normal day), a closed day is left out, and a day the
- *       product sold out on is lifted by the sold-out uplift (sales stopped, demand did not).
+ *       product sold out on is lifted by the sold-out uplift (sales stopped, demand did not). V128: a heavy-waste day
+ *       (much of what was made thrown away) is never lifted, whatever its sold-out flag says: demand was below the bake.
  *   <li>Outlier trim: with four or more days, a day below half or above double the median is left out.
  *   <li>Weekday average: the mean of the days kept. Trend: the recency-weighted mean (weights k … 1, most recent
  *       highest) against that average, capped at ± the trend cap.
@@ -38,8 +39,16 @@ public final class DailyDemandForecaster {
         NO_HISTORY
     }
 
-    /** One past day of the same weekday: its sales, the multiplier of that day (1 normal, 0 closed), sold out. */
-    public record Observation(LocalDate day, BigDecimal quantity, BigDecimal dayMultiplier, boolean soldOut) {}
+    /**
+     * One past day of the same weekday: its sales, the multiplier of that day (1 normal, 0 closed), sold out, and (V128)
+     * heavy waste.
+     */
+    public record Observation(
+            LocalDate day, BigDecimal quantity, BigDecimal dayMultiplier, boolean soldOut, boolean heavyWaste) {
+        public Observation(LocalDate day, BigDecimal quantity, BigDecimal dayMultiplier, boolean soldOut) {
+            this(day, quantity, dayMultiplier, soldOut, false);
+        }
+    }
 
     public record Settings(BigDecimal bufferPct, BigDecimal trendCapPct, BigDecimal soldOutUpliftPct) {}
 
@@ -64,12 +73,14 @@ public final class DailyDemandForecaster {
 
     public static Suggestion suggest(List<Observation> history, Day day, Settings settings) {
         var adjusted = new ArrayList<BigDecimal>();
+        int heavyWaste = 0;
         for (Observation o : history.stream()
                 .sorted(Comparator.comparing(Observation::day).reversed())
                 .toList()) {
             if (o.dayMultiplier().signum() <= 0) continue;
             BigDecimal v = o.quantity().divide(o.dayMultiplier(), 6, RoundingMode.HALF_UP);
-            if (o.soldOut()) v = v.multiply(BigDecimal.ONE.add(pct(settings.soldOutUpliftPct())));
+            if (o.heavyWaste()) heavyWaste++;
+            else if (o.soldOut()) v = v.multiply(BigDecimal.ONE.add(pct(settings.soldOutUpliftPct())));
             adjusted.add(v);
         }
         var kept = trim(adjusted);
@@ -99,7 +110,8 @@ public final class DailyDemandForecaster {
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal suggested = roundUp(need, day.roundTo());
         Status status = adjusted.isEmpty() ? Status.NO_HISTORY : Status.AVAILABLE;
-        String reason = reason(status, day, kept.size(), trimmed, average, trend, settings.bufferPct(), suggested);
+        String reason =
+                reason(status, day, kept.size(), trimmed, heavyWaste, average, trend, settings.bufferPct(), suggested);
         return new Suggestion(
                 status,
                 adjusted.size(),
@@ -168,6 +180,7 @@ public final class DailyDemandForecaster {
             Day day,
             int kept,
             int trimmed,
+            int heavyWaste,
             BigDecimal average,
             BigDecimal trend,
             BigDecimal buffer,
@@ -178,6 +191,8 @@ public final class DailyDemandForecaster {
         else {
             parts.add("Avg " + weekday + " " + qty(average) + " (" + kept + (kept == 1 ? " day" : " days") + ")");
             if (trimmed > 0) parts.add(trimmed + (trimmed == 1 ? " unusual day" : " unusual days") + " left out");
+            if (heavyWaste > 0)
+                parts.add(heavyWaste + (heavyWaste == 1 ? " heavy-waste day" : " heavy-waste days") + " not lifted");
             if (trend.signum() != 0)
                 parts.add("trend " + (trend.signum() > 0 ? "+" : "")
                         + trend.stripTrailingZeros().toPlainString() + "%");

@@ -121,7 +121,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (262)
+## Tenant-owned tables (275)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -233,6 +233,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `manual_journals` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V24 |  |
 | `manufacturing_orders` | tenant-owned | business | `tenant_id` | enforced | guarded | no | financial | V1 |  |
 | `margin_alerts` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V125 | A product whose recipe margin fell below its threshold: at most one open alert per product, resolved when the margin recovers. |
+| `markdown_rules` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V128 | The owner's markdown rules per product or category: EVENING (a time window of the day) and DAY_OLD (leftovers carried over sell 1–3 more days at the percentage); workspace-level like the price book. One active rule of a kind per product or category. |
 | `mfa_recovery_codes` | tenant-owned | security | `tenant_id` | enforced | — | yes | secret | V17 | Personal: recovery-code hashes of a user. Deprecated since V129 (copied to `person_recovery_codes`; no longer read); dropped by the MB-2 contract step. |
 | `mo_operation_reports` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V10 |  |
 | `mo_operation_time_logs` | tenant-owned | business | `tenant_id` | enforced | guarded | yes | workspace | V10 | Personal: shop-floor working time of a user. |
@@ -253,13 +254,18 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `partner_withholding` | tenant-owned | reference | `tenant_id` | enforced | — | no | financial | V41 |  |
 | `partners` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V1 | Personal: contact e-mail, phone, addresses, tax id (sole traders and walk-in customers are people). |
 | `payable_allocations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V27 |  |
+| `payment_intent_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V127 | Every state change and provider notification of a payment (MB-27d); a provider event key is recorded once. |
+| `payment_intents` | tenant-owned | business | `tenant_id` | enforced | truncate, guarded | no | financial | V127 | Online (PayHere) and LankaQR payments (MB-27d); never card data; the link token is stored as its SHA-256 only. Looked up before sign-in by token hash or order id (`workspace_of_payment_link`, `workspace_of_payment_order`, V127), then read in that workspace. Company-owned. |
+| `payment_payouts` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V127 | Provider payouts received in a bank account. Company-owned. |
 | `payment_runs` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V27 |  |
+| `payment_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate | no | workspace | V127 | One row per workspace: LankaQR merchant data, deposit percentage, link validity. No secrets (PayHere credentials are environment only). |
 | `period_close_overrides` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V69 |  |
 | `period_close_signoffs` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V28 |  |
 | `period_close_tasks` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | workspace | V28 |  |
 | `period_closings` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V28 |  |
 | `pos_bank_transfers` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V118 | Bank transfers taken at the till awaiting or after verification; decided rows are final. |
 | `pos_cash_movements` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V84 |  |
+| `pos_card_settlements` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V127 | Card terminal end-of-day batches per register and business date; a recount supersedes, never deletes. |
 | `pos_cod_collection_reversals` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | Cash on delivery: one reversal per unremitted collection. |
 | `pos_cod_collections` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | Cash on delivery: cash a courier collected (Dr courier custody / Cr COD receivable). |
 | `pos_cod_couriers` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V116 | Delivery companies or riders by business name. |
@@ -272,6 +278,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `pos_cod_remittances` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | Courier cash handed over at a till (fee, variance, approval). |
 | `pos_cod_sales` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | The POS sale of a delivered order and its COD amount. |
 | `pos_manager_pins` | tenant-owned | security | `tenant_id` | enforced | — | yes | secret | V84 | Personal: PIN hash of a user. |
+| `pos_markdown_lines` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V128 | One row per till sale line a markdown priced: the evening and day-old rules, the base units each marked down and the discount given (already inside the line discount); the waste report's markdown figures. |
 | `pos_offline_blocks` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V123 | Offline receipt number ranges reserved per register, device and user; never overlap, never deleted. |
 | `pos_offline_sales` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V123 | Offline sales received from tills, as rung up, with conflicts and the manager review; never deleted. |
 | `pos_overrides` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V84 |  |
@@ -285,6 +292,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `pos_price_entries` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V84 |  |
 | `pos_quick_keys` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V84 |  |
 | `pos_refunds` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V84 |  |
+| `pos_register_methods` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V127 | The payment methods a register takes (none = all). |
 | `pos_register_cashiers` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V84 |  |
 | `pos_registers` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | workspace | V84 |  |
 | `pos_return_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V84 |  |
@@ -352,6 +360,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `stock_balances` | tenant-owned | business | `tenant_id` | enforced | truncate | no | financial | V1 |  |
 | `stock_count_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V5 |  |
 | `stock_counts` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V5 |  |
+| `stock_expiry_alerts` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V128 | Company-owned (MB-28a, company of its lot). One alert per lot and expiry date once the date is inside the lot's alert window (the owner's STOCK_EXPIRING message); cleared when the lot is empty, past its date or its date moved. |
 | `stock_ledger` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | yes | financial | V1 | Personal: actor name (posted, immutable). Erasure conflicts with immutability: pseudonymisation is a privacy-tooling decision (MB-12c, MB-30). |
 | `stock_transfer_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V5 |  |
 | `stock_transfers` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V5 |  |
@@ -381,6 +390,10 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `users` | tenant-owned | security | `tenant_id` | enforced | — | yes | audit | V1 | A person's membership in one workspace (V129 `person_id`, unique per workspace): name, role, home company, session version. Personal: e-mail and name; the credential columns (`password_hash`, `must_change_password`, `password_changed_at`, `mfa_*`) are deprecated copies of the person's since V129 (expand-and-contract, `docs/security/SIGN_IN.md`). E-mail unique per workspace since V129 (globally on `persons`). Sign-in finds the person, then reads each membership in its own workspace. Never deleted (213 FKs); deactivated instead. |
 | `warehouses` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V1 |  |
 | `warranty_registrations` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | yes | financial | V112 | Personal: customer name and phone (walk-in buyers without a `partners` row). |
+| `waste_expiry_days` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V128 | The expiry alert window of a product category (its sub-categories inherit it unless they have their own). |
+| `waste_record_lines` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V128 | Company-owned (MB-28a, company of its record). WASTE (stock out at lot cost, with a reason), MARKDOWN (carried over at a day-old rule's percentage) or KEEP (still good, one more day); a lot is carried over once. |
+| `waste_records` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V128 | Company-owned (MB-28a). A day's leftovers at a shop (stock and journal posted: Dr WASTE_EXPENSE / Cr inventory) or an IMPORTED paper waste book (no postings), with its totals. |
+| `waste_settings` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V128 | One row per workspace (absent = defaults): the shop warehouse, expiry alert days, heavy-waste share for the bake plan forecast, markdown hint time and margin. |
 | `wht_certificates` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | yes | financial | V41 | Personal: supplier name and tax id. |
 | `work_center_calendars` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `workforce_settings` | tenant-owned | reference | `tenant_id` | enforced | — | no | hr | V82 |  |

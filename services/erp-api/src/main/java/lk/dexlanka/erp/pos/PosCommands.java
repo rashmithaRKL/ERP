@@ -306,7 +306,16 @@ public final class PosCommands {
 
             @Size(max = 80) String reference,
             @Pattern(regexp = "^[0-9]{4}$") String cardLast4,
-            @Pattern(regexp = "^[A-Za-z0-9]{1,12}$") String approvalCode) {}
+            @Pattern(regexp = "^[A-Za-z0-9]{1,12}$") String approvalCode,
+            // V127: what the card terminal printed (card tenders only): the brand and the terminal's ID.
+            @Pattern(regexp = "^(VISA|MASTERCARD|AMEX|UNIONPAY|JCB|DISCOVER|DINERS|LANKAPAY|OTHER)$")
+            String cardBrand,
+
+            @Pattern(regexp = "^[A-Za-z0-9_-]{1,20}$") String terminalId) {
+        public Tender(String methodId, BigDecimal amount, String reference, String cardLast4, String approvalCode) {
+            this(methodId, amount, reference, cardLast4, approvalCode, null, null);
+        }
+    }
 
     /**
      * Completes a sale in the open session. {@code tenders[].amount} for cash is what the customer handed over (change

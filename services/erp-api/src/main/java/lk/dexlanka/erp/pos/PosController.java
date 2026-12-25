@@ -108,8 +108,9 @@ class PosController {
             @PathVariable String id,
             @Valid @RequestBody PosCommands.Cart c,
             @RequestParam(required = false) String pickupId,
-            @RequestParam(required = false) String pickupLines) {
-        return sales.quote(Actor.of(a), id, c, pickupId, pickupLines(pickupLines));
+            @RequestParam(required = false) String pickupLines,
+            @RequestParam(defaultValue = "true") boolean markdowns) {
+        return sales.quote(Actor.of(a), id, c, pickupId, pickupLines(pickupLines), markdowns);
     }
 
     /** V115: {@code <lineId>:<quantity>,…} (a partial pickup collection); null when absent. 400 when malformed. */

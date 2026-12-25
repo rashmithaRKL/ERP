@@ -1,5 +1,5 @@
-import type { BakerySummary, Row, User } from '../../lib/api';
-import { num } from '../../lib/format';
+import type { BakerySummary, Row, User, WasteSummary } from '../../lib/api';
+import { fmt, num } from '../../lib/format';
 import { isStockedType } from '../products/itemMaster';
 import { canNavigate, pageModule } from '../subscription/modules';
 import type { CalendarDay } from '../pos/cakeOrders';
@@ -57,6 +57,30 @@ export const BAKERY_LINKS = [
   { path: '/bake-plan', roles: ['ADMIN', 'PLANNER', 'SALES'] },
   { path: '/margins', roles: ['ADMIN', 'PLANNER', 'SALES', 'FINANCE'] },
 ].map((link) => ({ ...link, module: pageModule(link.path) }));
+
+/** V128: the waste page the overview's expiry card links to (its route's roles). */
+export const WASTE_LINK = {
+  path: '/waste',
+  roles: ['ADMIN', 'SALES', 'PLANNER', 'FINANCE'],
+  module: pageModule('/waste'),
+};
+
+/**
+ * The overview's expiry card from the `waste` state key: the cost of the stock that expires this week ("Rs. 4,200 of
+ * stock expires this week") and what has already expired; null when there is none or the user cannot open the page.
+ */
+export function expiryCard(waste: WasteSummary | null | undefined, user: User) {
+  const e = waste?.expiring;
+  if (!e || !canNavigate(user, WASTE_LINK) || !(num(e.week_lots) || num(e.expired_lots))) return null;
+  const expired = num(e.expired_lots);
+  return {
+    value: `Rs. ${fmt(e.week_value, 0)}`,
+    note:
+      `of stock expires this week (${count(num(e.week_lots), 'lot', 'lots')})` +
+      (expired ? ` · ${count(expired, 'lot', 'lots')} already expired` : ''),
+    tone: 'amber',
+  };
+}
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 

@@ -64,13 +64,16 @@ How they stay in step:
   after any write to `persons`.
 - The trigger `users_mirror_credentials` copies a legacy write on `users` to the person. It only takes a column that
   differs both from the old row and from the person, so `Persons.sync` does not echo back.
+- The trigger `users_mirror_email` moves the person's address when `users.email` is written (the V-none rename of
+  the demo client's sample sign-ins to `@choiceofcollection.demo` does this). The new address is unconfirmed and open
+  links sent to the old one are revoked. It is refused when the person also belongs to another workspace.
 - The trigger `user_person` creates the person for a new `users` row. If the address already has a person, it refuses
   with "invite it to the workspace instead". A row inserted with `person_id` copies the person's credentials.
 
 The contract step has three parts:
 
 1. Switch the remaining readers to `persons`.
-2. Drop the columns above, `mfa_recovery_codes`, the mirror trigger and `Persons.sync`.
+2. Drop the columns above, `mfa_recovery_codes`, the mirror triggers and `Persons.sync`.
 3. Make `users.email` a view or a join.
 
 ## Flows

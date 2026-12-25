@@ -46,6 +46,10 @@ import org.springframework.web.util.HtmlUtils;
  *       the shop server itself only).
  * </ul>
  *
+ * <p>The V127 PayHere notify path is refused here (404 {@code CLOUD_ONLY}), online or not: payment links are made in
+ * the cloud, so PayHere only ever learns the cloud's address. The customer's {@code /pay} page and its public calls are
+ * forwarded like any other request.
+ *
  * <p>A local answer needs a session the shop server saw the cloud open for that user ({@code GET /api/auth/me} passing
  * through) and, for a change, the CSRF token the cloud issued for it ({@code GET /api/auth/csrf}); both are kept as
  * SHA-256 only. Pages and assets of the web app are served by the application itself.
@@ -121,6 +125,11 @@ public class EdgeGatewayFilter extends OncePerRequestFilter {
                 }
                 default -> {}
             }
+            // V127: PayHere posts its notifications to the cloud's address; a shop server neither takes nor relays
+            // them, whatever the spelling.
+            if (path.toLowerCase(Locale.ROOT).startsWith("/api/public/payments/payhere"))
+                throw new EdgeProblem(
+                        404, "CLOUD_ONLY", "Payment notifications go to the cloud workspace, not to a shop server");
             // The installation's own liveness (installer, update and service checks) stays on this computer.
             if (!path.startsWith("/api/") || (method.equals("GET") && path.equals("/api/health"))) {
                 chain.doFilter(req, res);

@@ -40,6 +40,10 @@ Everything else answers 503 `CLOUD_UNREACHABLE`. The till treats that answer as 
 server", not as "nobody there". `GET /api/health` stays local so the installation's own checks work without
 internet.
 
+The V127 PayHere notify path (`/api/public/payments/payhere/**`) is never taken or forwarded by a shop server: it
+answers 404 `CLOUD_ONLY` whether the cloud is reachable or not. Payment links are made in the cloud, so PayHere only
+knows the cloud's address (`docs/security/PAYMENTS.md`).
+
 ## The shift rule
 
 Shifts are opened, closed and counted only while the cloud is reachable. During an outage, only selling continues.

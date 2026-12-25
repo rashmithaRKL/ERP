@@ -32,12 +32,12 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 841 |
-| permissions | 625 |
-| read | 63 |
-| action | 443 |
-| state | 50 |
-| page | 28 |
+| endpoints | 875 |
+| permissions | 649 |
+| read | 67 |
+| action | 461 |
+| state | 51 |
+| page | 29 |
 | field | 4 |
 | approval | 7 |
 | platform | 30 |
@@ -46,17 +46,17 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 63 | 443 | 50 | 28 | 4 | 7 | 0 |
-| PLANNER | 44 | 181 | 31 | 25 | 4 | 3 | 0 |
-| WAREHOUSE | 31 | 70 | 23 | 14 | 3 | 1 | 0 |
-| OPERATOR | 17 | 39 | 18 | 11 | 0 | 0 | 0 |
-| QUALITY | 18 | 55 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 32 | 93 | 26 | 14 | 1 | 0 | 0 |
-| VIEWER | 20 | 26 | 19 | 13 | 0 | 0 | 0 |
-| MAINTENANCE | 18 | 36 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 37 | 147 | 36 | 16 | 4 | 4 | 0 |
-| HR | 18 | 45 | 19 | 9 | 0 | 0 | 0 |
-| CASHIER | 8 | 49 | 3 | 1 | 1 | 0 | 0 |
+| ADMIN | 67 | 461 | 51 | 29 | 4 | 7 | 0 |
+| PLANNER | 45 | 184 | 32 | 26 | 4 | 3 | 0 |
+| WAREHOUSE | 31 | 73 | 23 | 14 | 3 | 1 | 0 |
+| OPERATOR | 17 | 42 | 18 | 11 | 0 | 0 | 0 |
+| QUALITY | 18 | 58 | 19 | 10 | 0 | 0 | 0 |
+| SALES | 34 | 103 | 27 | 15 | 1 | 0 | 0 |
+| VIEWER | 20 | 29 | 19 | 13 | 0 | 0 | 0 |
+| MAINTENANCE | 18 | 39 | 18 | 12 | 0 | 0 | 0 |
+| FINANCE | 41 | 157 | 37 | 17 | 4 | 4 | 0 |
+| HR | 18 | 48 | 19 | 9 | 0 | 0 | 0 |
+| CASHIER | 8 | 55 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
 
 ## Findings
@@ -90,7 +90,7 @@ them again.
 | `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | Every role cancels its own leave request; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 | `POST /api/workforce/timesheets/submit` | WorkforceController#submit | Every role submits its own timesheet; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 
-### Reads a service narrows below its `ReadAccess` rule (7)
+### Reads a service narrows below its `ReadAccess` rule (9)
 
 A service check below the read rule. With a condition, only the requests that meet it are narrowed;
 the rest answer the rule's roles.
@@ -104,12 +104,14 @@ the rest answer the rule's roles.
 | `GET /api/pos/pickups/production` | ADMIN, SALES | every request |
 | `GET /api/serials/pending-lots` | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES | every request |
 | `GET /api/telemetry/observations` | ADMIN | `machineId == null` |
+| `GET /api/waste/leftovers` | ADMIN, SALES | every request |
+| `GET /api/waste/suggestions` | ADMIN, SALES | every request |
 
 ### Unresolved checks and page mismatches
 
 Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The test keeps both at zero.
 
-## Pages (web navigation) (28)
+## Pages (web navigation) (29)
 
 | Permission | Page | Roles | Page action |
 |---|---|---|---|
@@ -138,6 +140,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `page.pos.open` | `/pos` | ADMIN, SALES, FINANCE, CASHIER |  |
 | `page.bake_plan.open` | `/bake-plan` | ADMIN, PLANNER, SALES |  |
 | `page.margins.open` | `/margins` | ADMIN, PLANNER, SALES, FINANCE |  |
+| `page.waste.open` | `/waste` | ADMIN, PLANNER, SALES, FINANCE |  |
 | `page.payables.open` | `/payables` | ADMIN, PLANNER, WAREHOUSE, FINANCE |  |
 | `page.workforce.open` | `/workforce` | every role but CASHIER |  |
 | `page.settings.open` | `/settings` | every role but CASHIER |  |
@@ -163,7 +166,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (50)
+## Workspace snapshot sections (`/api/state`) (51)
 
 | Permission | Module | Roles |
 |---|---|---|
@@ -215,10 +218,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.tax_compliance.read` | FINANCE | ADMIN, FINANCE |
 | `state.trend.read` | MANUFACTURING | every role but CASHIER |
 | `state.warehouses.read` | CORE | every role but CASHIER |
+| `state.waste.read` | INVENTORY | ADMIN, PLANNER, SALES, FINANCE |
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (63)
+## Reads (`ReadAccess` rules) (67)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -226,9 +230,12 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `health.live.read` | health probes and build version | CORE | every role | `GET /api/health/live` (public)<br>`GET /api/health/ready` (public)<br>`GET /api/version` |
 | `state.read` | workspace shell | CORE | every role | `GET /api/approval-policies`<br>`GET /api/state` |
 | `assistant.read` | Ask ERP | CORE | every role but CASHIER | `GET /api/assistant/reports/{id}/pdf`<br>`GET /api/assistant/settings` |
-| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/bank-transfer-methods`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/offline/pack`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
+| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/bank-transfer-methods`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lankaqr`<br>`GET /api/pos/lookup`<br>`GET /api/pos/offline/pack`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
 | `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/bank-transfers`<br>`GET /api/pos/bank-transfers/{id}`<br>`GET /api/pos/cod-collections`<br>`GET /api/pos/cod-couriers`<br>`GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sales/{id}/receipt-messages`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
-| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/offline/sales`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary`<br>`GET /api/pos/shop-servers`<br>`GET /api/pos/shop-servers/{id}` |
+| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/card-settlements`<br>`GET /api/pos/card-settlements/preview`<br>`GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/offline/sales`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary`<br>`GET /api/pos/shop-servers`<br>`GET /api/pos/shop-servers/{id}` |
+| `payments.settings.read` | Administration → Payments (V127) | CORE | ADMIN, FINANCE | `GET /api/payments/settings` |
+| `payments.payouts.read` | Point of sale → Online payments → Payouts (V127) | CORE | ADMIN, FINANCE | `GET /api/payments/payouts` |
+| `payments.intents.read` | Point of sale → Online payments (V127) | CORE | ADMIN, SALES, FINANCE | `GET /api/payments/intents`<br>`GET /api/payments/intents/{id}` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
 | `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/companies`<br>`GET /api/admin/companies/{id}`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/invitations`<br>`GET /api/admin/notifications`<br>`GET /api/admin/notifications/inbox`<br>`GET /api/admin/notifications/messages`<br>`GET /api/admin/notifications/opt-outs`<br>`GET /api/admin/notifications/templates`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
@@ -278,6 +285,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `costing.read` | Standard costs & variances | MANUFACTURING | ADMIN, PLANNER, VIEWER, FINANCE | `GET /api/costing/items`<br>`GET /api/costing/proposal`<br>`GET /api/costing/standards`<br>`GET /api/costing/standards/{id}`<br>`GET /api/costing/variances/orders`<br>`GET /api/costing/variances/orders/export`<br>`GET /api/costing/variances/orders/{id}`<br>`GET /api/costing/variances/rollup`<br>`GET /api/costing/work-centers` |
 | `bakery.margins.read` | Margins (V125) | INVENTORY | ADMIN, PLANNER, SALES, FINANCE | `GET /api/bakery/margins`<br>`GET /api/bakery/margins/what-if`<br>`GET /api/bakery/recipes`<br>`GET /api/bakery/settings` |
 | `bakery.read` | Bake plan (V125) | INVENTORY | ADMIN, PLANNER, SALES | `GET /api/bakery/calendar`<br>`GET /api/bakery/plan`<br>`GET /api/bakery/plan/needs`<br>`GET /api/bakery/results` |
+| `waste.read` | Waste and expiry (V128) | INVENTORY | ADMIN, PLANNER, SALES, FINANCE | `GET /api/waste/expiry`<br>`GET /api/waste/leftovers` (ADMIN, SALES)<br>`GET /api/waste/markdowns`<br>`GET /api/waste/records`<br>`GET /api/waste/records/{id}`<br>`GET /api/waste/report`<br>`GET /api/waste/report/export`<br>`GET /api/waste/settings`<br>`GET /api/waste/suggestions` (ADMIN, SALES) |
 | `workforce.timesheets.read` | Workforce → Timesheets (supervisors) | WORKFORCE | ADMIN, PLANNER, HR | `GET /api/workforce/timesheets`<br>`GET /api/workforce/timesheets/awaiting` |
 | `workforce.linkable_users.read` | Workforce → Employees (link a user account) | WORKFORCE | ADMIN, HR | `GET /api/workforce/linkable-users` |
 | `workforce.rates.read` | Workforce → Labour rates, Labour cost | WORKFORCE | ADMIN, FINANCE | `GET /api/workforce/labour-cost`<br>`GET /api/workforce/rates` |
@@ -286,7 +294,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (443)
+## Actions (461)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -539,8 +547,17 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `payables.write_offs.reverse` | FINANCE | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/reverse` | `SupplierWriteOffService#reverse allow(FINANCE)` |
 | `payables.write_offs.submit` | FINANCE | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/submit` | `SupplierWriteOffService#submit allow(FINANCE)` |
 | `payables.write_offs.update` | FINANCE | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}` | `SupplierWriteOffService#update allow(FINANCE)` |
+| `payments.deposit_links.create` | CORE | ADMIN, SALES, FINANCE, CASHIER | `POST /api/payments/deposit-links` | `PaymentIntents#depositLink allow(LINK_ROLES)` |
+| `payments.intents.cancel` | CORE | ADMIN, SALES, FINANCE, CASHIER | `POST /api/payments/intents/{id}/cancel` | `PaymentIntents#cancel allow(LINK_ROLES)` |
+| `payments.intents.refund.create` | CORE | ADMIN, FINANCE | `POST /api/payments/intents/{id}/refund` | `PaymentIntents#refund allow("FINANCE")` |
+| `payments.intents.renew.create` | CORE | ADMIN, SALES, FINANCE, CASHIER | `POST /api/payments/intents/{id}/renew` | `PaymentIntents#renew allow(LINK_ROLES)` |
+| `payments.invoice_links.create` | CORE | ADMIN, SALES, FINANCE | `POST /api/payments/invoice-links` | `PaymentIntents#invoiceLink allow(INVOICE_ROLES)` |
+| `payments.payouts.create` | CORE | ADMIN, FINANCE | `POST /api/payments/payouts` | `PaymentIntents#payout allow("FINANCE")` |
+| `payments.registers.methods.create` | CORE | ADMIN | `POST /api/payments/registers/{registerId}/methods` | `PaymentSettings#registerMethods allow()` |
+| `payments.settings.update` | CORE | ADMIN | `POST /api/payments/settings` | `PaymentSettings#save allow()` |
 | `performance.close` | SCHEDULING_PERFORMANCE | ADMIN, PLANNER | `POST /api/performance/close` | `PerformanceService#close allow("PLANNER")` |
 | `pos.approvers.unlock` | POS | ADMIN | `POST /api/pos/approvers/{id}/unlock` | `PosOverrideService#unlock allow()` |
+| `pos.card_settlements.create` | POS | ADMIN, SALES, FINANCE | `POST /api/pos/card-settlements` | `CardSettlements#record allow(ROLES)` |
 | `pos.cod_collections.reverse` | POS | ADMIN, SALES | `POST /api/pos/cod-collections/{id}/reverse` | `CodDeliveryService#reverseCollection allow(PosAccess.MANAGERS)` |
 | `pos.cod_couriers.create` | POS | ADMIN | `POST /api/pos/cod-couriers` | `CodDeliveryService#courier allow()` |
 | `pos.cod_remittances.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/cod-remittances` | `CodRemittanceService#remit allow(PosAccess.TILL)` |
@@ -589,6 +606,9 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.shop_servers.pairing_code.create` | POS | ADMIN | `POST /api/pos/shop-servers/{id}/pairing-code` | `ShopServerService#pairingCode allow()` |
 | `pos.shop_servers.revoke.create` | POS | ADMIN | `POST /api/pos/shop-servers/{id}/revoke` | `ShopServerService#revoke allow()` |
 | `pos.voids.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/voids` | `PosSaleService#voidEvent allow(PosAccess.TILL)` |
+| `public.payments.payhere.notify` | CORE | every role | `POST /api/public/payments/payhere/notify` (public) | *(none)* |
+| `public.payments.simulate.create` | CORE | every role | `POST /api/public/payments/simulate` (public) | *(none)* |
+| `public.payments.view.create` | CORE | every role | `POST /api/public/payments/view` (public) | *(none)* |
 | `purchases.approve` | SALES_PROCUREMENT | ADMIN, PLANNER | `POST /api/purchases/{id}/approve` | `PurchaseOrderService#approve PURCHASE_ORDER` |
 | `purchases.create` | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE | `POST /api/purchases` | `PurchaseOrderService#purchase allow("PLANNER", "WAREHOUSE")` |
 | `purchases.orders.approve` | SALES_PROCUREMENT | ADMIN, PLANNER | `POST /api/purchases/orders/{id}/approve` | `PurchaseOrderService#approve PURCHASE_ORDER` |
@@ -708,6 +728,12 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `units.create` | CORE | ADMIN, PLANNER | `POST /api/units` | `UnitService#create allow("PLANNER")` |
 | `units.update` | CORE | ADMIN, PLANNER | `POST /api/units/{code}` | `UnitService#update allow("PLANNER")` |
 | `users.create` | CORE | ADMIN | `POST /api/users` | `CatalogService#user allow()` |
+| `waste.expiry.scan.create` | INVENTORY | ADMIN, SALES | `POST /api/waste/expiry/scan` | `WasteService#scan allow(WasteQuery.SHOP)` |
+| `waste.history.create` | INVENTORY | ADMIN | `POST /api/waste/history` | `WasteService#history allow()` |
+| `waste.leftovers.create` | INVENTORY | ADMIN, SALES | `POST /api/waste/leftovers` | `WasteService#leftovers allow(WasteQuery.SHOP)` |
+| `waste.markdowns.create` | INVENTORY | ADMIN | `POST /api/waste/markdowns` | `WasteService#createRule allow()` |
+| `waste.markdowns.update` | INVENTORY | ADMIN | `POST /api/waste/markdowns/{id}` | `WasteService#updateRule allow()` |
+| `waste.settings.update` | INVENTORY | ADMIN | `POST /api/waste/settings` | `WasteService#saveSettings allow()` |
 | `workforce.attendance.clock_in` | WORKFORCE | every role | `POST /api/workforce/attendance/clock-in` | *(none)* |
 | `workforce.attendance.clock_out` | WORKFORCE | every role | `POST /api/workforce/attendance/{id}/clock-out` | *(none)* |
 | `workforce.attendance.correct` | WORKFORCE | ADMIN, PLANNER, HR | `POST /api/workforce/attendance/{id}/correct` | `AttendanceService#correct allow(WorkforceRules.SUPERVISORS)` |

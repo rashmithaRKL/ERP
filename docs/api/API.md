@@ -1140,6 +1140,8 @@ and payables, `STOCK` Stock, `SERIALS` Serials and warranty, `TAX` Tax. `flagged
 | `POS` | `POS_SHIFT_VARIANCE` | DAY | Per shift closed that day: counted − expected cash against cash over/short. |
 | `POS` | `POS_SHIFT_COUNT` | DAY | Per shift closed that day and counted card or bank method: the count entered at cash-up (terminal batch or bank total) against that method's tenders less refunds in the shift. Not posted; card settlement is MB-27d. |
 | `POS` | `POS_TILL_BALANCE` | BALANCE | The till account against the cash still held in shifts not closed by the end of the day. |
+| `POS` | `POS_CARD_SETTLEMENT` | DAY | V127, per register with a card terminal batch recorded for the day (`pos_card_settlements`, not superseded): the batch total against the till's card payments as they stand now (card tenders of completed receipts less card refunds of returns dated that day), so a difference noted at the count, or a void or return after it, is flagged. Reference `POS_CARD_SETTLEMENT`; link `/pos?tab=card-settlements`. |
+| `POS` | `ONLINE_PAYMENTS_UNSETTLED` | BALANCE | V127, once the workspace has taken an online payment: `ONLINE_PAYMENT_CLEARING` at the end of the day against the PayHere payments that had succeeded by then and were neither paid out nor refunded by then (`PAYMENT_INTENT` references); link `/pos?tab=online-payments`. |
 | `BANK_CASH` | `CASH_ACCOUNT` | DAY | Per bank, cash or tender clearing account: receipts, refunds, payments, POS floats, banking, drawer movements and card or bank tenders against the account's system postings. Manual journals and opening balances (entries against OPENING_EQUITY) are excluded and named in `detail`; other system entries no document owns are `UNMATCHED_ENTRY` references. |
 | `BANK_CASH` | `OUTGOING_REFERENCES` | BALANCE | `COUNT`: outgoing cheques and supplier transfers still active, against distinct references per account and method; repeats are referenced. |
 | `CONTROL` | `AR_CONTROL` | BALANCE | Customer open items (ledger basis, incl. deliveries not yet invoiced) against ACCOUNTS_RECEIVABLE less CUSTOMER_ADVANCES. |
@@ -1165,9 +1167,9 @@ accounts to date (`JOURNAL_ENTRY` references, newest first; the `_DAY` lines tho
 them, so they are the first place to look when the line is flagged.
 
 `coverage.stock_balances` and `coverage.serial_units` are `LIVE` in today's report and `NO_HISTORICAL_SNAPSHOT`
-for an earlier date (the `LIVE` lines are then left out). `coverage.provider_settlements` is `UNAVAILABLE` until
-MB-27d imports provider settlements; card and bank clearing is compared only with the tenders. Point-of-sale bank
-transfer verification (V118) is not reconciled yet.
+for an earlier date (the `LIVE` lines are then left out). `coverage.provider_settlements` stays `UNAVAILABLE`:
+provider statements are not imported. V127 compares the card terminal batches recorded by hand
+(`POS_CARD_SETTLEMENT`) and the online payments clearing account (`ONLINE_PAYMENTS_UNSETTLED`).
 
 **`/api/state` key `reconciliation`** (order 12100, FINANCE and ADMIN, Finance and accounting module): the latest
 closed day's result, `{date, lines, flagged, balanced, flagged_sections: [code]}` for yesterday's business date, or
@@ -1839,7 +1841,7 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 | GET | `/pos/customers?q=&limit=` | Active customers for the named-customer picker |
 | GET | `/pos/approvers?registerId=` | Managers with a PIN who may approve on this register |
 | GET | `/pos/lookup?number=` | A receipt by number with `lines` (`returnable`), `tenders`, `tax`, `returns` (for returns and post-voids) |
-| POST | `/pos/registers/{id}/quote` | Cart `{customerId?, lines [{itemId \| chargeCode, unit?, quantity, unitPrice? (open price or override), discountPct? \| discountAmount?}], saleDiscountPct? \| saleDiscountAmount?, overrideIds?}` → `{lines (net, tax, gross, tax_code), subtotal, discount_total, net_amount, tax_amount, total_amount, overrides (requirements {action, subject, amount, reason} not yet covered), customer, store_credit, business_date}`; writes nothing |
+| POST | `/pos/registers/{id}/quote` | Cart `{customerId?, lines [{itemId \| chargeCode, unit?, quantity, unitPrice? (open price or override), discountPct? \| discountAmount?}], saleDiscountPct? \| saleDiscountAmount?, overrideIds?}` → `{lines (net, tax, gross, tax_code), subtotal, discount_total, net_amount, tax_amount, total_amount, overrides (requirements {action, subject, amount, reason} not yet covered), customer, store_credit, business_date}`; writes nothing. V128: a walk-in quote (no `pickupId`) and the sale price the owner's markdowns at the time of day (a line then carries `markdown {label, kind, amount, evening_quantity, evening_pct, day_old_quantity, day_old_pct}`, the amount inside its discount); `?markdowns=false` quotes a pickup booking without them, as the booking prices it |
 | POST | `/pos/overrides` | `{registerId, action (DISCOUNT, PRICE_OVERRIDE, VOID_SALE, RETURN_NO_RECEIPT, CASH_OUT), subject, amount, approverId, pin}` → a single-use approval for 15 minutes bound to the register, action, subject and amount. A wrong PIN answers 403; after five wrong PINs within 15 minutes the approver is refused with 429 until the oldest leaves the window (counted in memory per API process); the approver must be a manager other than the requester when the register needs a second person. The PIN is never logged |
 | POST | `/pos/pin` | Managers: set their own PIN `{pin}` (6–12 digits, bcrypt) |
 | POST | `/pos/sales` | `{sessionId, cart, tenders [{methodId, amount, reference?, cardLast4?, approvalCode?}], expectedTotal, parkedId?, exchangeReturnId?}` → the receipt `{copy:false, sale, lines, tenders, tax, returns}`. 409 `PRICES_CHANGED` when the total differs from `expectedTotal`, 409 `OVERRIDE_REQUIRED` with `overrides` when an approval is missing, 409 `CREDIT_BLOCKED` for an on-account sale over the credit limit or on hold, 409 when stock is short. Tenders: non-cash never above the total, one cash line only when something is due (change = cash − due), on account and store credit need a named customer |
@@ -2840,7 +2842,7 @@ defective}` for the attention center.
 **Demo** (`ORDER + 1120`, keys `demo-v112-…`): a serial-tracked phone item with IMEI format and a 12-month seller
 warranty, a few registered IMEIs in stock and, when the demo till is set up, one sold with its warranty.
 
-## V122 unit barcodes (CakeRBakers)
+## V122 unit barcodes (Choice Of Collection)
 
 Each unit of a serial-tracked product can carry a barcode of its own, which **is its MB-6b serial** (format `ANY`):
 the same status machine, lots, till sale, return and post-void apply. "Each unit has its own barcode" in the item
@@ -2923,6 +2925,46 @@ deliver) or updates the open one; recovering resolves it (`MARGIN_ALERT_RESOLVED
 receipts, matched invoices, adjustments, imports, approved standards and item or price-book changes recompute through
 the outbox consumer `BAKERY_MARGIN_WATCH`.
 
+## V128 waste and expiry control
+
+Package `lk.dexlanka.erp.waste` (INVENTORY module). Page `/waste` (ADMIN, SALES, PLANNER, FINANCE). Every write is a
+`POST` with an `Idempotency-Key` and answers 403 (role), 404 (another workspace's record) and 409 (rule, with the
+reason in `detail`); a malformed date, group or period is 400. Reads are open to SALES, PLANNER and FINANCE (and
+ADMIN) except the leftovers screen (SALES).
+
+**Leftovers.** A lot's last sellable day is its expiry date, else the day it came in plus the recipe's shelf life − 1.
+On a day, the lots at the shop whose last day has come are the leftovers. Each lot's free stock is wasted (with a
+reason, at its balance average cost: ledger `WASTE`, Dr `WASTE_EXPENSE` / Cr the inventory account), carried over at a
+day-old markdown (its product's `DAY_OLD` rule: the lot then sells `extra_days` more, first expiry first, at the
+rule's percentage) or kept one more day at full price (a correction: it is still good). A carry-over takes exactly what
+is not wasted, needs a new last day not before today and happens once per lot. Leftovers are recorded for today or the
+last 7 days.
+
+**Markdowns at the till.** A walk-in till line gets the owner's markdown automatically, as part of its discount and
+shown on the line: an `EVENING` rule inside its window, day-old units (what is left in carried-over lots) at their
+percentage; a unit both day-old and in an evening window gets the larger. The markdown never needs a supervisor; the
+cashier's own discount on top is held to the register's limit of what is left. Pickups, COD and bookings are priced
+without markdowns. The offline pack carries the rules and the day-old units.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/waste/leftovers` | SALES | `date?` (default today), `warehouseId?` (default the settings' shop) | `{date, today, warehouse_id, warehouse_name, lines: [{lot_id, lot_number, item_id, sku, name, uom, category, made_on, expiry_date, shelf_life_days, last_day, quantity (free), on_hand, unit_cost, value, days_over, carried, markdown {rule_id, name, percent, extra_days, sellable_until} \| null, can_keep, keep_until}], lots, units, value, records}` |
+| `POST /api/waste/leftovers` | SALES | `{date?, warehouseId?, notes?, lines: [{lotId, action: WASTE\|MARKDOWN\|KEEP, reason? (WASTE: EXPIRED\|DAMAGED\|QUALITY\|STAFF_MEAL\|DONATED\|RETURNED), quantity}]}` (≤ 500) | the record with its lines; `WASTE_RECORDED` |
+| `GET /api/waste/records`, `GET /api/waste/records/{id}` | readers | `from?`, `to?` (default the 28 days to today), `warehouseId?` | `{from, to, items}` / the record with `lines` |
+| `POST /api/waste/history` | ADMIN | `{warehouseId?, notes?, lines: [{date, itemId, reason, quantity, unitCost?}]}` (≤ 3 000, up to 400 days back; cost default the item's latest lot cost) | `{records, days, lines, value}`: one `IMPORTED` record per day, nothing posted; `WASTE_HISTORY_IMPORTED` |
+| `GET /api/waste/markdowns` | readers | — | `{items: [{id, name, kind, item_id, sku, item_name, category_id, category_name, percent, starts_at, ends_at, extra_days, active, version, …}], given: {lines, amount, units}}` (markdowns given at the till in the last 7 days) |
+| `POST /api/waste/markdowns`, `POST /api/waste/markdowns/{id}` | ADMIN | `{name, kind: EVENING\|DAY_OLD, itemId? \| categoryId?, percent (0, 90], startsAt? (HH:mm; required for EVENING), endsAt?, extraDays? (DAY_OLD 1–3), active, version? (the current one when changing)}` | the rule; `MARKDOWN_RULE_SAVED`; 409 when another active rule of the kind covers the target, the window ends before it starts, or the version moved |
+| `GET /api/waste/suggestions` | SALES | `warehouseId?` | `{from, active, items}`: after the hint time (`from`; `active` once it has passed), products whose stock that cannot sell after today is more than the same weekday usually sells after now (last 4 weeks) × (1 + margin), with the evening rule that would apply |
+| `GET /api/waste/expiry` | readers | `warehouseId?` | `{default_days, categories, items: [{lot_id, lot_number, item_id, sku, name, uom, category, warehouse_name, expiry_date, quantity, reserved, value, alert_days, days_left}], totals: {lots, value, week_lots, week_value, expired_lots, expired_value}, alerts: {open, last_raised}}`; bakery products with a recipe shelf life are left to the leftovers |
+| `POST /api/waste/expiry/scan` | SALES | — | `{date, raised, raised_value, cleared, open}`: the daily scan now (also the background job `WASTE_EXPIRY_SCAN` at 07:00); one alert per lot and date, `STOCK_EXPIRING` audited (and sent to the owner) when it raised any |
+| `GET /api/waste/settings`, `POST /api/waste/settings` | readers; ADMIN writes | `{warehouseId?, expiryDays 0–365, heavyWastePct (0, 100], suggestAt (HH:mm), suggestMarginPct 0–500, categories: [{categoryId, days}]}` | the settings, `shop_warehouse_id` (the one in use) and `categories` (`[{category_id, name, days}]`); `WASTE_SETTINGS_SAVED` |
+| `GET /api/waste/report` | readers | `from?`, `to?` (default the 28 days to today; up to a year), `group?` (`day`\|`week`\|`month`), `warehouseId?` | `{from, to, group, headline: {money_lost, waste_quantity, sold_quantity, waste_pct, previous_money_lost, change_pct, markdown_amount, markdown_quantity, days}, trend, reasons, products (≤ 50), top (5)}`; waste % = wasted ÷ (sold + wasted), sold = completed till sales and imported history |
+| `GET /api/waste/report/export` | readers | `from?`, `to?`, `warehouseId?` | CSV `waste-report-to-<date>.csv`: a comment line, then `date,record,kind,sku,product,reason,quantity,unit,unit_cost,value,lot` per wasted line (every cell quoted; one that starts with `=`, `+`, `-` or `@` gets a leading apostrophe) |
+
+**Bake plan.** The waste of a day feeds the V125 plan: a day whose waste reached `heavy_waste_pct` of what was made is
+never lifted as a sell-out, a product with waste that day is not sold out, and the results show `waste_quantity` and
+`waste_cost` per line and `waste_total`, `waste_cost_total`, `waste_pct` per plan (`waste_cost` in the totals).
+
 ## V123 offline till
 
 The till keeps selling without the server (design and threat model: `docs/security/OFFLINE_TILL.md`). Package
@@ -2932,7 +2974,7 @@ The till keeps selling without the server (design and threat model: `docs/securi
 
 | Route | Roles | Body / query | Answer |
 |---|---|---|---|
-| `GET /api/pos/offline/pack` | SALES, CASHIER (till) | `registerId`, `deviceId` (`[A-Za-z0-9_-]{8,64}`, the browser's own random id) | `{version, generated_at, expires_at (24 h), cashier {id, name}, register, session (the caller's own open shift or null), business_date, methods (CASH and CARD only), items: [{item_id, unit, sku, name, unit_price, tax_code, tax_rate, availability, barcodes: [{barcode, unit}], serial_tracked, …}], units: [{item_id, serial}] (units in stock with their own codes), block: {id, first_no, last_no, last_used_no, prefix} \| null, block_size: 200}`; at most 5 000 items and 20 000 units |
+| `GET /api/pos/offline/pack` | SALES, CASHIER (till) | `registerId`, `deviceId` (`[A-Za-z0-9_-]{8,64}`, the browser's own random id) | `{version, generated_at, expires_at (24 h), cashier {id, name}, register, session (the caller's own open shift or null), business_date, methods (CASH and CARD only), items: [{item_id, unit, sku, name, unit_price, tax_code, tax_rate, availability, barcodes: [{barcode, unit}], serial_tracked, …}], units: [{item_id, serial}] (units in stock with their own codes), markdowns (V128): {evening: [{item_id, uom, rule_id, name, percent, starts_at, ends_at}], day_old: [{item_id, uom, rule_id, percent, quantity, starts_at, ends_at}]} (the till folds them into the line's `discountAmount`, on lines sold in the item's base unit `uom`; on import the markdown the line could have had at `soldAt` widens the cashier's limit instead of being applied again), block: {id, first_no, last_no, last_used_no, prefix} \| null, block_size: 200}`; at most 5 000 items and 20 000 units |
 | `POST /api/pos/offline/blocks` | till | `{registerId, deviceId}` (key action `pos-offline-block:{registerId}`) | the new block: the next 200 numbers after the register's highest; the device's earlier block for this user is retired. Audit `POS_OFFLINE_BLOCK_RESERVED` |
 | `POST /api/pos/offline/status` | till | `{registerId, deviceId, blockId, lastUsedNo?, queued 0..100000}` | `{queued, reported: true}`: what the device last reported (numbers used, sales waiting); feeds "waiting to sync" on Sessions and the Z report. 404 for another user's block, 409 for a number outside it |
 | `POST /api/pos/offline/sales` | till | `{registerId, sessionId, blockId, deviceId, offlineNo, number (^[A-Z0-9]{1,8}-O-[0-9]{6,9}$), soldAt (ISO time), packVersion?, cart (as checkout, walk-in, no overrides), packPrices: decimal[] (one per line), tenders: [{methodId, amount, reference?, cardLast4?, approvalCode?}] 1..10 (cash or card), expectedTotal}` (key action `pos-offline-sale:{registerId}`; the till keeps one key per sale) | `{id, number, status: POSTED\|HELD, review_status: NONE\|OPEN, sale_id, sale_number, business_date, total_amount, conflicts: [{code, detail, …}]}`. The block must be the caller's own on the register and device (404), the number inside it and spelled as its series (409), unused (409 `OFFLINE_NUMBER_USED`), the shift the register's and the caller's own. Open shift: posted as a sale with `offline_no`, `offline_sold_at`, the cashier and the receipt marked printed; conflicts flag it for review. Counted shift: held (`SHIFT_CLOSED`). Audits `POS_SALE_COMPLETED` ("· taken offline"), `POS_OFFLINE_SALE_FLAGGED`, `POS_OFFLINE_SALE_HELD` |
@@ -3021,7 +3063,8 @@ credential, and finished messages keep only a masked address.
 **Events.** Hooks read the V87 outbox (consumer `NOTIFICATIONS`, its first production consumer) without changing the
 commands: `POS_PICKUP_BOOKED` (CAKE) → `CAKE_ORDER_CONFIRMED`; `POS_CAKE_PRODUCTION_UPDATED` into READY →
 `CAKE_ORDER_READY`; `POS_COD_DELIVERY` DISPATCHED/DELIVERED/FAILED → `COD_*`; `POS_TRANSFER_VERIFIED`/`REJECTED` →
-`TRANSFER_*`. A daily job chain per workspace (`NOTIFY_DAILY`, rebooked when the times change) sends the pickup
+`TRANSFER_*`. V128: `STOCK_EXPIRING` (the morning expiry scan raised alerts) → the owner's `STOCK_EXPIRING` message,
+through its own consumer `NOTIFICATIONS_STOCK_EXPIRY` (a consumer's event types are fixed at its first relay). A daily job chain per workspace (`NOTIFY_DAILY`, rebooked when the times change) sends the pickup
 reminders for tomorrow and the owner's summary. Each message is idempotent per event occurrence and recipient
 (`dedupe_key`), so a replayed event or a second start never sends twice.
 
@@ -3035,6 +3078,54 @@ landlines are refused for SMS and WhatsApp.
 **Account e-mails (MB-2b).** `AccountMail.activation`, `invitation` and `passwordReset` queue the `ACCOUNT_ACTIVATION`,
 `USER_INVITATION` and `PASSWORD_RESET` e-mails (https links; `http://localhost` in development); they are `sensitive`: subject and body are removed once
 sent and never listed. The MB-2b flows that call them are not built.
+
+## V127 payments (Phase B4)
+
+PayHere payment links, LankaQR at the till and card terminal batches (MB-20c, MB-27d). Sandbox and test only; design
+and threat model in `docs/security/PAYMENTS.md`. Package `lk.dexlanka.erp.payments` (`PaymentsController`,
+`PaymentIntents`, `PaymentSettings`, `PaymentsQuery`, `PaymentNotifications`, `PublicPayments`, `PayHere` behind
+`PaymentProvider`, `PaymentLinks`, `LankaQr`, `CardSettlements`, `CardTerminalGateway`), `receivables.OnlineReceipts`,
+`accounting.PaymentReconciliation`. Every staff write takes an `Idempotency-Key`; 403 (role), 404 (another
+workspace's or company's record), 409 (rule). POS plan module for the `/api/pos/*` routes; `/api/payments/**` and
+`/api/public/**` are CORE.
+
+**Staff routes**
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/payments/settings` | FINANCE, ADMIN | — | `{settings {lankaqr_enabled, lankaqr_method_id, lankaqr_account_tag, lankaqr_gui, lankaqr_merchant_id, lankaqr_merchant_name, lankaqr_merchant_city, lankaqr_mcc, lankaqr_static_only, online_enabled, deposit_percent, link_valid_hours}, currency, providers: [{provider, name, configured, mode: sandbox\|live\|simulated\|null, merchant (masked to its last four characters), checkout_url, simulated}], lankaqr_methods: [{id, code, name, bank_name, account_last4}] (BANK methods whose transfers are verified), methods, registers: [{id, code, name, active, method_ids}]}`. Never the merchant secret. |
+| `POST /api/payments/settings` | ADMIN | `{lankaqrEnabled, lankaqrMethodId?, lankaqrAccountTag? (26–51), lankaqrGui?, lankaqrMerchantId? ([A-Za-z0-9.-]{1,32}), lankaqrMerchantName? (≤ 25 printable), lankaqrMerchantCity? (≤ 15), lankaqrMcc? (4 digits), lankaqrStaticOnly?, onlineEnabled, depositPercent (0 < p ≤ 100), linkValidHours (1–720)}` | the settings. 409 when LankaQR is on without the merchant data or with a method that does not verify its transfers. Audit `PAYMENT_SETTINGS_SAVED` |
+| `POST /api/payments/registers/{registerId}/methods` | ADMIN | `{methodIds: [] (≤ 50)}`; empty = every active method | the register's list. `POST /api/pos/sales` then refuses another method (409 "… is not taken at this register") and `GET /api/pos/till` lists only these. Audit `POS_REGISTER_TENDERS_SAVED` |
+| `POST /api/payments/deposit-links` | SALES, CASHIER, FINANCE, ADMIN | `{pickupId, amount?}`; null amount = the deposit percentage of the order total (the whole total for an order planned for cash on delivery) | `{id, number, amount, currency, status: CREATED, sandbox, link: "<public-url>/pay#<token>"}`. 409 when links are off or PayHere is not configured, the order is not open, already has an advance, is out for delivery or has an open link, the amount is above the order total, the order has no named customer, or the store credit method (which holds deposits) is not active. Audit `PAYMENT_LINK_ISSUED` |
+| `POST /api/payments/invoice-links` | SALES, FINANCE, ADMIN | `{invoiceId, amount?}`; null = the open amount | as above for a posted invoice with an open amount |
+| `GET /api/payments/intents` | SALES, FINANCE, ADMIN | `status?`, `provider?` (`PAYHERE`, `LANKAQR`), `purpose?` (`DEPOSIT`, `INVOICE`, `POS_SALE`), `attention=true`, `from?`, `to?` (Colombo dates of creation), `q?` (number, reference, customer or PayHere payment id), `limit` 1–500 (100) | `{items: [{id, number, provider, purpose, amount, currency, status (an open link past its validity reads EXPIRED), recorded_status, attention, reference, provider_payment_id, provider_method, created_at, succeeded_at, expires_at, refunded_at, refund_reference, payout_id, customer, created_by, receipt_number, …}], totals {succeeded, awaiting_payout}}` |
+| `GET /api/payments/intents/{id}` | as the list | — | the intent with `pickup_number`, `invoice_number`, `sale_number`, `transfer_number`, `receipt_number`, `payout_number`, `events: [{source, outcome, from_status, to_status, provider_status, amount, currency, detail, created_at, actor}]`, and `link` (the open link, derived again; null when closed). Never `token_hash`. |
+| `POST /api/payments/intents/{id}/renew` | link roles | `{}` | a new link and validity; the previous token stops working. Audit `PAYMENT_LINK_RENEWED` |
+| `POST /api/payments/intents/{id}/cancel` | link roles | `{reason}` (3–400) | the intent `EXPIRED`; a success PayHere confirms later is still recorded. Audit `PAYMENT_LINK_CANCELLED` |
+| `POST /api/payments/intents/{id}/refund` | FINANCE, ADMIN | `{reference ([A-Za-z0-9_./-]{1,80}), note (3–400)}` | record-only, after the refund was made in the PayHere portal: an invoice receipt is reversed (the invoice reopens), a deposit's advance refunded through receivables (its order closed first); both credit `ONLINE_PAYMENT_CLEARING`. `REFUNDED` is final. Audit `PAYMENT_REFUND_RECORDED` |
+| `GET /api/payments/payouts` | FINANCE, ADMIN | — | `{items: [{id, number, payout_date, gross, fees, net, reference, intents, bank_name, account_last4, created_by}]}` |
+| `POST /api/payments/payouts` | FINANCE, ADMIN | `{intentIds (1–200), payoutDate, bankAccountId, net, reference}` | the payout: Dr the bank account (net), Dr `PAYMENT_PROVIDER_FEES` (gross − net) / Cr `ONLINE_PAYMENT_CLEARING` (gross = the intents), dated `payoutDate`. 409 for an intent that is not a succeeded PayHere payment, is already in a payout or succeeded after the payout date, a date in the future, an inactive bank account, a net above the gross, or a reference already recorded. Audit `PAYMENT_PAYOUT_RECORDED` |
+| `GET /api/pos/lankaqr` | SALES, CASHIER, ADMIN | `sessionId?` (the caller's open shift), `amount?`, `reference?` | `{enabled, online_links}`; when enabled also `{method_id, static_only, merchant_name, merchant_city, payload, dynamic, amount, reference}`: the EMVCo payload (dynamic with the amount unless static only; the reference and the register code in the additional data; CRC-16/CCITT-FALSE). The web draws it with its own encoder |
+| `GET /api/pos/card-settlements` | SALES, FINANCE, ADMIN | `from?`, `to?` (default the last 30 days), `registerId?` | `{items: [{id, number, register_code, register_name, business_date, terminal_id, batch_number, batch_total, batch_count, till_total, till_count, difference, status: MATCHED\|DIFFERENCE\|SUPERSEDED, note, source, recorded_by, recorded_at, superseded_at}]}` |
+| `GET /api/pos/card-settlements/preview` | as above | `registerId`, `businessDate` | `{register, business_date, till_total, till_count, terminals (seen on the day's card tenders), current (the day's record or null)}` |
+| `POST /api/pos/card-settlements` | as above | `{registerId, businessDate (not in the future), terminalId, batchNumber ([A-Za-z0-9_-]{1,20}), batchTotal ≥ 0, batchCount, note?}` | `{status, difference, …}`: `MATCHED` when the batch equals the till's card payments less card refunds of the day, else `DIFFERENCE` (a note of 3+ characters required). A second record for the day supersedes the first. Audit `POS_CARD_SETTLEMENT_RECORDED` |
+
+**Card tenders.** `POST /api/pos/sales` tenders accept `cardBrand?` (`VISA`, `MASTERCARD`, `AMEX`, `UNIONPAY`, `JCB`,
+`DISCOVER`, `DINERS`, `LANKAPAY`, `OTHER`) and `terminalId?` (`[A-Za-z0-9_-]{1,20}`) on CARD tenders only (409
+otherwise); the receipt's tenders return them. A tender on the LankaQR method is a V118 bank transfer: it opens a
+pending transfer and a `PENDING` `LANKAQR` intent numbered `QR-<transfer number>`, which follows the transfer's
+verification, rejection, expiry or refund.
+
+**Public routes (no session, no CSRF token)**
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/public/payments/view` | `{token}` (`[A-Za-z0-9_-]{40,64}`) | `{business, description, payment_number, order_id, amount, currency, status, expires_at, payable, sandbox, simulated}` and, when payable outside the simulated sandbox, `{checkout_url, fields (merchant_id, return_url, cancel_url, notify_url, order_id, items, currency, amount, hash), payer_fields}`. 404 "not valid" for an unknown, malformed or retired token; 429 past 30 requests a minute per address |
+| `POST /api/public/payments/simulate` | `{token, outcome: SUCCESS\|FAILED}` | the demo's simulated sandbox only (404 otherwise): signs a notification with the per-process demo secret and sends it through the notify path |
+| `POST /api/public/payments/payhere/notify` | form (`application/x-www-form-urlencoded`): `merchant_id, order_id, payment_id, payhere_amount, payhere_currency, status_code, md5sig, method?, status_message?` | `{outcome: CHANGED\|NOTED\|IGNORED\|REJECTED, status}`. 400 for a missing field, another merchant or a bad signature, 404 for an unknown order; neither writes anything. A duplicate is answered as before and changes nothing; a report out of order is recorded `IGNORED`; another amount or currency is `REJECTED` and flagged. Status `2` succeeds (posts the receipt), `0` pending, `-1`/`-2` failed, `-3` flags a charge-back. Audits `PAYMENT_PENDING`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_NOTIFICATION_REJECTED`, `PAYMENT_CHARGEBACK` |
+
+The web page is `/pay#<token>` (outside the signed-in app): it reads the token from the fragment, clears it from the
+address bar, shows the payment, and posts the payer's details and the signed fields straight to PayHere.
 
 ## Production operations (MB-14a)
 
