@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * MB-1c: the row-level security context is opened in reviewed places only ({@code docs/security/RLS.md}). Beyond the
  * signed-in workspace user and the methods that take an {@code Actor}, these are the explicit scopes; a new one needs a
  * review and an entry here. Nothing but {@code TenantContextDataSource} writes {@code app.tenant_id}, and nothing
- * outside V120's functions opens {@code app.platform_access}.
+ * outside V120's functions (and V129's person functions) opens {@code app.platform_access}.
  */
 class TenantContextUsageTest {
     private static final Path MAIN = Path.of("src/main/java/lk/dexlanka/erp");
@@ -25,7 +25,7 @@ class TenantContextUsageTest {
 
     /** Files with {@code TenantContext.call}/{@code run}, and why each may open a workspace context. */
     static final Map<String, String> EXPLICIT_SCOPES = Map.ofEntries(
-            Map.entry("platform/SecurityConfig.java", "sign-in: the account's workspace from workspace_of_account"),
+            Map.entry("platform/Persons.java", "MB-2a: a person's memberships, each in its own workspace"),
             Map.entry("platform/SecurityEvents.java", "sign-in events: the account's workspace"),
             Map.entry("platform/AccountActivation.java", "activation links: the link's workspace; operator issue"),
             Map.entry("platform/TenantSetup.java", "a new workspace's own rows"),
@@ -102,17 +102,21 @@ class TenantContextUsageTest {
                     migrations.put(file.getFileName().toString(), text);
             }
         }
-        assertThat(migrations.keySet()).containsExactly("V120__row_level_security.sql");
-        String v120 = migrations.get("V120__row_level_security.sql");
-        // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
-        assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")
-                        .matcher(v120)
-                        .find())
-                .isFalse();
-        assertThat(Pattern.compile("(?i)\\b(SET|ALTER\\s+(ROLE|DATABASE)[^;]*SET)\\s+app\\.")
-                        .matcher(v120)
-                        .find())
-                .isFalse();
+        assertThat(migrations.keySet())
+                .containsExactly("V120__row_level_security.sql", "V129__persons_sign_in.sql");
+        for (String text : migrations.values()) {
+            // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
+            assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")
+                            .matcher(text)
+                            .find())
+                    .isFalse();
+            assertThat(Pattern.compile("(?i)\\b(SET|ALTER\\s+(ROLE|DATABASE)[^;]*SET)\\s+app\\.")
+                            .matcher(text)
+                            .find())
+                    .isFalse();
+        }
+        // V129 opens only the platform gate, never another workspace's context.
+        assertThat(migrations.get("V129__persons_sign_in.sql")).doesNotContain("app.tenant_id");
     }
 
     private static TreeSet<String> filesMatching(Pattern pattern) throws IOException {

@@ -35,6 +35,7 @@ class MfaController {
     private final SecurityEvents events;
     private final OperatorSessions operatorSessions;
     private final OperatorStepUp stepUp;
+    private final Persons persons;
 
     MfaController(
             MfaService mfa,
@@ -43,7 +44,8 @@ class MfaController {
             Store s,
             SecurityEvents events,
             OperatorSessions operatorSessions,
-            OperatorStepUp stepUp) {
+            OperatorStepUp stepUp,
+            Persons persons) {
         this.mfa = mfa;
         this.operatorMfa = operatorMfa;
         this.users = users;
@@ -51,6 +53,7 @@ class MfaController {
         this.events = events;
         this.operatorSessions = operatorSessions;
         this.stepUp = stepUp;
+        this.persons = persons;
     }
 
     private static boolean operator(Authentication auth) {
@@ -96,9 +99,9 @@ class MfaController {
             operatorSessions.complete(op, req);
             return result;
         }
-        var result = mfa.enable(Actor.of(auth), c, k, enrolling);
+        var result = mfa.enable(Actor.of(auth), c, k, enrolling, session);
         if (session != null) session.removeAttribute(MfaService.ENROLLING);
-        AuthController.signIn(users.loadUserByUsername(Actor.of(auth).email()), req, res);
+        AuthController.signIn(persons.reload(Actor.of(auth)), req, res);
         return result;
     }
 
@@ -143,11 +146,13 @@ class MfaController {
         session.setAttribute(MfaService.PASSWORD_SESSION, true);
         req.changeSessionId();
         s.db().update("UPDATE users SET last_login_at=now() WHERE id=?", a.id());
+        String person = persons.personOf(a);
+        persons.used(person, a.tenant(), true);
         result.put("authenticated", true);
         result.put(
                 "mustChangePassword",
                 Boolean.TRUE.equals(s.db().queryForObject(
-                                "SELECT must_change_password FROM users WHERE id=?", Boolean.class, a.id())));
+                                "SELECT must_change_password FROM persons WHERE id=?", Boolean.class, person)));
         return result;
     }
 
@@ -174,8 +179,8 @@ class MfaController {
             HttpServletRequest req,
             HttpServletResponse res) {
         require(!operator(auth), "Platform operators must keep two-step sign-in on");
-        var result = mfa.disable(Actor.of(auth), c, k);
-        AuthController.signIn(users.loadUserByUsername(Actor.of(auth).email()), req, res);
+        var result = mfa.disable(Actor.of(auth), c, k, req.getSession(false));
+        AuthController.signIn(persons.reload(Actor.of(auth)), req, res);
         return result;
     }
 }
