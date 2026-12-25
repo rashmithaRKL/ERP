@@ -94,13 +94,13 @@
   font-size: 11px;
   color: var(--muted);
 }
+/* Same look as a standard <th>: --table-head is a text colour, not a background. */
 .bake-head {
-  background: var(--table-head, var(--soft));
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  background: var(--soft);
+  font-size: calc(10px * var(--font-scale, 1));
+  font-weight: 500;
+  color: var(--table-head);
+  letter-spacing: 0.1px;
 }
 .bake-reason {
   font-size: 12px;

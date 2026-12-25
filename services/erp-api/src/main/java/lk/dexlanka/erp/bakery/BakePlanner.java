@@ -262,8 +262,8 @@ class BakePlanner {
 
     /**
      * Stock the till can sell on {@code date}, per item, in the warehouse. A lot without an expiry date of a product
-     * with a shelf life on its recipe keeps for that many days after the day it came in (yesterday's buns are not
-     * tomorrow's stock).
+     * with a shelf life on its recipe sells for that many days counting the day it came in ({@link
+     * RecipeBook#lastSellableDay}): a 1-day loaf baked today is not tomorrow's stock.
      */
     Map<String, BigDecimal> onHand(String tenant, String warehouse, LocalDate date) {
         var out = new HashMap<String, BigDecimal>();
@@ -271,7 +271,8 @@ class BakePlanner {
                 "SELECT l.item_id,SUM(b.quantity-b.reserved) AS q FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND in_company(l.company_id) AND b.lot_id=l.id"
                         + " LEFT JOIN bake_recipes r ON r.tenant_id=l.tenant_id AND r.item_id=l.item_id AND r.active"
                         + " WHERE l.tenant_id=? AND l.warehouse_id=? AND l.status='RELEASED'"
-                        + " AND COALESCE(l.expiry_date,(l.created_at AT TIME ZONE 'Asia/Colombo')::date+r.shelf_life_days,?)>=?"
+                        + " AND COALESCE(l.expiry_date,(l.created_at AT TIME ZONE 'Asia/Colombo')::date"
+                        + "+CASE WHEN r.shelf_life_days>0 THEN r.shelf_life_days-1 ELSE r.shelf_life_days END,?)>=?"
                         + " AND b.quantity-b.reserved>0 AND "
                         + RecallHolds.free("l")
                         + " GROUP BY l.item_id",

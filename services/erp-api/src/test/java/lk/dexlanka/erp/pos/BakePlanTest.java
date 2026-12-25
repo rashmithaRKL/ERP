@@ -121,9 +121,12 @@ class BakePlanTest extends PosTestSupport {
         assertThat(dec(byItem(needs, egg).get("needed"))).isEqualByComparingTo("3");
         assertThat(dec(byItem(needs, flour).get("short"))).isZero();
 
-        // Tomorrow all three released lots are still good: 6 + 5 + 7.
-        assertThat(dec(byItem(list(get(manager, PLAN), "suggestions"), bun).get("on_hand")))
+        // The buns keep one day, the bake day included: today's 7 sell today only, so tomorrow has 6 + 5.
+        assertThat(dec(byItem(list(get(manager, PLAN + "?date=" + today), "suggestions"), bun)
+                        .get("on_hand")))
                 .isEqualByComparingTo("18");
+        assertThat(dec(byItem(list(get(manager, PLAN), "suggestions"), bun).get("on_hand")))
+                .isEqualByComparingTo("11");
 
         // A Poya day on the calendar lifts the day's forecast.
         post(manager, "/api/bakery/calendar", new BakeryCommands.CalendarDay(day.toString(), "POYA", "Poya", bd("1.5")))
@@ -178,8 +181,10 @@ class BakePlanTest extends PosTestSupport {
         var cakeLot = byItem(lots, cake);
         // (0.42 × 240 + 7 × 55 + 0.48 × 2,600) / 2
         assertThat(dec(cakeLot.get("unit_cost"))).isEqualByComparingTo("866.90");
+        // The shelf life counts the bake day: the 3-day cake sells two more days, the 1-day buns that day only.
         assertThat(cakeLot)
-                .containsEntry("expiry", LocalDate.parse(day).plusDays(3).toString());
+                .containsEntry("expiry", LocalDate.parse(day).plusDays(2).toString());
+        assertThat(byItem(lots, bun)).containsEntry("expiry", day);
         // Dr finished goods, Cr raw materials; every journal balances.
         assertThat(balance("FG_INVENTORY").subtract(fg)).isEqualByComparingTo("2028.80");
         assertThat(balance("RAW_INVENTORY").subtract(raw)).isEqualByComparingTo("-2028.80");
