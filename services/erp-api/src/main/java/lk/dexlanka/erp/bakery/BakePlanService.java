@@ -290,7 +290,7 @@ public class BakePlanService {
                 var product = products.get(item);
                 if (q.signum() > 0 && ItemTypes.stocked(product.get("type"))) {
                     lot = id();
-                    LocalDate expiry = recipe.shelfLifeDays() == null ? null : date.plusDays(recipe.shelfLifeDays());
+                    LocalDate expiry = RecipeBook.lastSellableDay(date, recipe.shelfLifeDays());
                     s.db().update(
                                     """
                                     INSERT INTO lots(id,tenant_id,number,item_id,warehouse_id,status,source_type,source_id,unit_cost,expiry_date)

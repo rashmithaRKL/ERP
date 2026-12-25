@@ -5,6 +5,7 @@ import static lk.dexlanka.erp.platform.Store.str;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,6 +63,14 @@ class RecipeBook {
         BigDecimal rounding() {
             return roundTo != null ? roundTo : batchQuantity;
         }
+    }
+
+    /**
+     * The last day stock made on {@code made} can be sold: the shelf life counts the day it was made, so 1 day (and 0)
+     * sells that day only, 3 days that day and the next two. Null when the recipe has no shelf life (it keeps).
+     */
+    static LocalDate lastSellableDay(LocalDate made, Integer shelfLifeDays) {
+        return shelfLifeDays == null ? null : made.plusDays(Math.max(shelfLifeDays - 1, 0));
     }
 
     /** Every active recipe by product (and the approved BOMs of products without one when Manufacturing is on). */

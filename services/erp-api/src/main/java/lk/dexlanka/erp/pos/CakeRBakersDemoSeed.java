@@ -85,8 +85,8 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             new BankingCommands.Mapping(1, "yyyy-MM-dd", 0, 1, 2, "SIGNED", 3, null, null, null, ".");
 
     /**
-     * sku, name, type, unit, unit cost, category, opening quantity, price, shelf life in days, quick-key group and
-     * label.
+     * sku, name, type, unit, unit cost, category, opening quantity, price, shelf life in days (the day it came in
+     * counting as the first), quick-key group and label.
      */
     private static final String[][] ITEMS = {
         {
@@ -98,7 +98,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "gateaux",
             "6",
             "5200",
-            "4",
+            "3",
             "Cakes",
             "Choc fudge 1kg"
         },
@@ -111,7 +111,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "gateaux",
             "4",
             "5800",
-            "4",
+            "3",
             "Cakes",
             "Red velvet 1kg"
         },
@@ -124,7 +124,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "gateaux",
             "4",
             "5600",
-            "3",
+            "2",
             "Cakes",
             "Black forest 1kg"
         },
@@ -137,7 +137,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "gateaux",
             "8",
             "3400",
-            "5",
+            "3",
             "Cakes",
             "Ribbon cake 1kg"
         },
@@ -150,7 +150,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "gateaux",
             "12",
             "1450",
-            "5",
+            "3",
             "Cakes",
             "Butter cake 500g"
         },
@@ -217,11 +217,11 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "bread",
             "40",
             "260",
-            "3",
+            "1",
             "Bread",
             "Sandwich loaf"
         },
-        {"BR-BROWN", "Brown bread loaf", "FINISHED_GOOD", "pcs", "160", "bread", "25", "300", "3", "Bread", "Brown loaf"
+        {"BR-BROWN", "Brown bread loaf", "FINISHED_GOOD", "pcs", "160", "bread", "25", "300", "1", "Bread", "Brown loaf"
         },
         {
             "BR-TEABUN",
@@ -232,7 +232,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "bread",
             "30",
             "240",
-            "3",
+            "1",
             "Bread",
             "Tea buns x4"
         },
@@ -245,13 +245,13 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "bread",
             "20",
             "320",
-            "3",
+            "1",
             "Bread",
             "Dinner rolls x6"
         },
-        {"BR-BAGUETTE", "French baguette", "FINISHED_GOOD", "pcs", "180", "bread", "15", "380", "2", "Bread", "Baguette"
+        {"BR-BAGUETTE", "French baguette", "FINISHED_GOOD", "pcs", "180", "bread", "15", "380", "1", "Bread", "Baguette"
         },
-        {"PS-FISHBUN", "Fish bun", "FINISHED_GOOD", "pcs", "55", "shorteats", "60", "120", "2", "Short eats", "Fish bun"
+        {"PS-FISHBUN", "Fish bun", "FINISHED_GOOD", "pcs", "55", "shorteats", "60", "120", "1", "Short eats", "Fish bun"
         },
         {
             "PS-CHKROLL",
@@ -262,7 +262,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "shorteats",
             "50",
             "150",
-            "2",
+            "1",
             "Short eats",
             "Chicken roll"
         },
@@ -275,7 +275,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "shorteats",
             "40",
             "130",
-            "2",
+            "1",
             "Short eats",
             "Sausage roll"
         },
@@ -288,7 +288,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "pastries",
             "30",
             "240",
-            "2",
+            "1",
             "Short eats",
             "Croissant"
         },
@@ -301,7 +301,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "pastries",
             "24",
             "260",
-            "2",
+            "1",
             "Short eats",
             "Apple danish"
         },
@@ -314,7 +314,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
             "pastries",
             "30",
             "200",
-            "2",
+            "1",
             "Short eats",
             "Eclair"
         },
@@ -1217,7 +1217,10 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
         return id;
     }
 
-    /** A released opening lot in the shop at unit cost, with its shelf life (Dr inventory / Cr opening equity). */
+    /**
+     * A released opening lot in the shop at unit cost, expiring on its last selling day: the shelf life counts today, so
+     * 1-day bread and short eats sell today only (Dr inventory / Cr opening equity).
+     */
     private void opening(
             Actor owner,
             String shop,
@@ -1237,7 +1240,7 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
                         item,
                         shop,
                         new BigDecimal(cost),
-                        shelfLife == null ? null : today.plusDays(Long.parseLong(shelfLife)));
+                        shelfLife == null ? null : today.plusDays(Math.max(Long.parseLong(shelfLife) - 1, 0)));
         BigDecimal value = s.ledger(owner, lot, new BigDecimal(quantity), "CAKER-OPENING", "DEMO_OPENING_STOCK");
         s.journal(
                 owner,

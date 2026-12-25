@@ -3,6 +3,7 @@ package lk.dexlanka.erp.bakery;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,5 +70,15 @@ class RecipeBookTest {
         assertThat(MarginEngine.roundPrice(bd("441.2"))).isEqualByComparingTo("445");
         assertThat(MarginEngine.roundPrice(bd("440"))).isEqualByComparingTo("440");
         assertThat(MarginEngine.roundPrice(bd("1001"))).isEqualByComparingTo("1010");
+    }
+
+    @Test
+    void theShelfLifeCountsTheBakeDay() {
+        var baked = LocalDate.of(2026, 12, 25);
+        // Bread and short eats sell the day they are baked; not on the 26th.
+        assertThat(RecipeBook.lastSellableDay(baked, 1)).isEqualTo(baked);
+        assertThat(RecipeBook.lastSellableDay(baked, 0)).isEqualTo(baked);
+        assertThat(RecipeBook.lastSellableDay(baked, 3)).isEqualTo(baked.plusDays(2));
+        assertThat(RecipeBook.lastSellableDay(baked, null)).isNull();
     }
 }

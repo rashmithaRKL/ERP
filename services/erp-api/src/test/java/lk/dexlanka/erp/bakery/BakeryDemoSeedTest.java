@@ -9,6 +9,7 @@ import lk.dexlanka.erp.IntegrationTestBase;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.OperatorFixture;
+import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WorkspaceLookup;
 import lk.dexlanka.erp.pos.CakeRBakersDemoSeed;
 import org.junit.jupiter.api.Test;
@@ -94,8 +95,19 @@ class BakeryDemoSeedTest extends IntegrationTestBase {
             @SuppressWarnings("unchecked")
             var tomorrow = (Map<String, Object>) bakery.get("tomorrow");
             assertThat(tomorrow).containsEntry("status", "SUGGESTED");
-            // The sample's opening shelves came in today and still cover most of tomorrow; the rest is baked.
             assertThat(((Number) tomorrow.get("products")).intValue()).isPositive();
+            // Bread sells the day it is baked: the opening loaves that came in today are not tomorrow's stock.
+            assertThat(suggestions)
+                    .filteredOn(x -> "Bread".equals(x.get("section")))
+                    .isNotEmpty()
+                    .allSatisfy(x -> {
+                        assertThat(dec(x.get("on_hand")))
+                                .as("%s on hand", x.get("sku"))
+                                .isZero();
+                        assertThat(dec(x.get("suggested_quantity")))
+                                .as("%s", x.get("reason"))
+                                .isPositive();
+                    });
 
             // The books balance.
             assertThat(decimal("SELECT COALESCE(SUM(debit-credit),0) FROM journal_lines WHERE tenant_id=?", tenant))
@@ -103,6 +115,38 @@ class BakeryDemoSeedTest extends IntegrationTestBase {
 
             // A rerun adds nothing.
             long keys = count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant);
+            assertThat(seed.seed()).isFalse();
+            assertThat(count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant))
+                    .isEqualTo(keys);
+
+            // A workspace seeded with the first V125 shelf lives (days after baking, opening bread kept three days) is
+            // corrected once on the next start, through the recipe command.
+            for (var e : BakeryDemoSeed.V125_SHELF_LIFE.entrySet())
+                update(
+                        "UPDATE bake_recipes SET shelf_life_days=? WHERE tenant_id=? AND item_id=(SELECT id FROM items WHERE tenant_id=? AND sku=?)",
+                        e.getValue(),
+                        tenant,
+                        tenant,
+                        e.getKey());
+            update(
+                    "UPDATE lots SET expiry_date=expiry_date+2 WHERE tenant_id=? AND source_id='CAKER-OPENING' AND item_id IN (SELECT id FROM items WHERE tenant_id=? AND sku LIKE 'BR-%')",
+                    tenant, tenant);
+            assertThat(dec(bread(owner).get("on_hand"))).isPositive();
+            assertThat(seed.seed()).isFalse();
+            assertThat(count(
+                            "SELECT count(*) FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE 'demo-v125-shelf-life-fix-%'",
+                            tenant))
+                    .isEqualTo(BakeryDemoSeed.V125_SHELF_LIFE.size());
+            assertThat(count(
+                            "SELECT count(*) FROM bake_recipes b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.item_id WHERE b.tenant_id=? AND i.sku LIKE 'BR-%' AND b.shelf_life_days<>1",
+                            tenant))
+                    .isZero();
+            assertThat(dec(bread(owner).get("on_hand"))).isZero();
+            assertThat(count(
+                            "SELECT count(*) FROM lots l JOIN items i ON i.tenant_id=l.tenant_id AND i.id=l.item_id WHERE l.tenant_id=? AND l.source_id='CAKER-OPENING' AND i.sku LIKE 'BR-%' AND l.expiry_date<>?",
+                            tenant, Store.today()))
+                    .isZero();
+            keys = count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant);
             assertThat(seed.seed()).isFalse();
             assertThat(count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant))
                     .isEqualTo(keys);
@@ -115,6 +159,15 @@ class BakeryDemoSeedTest extends IntegrationTestBase {
         String tenant = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
         if (tenant != null) removeTenant(tenant);
         update("DELETE FROM platform_idempotency_keys WHERE request_key LIKE 'demo-cakerbakers-%'");
+    }
+
+    /** Tomorrow's sandwich loaf line. */
+    private Map<String, Object> bread(Actor owner) throws Exception {
+        var plan = json(query(owner, "/api/bakery/plan").andExpect(status().isOk()));
+        return list(plan, "suggestions").stream()
+                .filter(x -> "BR-SANDWICH".equals(x.get("sku")))
+                .findFirst()
+                .orElseThrow();
     }
 
     private Actor actor(String tenant, String email) {
