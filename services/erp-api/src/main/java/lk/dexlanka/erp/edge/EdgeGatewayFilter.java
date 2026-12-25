@@ -121,7 +121,8 @@ public class EdgeGatewayFilter extends OncePerRequestFilter {
                 }
                 default -> {}
             }
-            if (!path.startsWith("/api/")) {
+            // The installation's own liveness (installer, update and service checks) stays on this computer.
+            if (!path.startsWith("/api/") || (method.equals("GET") && path.equals("/api/health"))) {
                 chain.doFilter(req, res);
                 return;
             }

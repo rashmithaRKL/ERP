@@ -274,10 +274,13 @@ class EdgeGatewayTest extends IntegrationTestBase {
         assertThat(count("SELECT count(*) FROM edge_sales WHERE status='QUEUED' AND cashier_id='u1'"))
                 .isEqualTo(1);
 
-        // Pages of the web app are the application's own.
+        // Pages of the web app and the installation's own health check are the application's own.
         var chain = new MockFilterChain();
         gateway.doFilter(new MockHttpServletRequest("GET", "/pos"), new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isNotNull();
+        var health = new MockFilterChain();
+        gateway.doFilter(new MockHttpServletRequest("GET", "/api/health"), new MockHttpServletResponse(), health);
+        assertThat(health.getRequest()).isNotNull();
 
         // The health page on the shop's network; the backup only on the shop server itself.
         update("UPDATE edge_link SET update_required=true,min_version='0.2.0'");
