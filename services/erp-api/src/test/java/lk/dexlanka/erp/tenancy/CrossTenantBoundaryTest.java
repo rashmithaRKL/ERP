@@ -2,6 +2,7 @@ package lk.dexlanka.erp.tenancy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
@@ -216,6 +217,57 @@ class CrossTenantBoundaryTest extends CrossTenantTestBase {
         }
         assertThat(files).as("file routes checked").isGreaterThan(10);
         assertThat(failures).isEmpty();
+    }
+
+    @Test
+    void aWorkspaceSwitchReachesOnlyThePersonsOwnMembershipsAndCarriesNothingAcross() throws Exception {
+        var w = workspaces();
+        Set<String> bIds = idsOf(w.b());
+        String password = "Cross-tenant-switch-2026!";
+        var planner = createUser(w.a(), "PLANNER", password);
+        String person = str(row("SELECT person_id FROM users WHERE id=?", planner.id()), "person_id");
+        var session = login(planner.email(), password);
+
+        // B is not one of the person's workspaces: not listed, not reachable, and the session stays in A.
+        command(session, "/api/auth/workspace", Map.of("workspace", w.b())).andExpect(status().isNotFound());
+        for (String path : List.of("/api/auth/me", "/api/auth/workspaces", "/api/auth/sessions")) {
+            String body = mvc.perform(get(path).session(session))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            assertThat(leaked(body, bIds, null)).as(path).isEmpty();
+        }
+        mvc.perform(get("/api/auth/me").session(session))
+                .andExpect(jsonPath("$.tenant.id").value(w.a()));
+
+        // A second membership (what an accepted invitation creates): the switch moves the whole session there, and
+        // the new workspace's answers carry nothing of A's (other than the person's own membership) or of B's.
+        var target = createTenant("Cross-tenant switch target");
+        String member = id();
+        update(
+                "INSERT INTO users(id,tenant_id,email,name,password_hash,role,person_id)"
+                        + " SELECT ?,?,email,name,'x','PLANNER',id FROM persons WHERE id=?",
+                member,
+                target.id(),
+                person);
+        command(session, "/api/auth/workspace", Map.of("workspace", target.id()))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").session(session))
+                .andExpect(jsonPath("$.tenant.id").value(target.id()))
+                .andExpect(jsonPath("$.id").value(member));
+        var aIds = new java.util.HashSet<>(idsOf(w.a()));
+        aIds.removeAll(Set.of(w.a().toLowerCase(Locale.ROOT), planner.id().toLowerCase(Locale.ROOT)));
+        for (String path : List.of("/api/items", "/api/state?days=7", "/api/warehouses", "/api/customers")) {
+            var r = mvc.perform(get(path).session(session)).andReturn().getResponse();
+            assertThat(r.getStatus()).as(path).isLessThan(500);
+            assertThat(leaked(body(r), aIds, null))
+                    .as(path + " carries A's objects")
+                    .isEmpty();
+            assertThat(leaked(body(r), bIds, null))
+                    .as(path + " carries B's objects")
+                    .isEmpty();
+        }
     }
 
     // ------------------------------------------------------------------ helpers

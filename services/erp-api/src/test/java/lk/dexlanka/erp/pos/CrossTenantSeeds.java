@@ -10,28 +10,30 @@ import lk.dexlanka.erp.platform.OperatorFixture;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.platform.WorkspaceLookup;
+import lk.dexlanka.erp.waste.WasteDemoSeed;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * MB-1g test access: the CakeRBakers sample workspace with everything its demo seeds add (V113 catalogue, tills,
- * sales, pickups and books; V119 photos; V124 notifications; V125 bake plan; V126 shop server; V127 payments), the
+ * MB-1g test access: the Choice Of Collection sample workspace with everything its demo seeds add (V113 catalogue,
+ * tills, sales, pickups and books; V119 photos; V124 notifications; V125 bake plan; V126 shop server; V127 payments;
+ * V128 waste book), the
  * richest workspace the test database can hold, as the cross-tenant suite's target. Every seed is idempotent, and other
  * test classes share the same workspace.
  */
 public final class CrossTenantSeeds {
     private CrossTenantSeeds() {}
 
-    /** Seeds (or finds) the CakeRBakers workspace and returns its owner. */
+    /** Seeds (or finds) the Choice Of Collection workspace and returns its owner. */
     public static Actor cakeRBakers(ApplicationContext context, JdbcTemplate fixtures) {
         OperatorFixture.operator(fixtures, "unused");
         context.getBean(CakeRBakersDemoSeed.class).seed();
         context.getBean(BakeryDemoSeed.class).seed();
         context.getBean(CakeRBakersPaymentsDemoSeed.class).seed();
         String tenant = context.getBean(WorkspaceLookup.class).ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
-        if (tenant == null) throw new IllegalStateException("The CakeRBakers workspace was not seeded");
+        if (tenant == null) throw new IllegalStateException("The Choice Of Collection workspace was not seeded");
         var s = context.getBean(Store.class);
         var tx = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
         Actor owner = TenantContext.call(tenant, () -> {
@@ -47,6 +49,7 @@ public final class CrossTenantSeeds {
                 () -> tx.execute(
                         status -> context.getBean(ShopServerDemoSeed.class).seedInto(tenant, "FRONT")));
         NotificationTestSupport.runDemoSeed(context);
+        context.getBean(WasteDemoSeed.class).seed();
         return owner;
     }
 

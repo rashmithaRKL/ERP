@@ -74,6 +74,19 @@ final class PermissionCatalogue {
             Map.entry("POST /api/auth/mfa/verify", "Own account: the caller's own two-step sign-in"),
             Map.entry("POST /api/auth/password", "Own account: the caller's own password"),
             Map.entry(
+                    "POST /api/auth/email-verification/send",
+                    "Own account: e-mails the caller's own address a confirmation link (3 an hour, V129)"),
+            Map.entry(
+                    "POST /api/auth/sessions/revoke-others",
+                    "Own account: signs out the caller's own other browsers, across their workspaces (V129)"),
+            Map.entry(
+                    "POST /api/auth/sessions/{id}/revoke",
+                    "Own account: signs out one of the caller's own browsers; another person's id answers 404 (V129)"),
+            Map.entry(
+                    "POST /api/auth/workspace",
+                    "Own session: switches to another workspace the caller's person is an active member of (404"
+                            + " otherwise); that membership's role then applies (V129 WorkspaceSwitch)"),
+            Map.entry(
                     "POST /api/tax/calculate",
                     "Read-only preview: computes tax and stores nothing (EntitlementInterceptor READ_PREVIEWS)"),
             Map.entry(

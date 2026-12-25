@@ -9,7 +9,7 @@ import { qty } from './plan';
 /**
  * The Results tab of `/bake-plan`: each past day's plan against what sold and what was left (leftover at the bake's
  * cost, or today's recipe cost when the bake was not recorded here), the accuracy, and sell-outs (which lift the next
- * forecast of that weekday).
+ * forecast of that weekday). V128: what the leftovers screen wasted; a day with waste is not a sell-out.
  */
 export function ResultsTab() {
   const [range, setRange] = useState({ from: '', to: '' });
@@ -50,6 +50,14 @@ export function ResultsTab() {
                 {money(r.leftover_cost)}
               </strong>
             </div>
+            {r.waste_cost != null && (
+              <div>
+                <span>Wasted (at cost)</span>
+                <strong className={num(r.waste_cost) ? 'acc-attention' : undefined}>
+                  {money(r.waste_cost)}
+                </strong>
+              </div>
+            )}
           </div>
           {r.plans.length === 0 ? (
             <Empty
@@ -106,6 +114,8 @@ function PlanResult({ plan, open, toggle }: { plan: Plan; open: boolean; toggle:
           <small>
             {plan.number}
             {num(plan.sold_out_count) > 0 && ` · ${fmt(plan.sold_out_count)} sold out`}
+            {num(plan.waste_total) > 0 &&
+              ` · ${fmt(plan.waste_total, 1)} wasted${plan.waste_pct == null ? '' : ` (${fmt(plan.waste_pct, 1)} %)`}`}
           </small>
         </span>
         <span className="n">{fmt(plan.made_total)}</span>
@@ -120,6 +130,11 @@ function PlanResult({ plan, open, toggle }: { plan: Plan; open: boolean; toggle:
             <span role="cell">
               {l.name}
               {l.sold_out && <small className="bake-sold-out">sold out</small>}
+              {num(l.waste_quantity) > 0 && (
+                <small>
+                  {qty(l.waste_quantity, l.uom)} wasted ({money(l.waste_cost)})
+                </small>
+              )}
             </span>
             <span role="cell" className="n">
               {qty(l.baked_quantity ?? l.planned_quantity, l.uom)}

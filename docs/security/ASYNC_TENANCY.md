@@ -24,7 +24,7 @@ for the same workspace is allowed.
 
 ## Inventory
 
-Counts on 25 Dec 2026 (main at V127 plus V130).
+Counts on 25 Dec 2026 (main at V129 plus V130).
 
 ### Scheduled methods (7)
 
@@ -34,11 +34,11 @@ Counts on 25 Dec 2026 (main at V127 plus V130).
 | `jobs.BackgroundJobRunner.poll` | 5 s | `platform_job_workspaces()` definer | claim: `TenantScope.call` (`Job worker`); run and failure bookkeeping: `TenantScope.run(job's tenant, "JOB <kind>")` | the job is retried with back-off or dead-lettered in its own workspace |
 | `pos.PosPickupExpiryJob.expireDue` | 1 min | `platform_pickup_workspaces(limit)` definer | `TenantScope.forEachTenant` (`POS pickup expiry`) | **changed**: a workspace that fails is logged and skipped; before, it ended the run for all later workspaces |
 | `licensing.LicensingJobs.tick` | 5 min | `tenants` (platform table) and `platform_licensed_workspaces()` | `LicenceService.tickAll/syncUserLimits` via `TenantScope.forEachTenant` (`Licence bookkeeping`) | **changed**: one workspace's failure no longer stops bookkeeping for the rest |
-| `pos.CakeRBakersDayRollover.midnight` | 00:01 Asia/Colombo | the CakeRBakers sample (`workspace_of_account`), demo tenants only | `TenantScope.call` (`Demo day rollover`) | logged |
-| `pos.ShopServerDemoSeed.heartbeat` | 1 min, demo only | the CakeRBakers sample | `TenantScope.run` (`Demo shop server heartbeat`) | logged |
+| `pos.CakeRBakersDayRollover.midnight` | 00:01 Asia/Colombo | the Choice Of Collection sample (`workspace_of_account`), demo tenants only | `TenantScope.call` (`Demo day rollover`) | logged |
+| `pos.ShopServerDemoSeed.heartbeat` | 1 min, demo only | the Choice Of Collection sample | `TenantScope.run` (`Demo shop server heartbeat`) | logged |
 | `edge.EdgeConfiguration.EdgeTicker.tick` | 10 s, shop-server mode only | none: `edge_*` tables of the installation (no workspace column) | none needed | logged; retried next tick |
 
-### Job handlers and outbox consumers (7, on 2 entry points)
+### Job handlers and outbox consumers (9, on 2 entry points)
 
 Every handler runs inside the job runner's `TenantScope.run(job.tenant_id, "JOB <kind>")`, so the job's workspace is
 the only one it can open; every outbox consumer is also a handler, so each event is delivered in the event's workspace
@@ -53,21 +53,25 @@ the only one it can open; every outbox consumer is also a handler, so each event
 | `bakery.MarginWatchConsumer` | outbox `MARGIN_WATCH` | event's workspace |
 | `notifications.NotificationOutboxConsumer` | outbox `NOTIFICATIONS` | event's workspace |
 | `notifications.NotificationShopServerConsumer` | outbox shop server alerts | event's workspace |
+| `waste.ExpiryWatch` | V128 `WASTE_EXPIRY_SCAN`, 07:00 Asia/Colombo | the job's workspace, all its companies (a system actor without a company) |
+| `notifications.NotificationStockExpiryConsumer` | V128 outbox `STOCK_EXPIRING` to the owner | event's workspace |
 
-### Worker threads (2)
+### Worker threads (3)
 
 | Thread | Context |
 | --- | --- |
 | `licensing.OnlineValidator` executor (online licence check) | `TenantScope.run(tenant, "Licence online check")` per request; `runDue` uses `forEachTenant` |
 | `operations.Readiness` probe | none needed: `SELECT 1` and the Flyway history only |
+| `platform.DatabaseSessions` (V129 session store), Tomcat's background expiry | none needed: deletes expired `http_sessions` rows, a platform table |
 
-### Startup hooks (8, plus 46 demo seeds)
+### Startup hooks (9, plus 48 demo seeds)
 
 | Hook | Context |
 | --- | --- |
 | `licensing.LicensingJobs` | through `LicenceService` (above) |
 | `pos.CakeRBakersDayRollover` | demo only, as above |
 | `platform.DemoAccounts` | reviewed explicit scope (sample sign-ins recorded at start) |
+| `pos.CakeRBakersRename` | demo only: `TenantScope.call` (`Sample client rename`) on the sample client's workspace |
 | `operations.Readiness`, `platform.HostedDemo`, `platform.OperatorBootstrap`, `platform.OperatorRecoveryRunner`, `platform.ReferenceIndexCheck` | none needed: platform tables or the catalogue only |
 
 Demo seeds (`*Seed.java`) run only with `app.demo=true` and scope their own sample workspace (`@SeedsWorkspace` or a
@@ -78,6 +82,7 @@ reviewed explicit scope; `TenantContextUsageTest.EXPLICIT_SCOPES`).
 | Entry point | How it finds the workspace |
 | --- | --- |
 | Sign-in, activation links, security events | `WorkspaceLookup` (`workspace_of_account`, `workspace_of_activation_token`) |
+| V129 persons: sign-in, workspace switch, invitations, password reset | `Persons` (each membership in its own workspace), `Invitations` (`workspace_of_invitation_token`), `PasswordRecovery` (the person's memberships); `persons`, `person_tokens`, `person_sessions` and `http_sessions` are platform tables. The switch moves only to an active membership of the signed-in person (404 otherwise) |
 | Operator console | `@WorkspaceId` methods and `OperatorQuery`, operator sessions only |
 | Public payment page (V127) | `workspace_of_payment_link` of the token's SHA-256 |
 | PayHere notify (V127) | `workspace_of_payment_order`, asked only after the platform merchant signature matched |

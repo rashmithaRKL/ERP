@@ -26,7 +26,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
- * MB-6g (V119): sample product photos for the CakeRBakers demo client, uploaded by its owner through the real photo
+ * MB-6g (V119): sample product photos for the Choice Of Collection demo client, uploaded by its owner through the real photo
  * command after {@link CakeRBakersDemoSeed} (also into a demo database where the client was seeded before photos
  * existed). Each photo is keyed {@code demo-cakerbakers-images-<SKU>} and added once: a product that already has a photo,
  * or whose photo the owner removed, is left alone. The files and their free licences are listed in
@@ -128,10 +128,10 @@ public class CakeRBakersImageSeed implements ApplicationRunner {
                         owner, str(item.getFirst(), "id"), new ItemImages.Upload(dataUrl(photo.getValue()), null), key);
                 added++;
             } catch (IOException | RuntimeException e) {
-                log.warn("CakeRBakers sample photo for {} was not added: {}", sku, e.getMessage());
+                log.warn("Choice Of Collection sample photo for {} was not added: {}", sku, e.getMessage());
             }
         }
-        if (added > 0) log.info("Added {} CakeRBakers sample product photos", added);
+        if (added > 0) log.info("Added {} Choice Of Collection sample product photos", added);
         return added;
     }
 

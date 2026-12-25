@@ -42,7 +42,7 @@
     {
       "code": "INVENTORY",
       "label": "Inventory",
-      "description": "Stock on hand by lot, the stock ledger, adjustments with approval, cycle counts (stocktakes), stock valuation and the release of quarantined lots (inspections of purchase receipts, opening stock and returns). Bakeries: the daily bake plan, recipes and recipe margins with alerts.",
+      "description": "Stock on hand by lot, the stock ledger, adjustments with approval, cycle counts (stocktakes), stock valuation and the release of quarantined lots (inspections of purchase receipts, opening stock and returns). Bakeries: the daily bake plan, recipes and recipe margins with alerts. Food shops: leftovers and waste at cost, markdown rules at the till, expiry alerts and the waste report.",
       "group": "Stock",
       "core": false,
       "requires": [],
@@ -50,11 +50,13 @@
         "/inventory",
         "/quality",
         "/bake-plan",
-        "/margins"
+        "/margins",
+        "/waste"
       ],
       "api": [
         "/api/inventory/**",
         "/api/bakery/**",
+        "/api/waste/**",
         "/api/serials/**",
         "/api/items/*/movements",
         "/api/quality/inspections/**",
@@ -69,7 +71,8 @@
         "inspections",
         "serials",
         "replenishment",
-        "bakery"
+        "bakery",
+        "waste"
       ]
     },
     {

@@ -10,6 +10,7 @@ import {
 import { request } from '../lib/api';
 import type { User } from '../lib/api';
 import { endBrowserSession } from '../lib/browserStorage';
+import { AccountSecurity } from '../features/account/AccountSecurity';
 import { BuildVersion } from './BuildVersion';
 import type { AuthConfig } from './DemoAccounts';
 import { OPERATOR_PATH } from './session';
@@ -41,7 +42,7 @@ export function ProfileDialog({
   const [error, setError] = useState('');
   const scopedPersona = user.email === 'demo.scoped@dexlanka.test';
   // V42: the trial workspace is not a demo tenant, so its persona asks the server whether this is a demo build. The
-  // switch shows only while the server has it open (a sample client workspace such as CakeRBakers never jumps out).
+  // switch shows only while the server has it open (a sample client workspace such as Choice Of Collection never jumps out).
   const trialPersona = user.email === 'demo.trial@dexlanka.test';
   const config = useQuery({
     queryKey: ['auth-config'],
@@ -145,6 +146,7 @@ export function ProfileDialog({
             {error}
           </div>
         )}
+        {!user.publicDemo && <AccountSecurity user={user} />}
         <div className="profile-actions">
           {!user.publicDemo && (
             <>

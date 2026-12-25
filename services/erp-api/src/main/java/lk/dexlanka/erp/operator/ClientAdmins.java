@@ -10,8 +10,10 @@ import java.util.function.Function;
 import lk.dexlanka.erp.platform.AccountActivation;
 import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Operator;
+import lk.dexlanka.erp.platform.Persons;
 import lk.dexlanka.erp.platform.PlatformAudit;
 import lk.dexlanka.erp.platform.SecurityEvents;
+import lk.dexlanka.erp.platform.SignInSessions;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.WorkspaceId;
 import lk.dexlanka.erp.platform.WorkspaceLookup;
@@ -40,14 +42,20 @@ class ClientAdmins {
     private final PlatformAudit audit;
     private final Entitlements entitlements;
     private final WorkspaceLookup workspaces;
+    private final Persons persons;
+    private final SignInSessions sessions;
 
     ClientAdmins(
             Store s,
             AccountActivation activations,
             PlatformAudit audit,
             Entitlements entitlements,
-            WorkspaceLookup workspaces) {
+            WorkspaceLookup workspaces,
+            Persons persons,
+            SignInSessions sessions) {
         this.s = s;
+        this.persons = persons;
+        this.sessions = sessions;
         this.workspaces = workspaces;
         this.activations = activations;
         this.audit = audit;
@@ -178,6 +186,8 @@ class ClientAdmins {
                     UPDATE users SET password_hash=?,must_change_password=true,session_version=session_version+1,
                            updated_at=now()
                     WHERE tenant_id=? AND id=?""", activations.unusablePasswordHash(), tenant, user);
+            // V129: the password is the person's; every membership and every session of the person follows.
+            signedOutEverywhere(tenant, user, "PASSWORD_RESET");
             issued[0] = activations.issueAdmin(op, tenant, user);
             return new Change(
                     "WORKSPACE_ADMIN_PASSWORD_RESET",
@@ -198,6 +208,7 @@ class ClientAdmins {
                             tenant,
                             user);
             s.db().update("DELETE FROM mfa_recovery_codes WHERE tenant_id=? AND user_id=?", tenant, user);
+            signedOutEverywhere(tenant, user, "ADMIN_REVOKED");
             var result = new LinkedHashMap<String, Object>();
             result.put("mfaEnabled", false);
             return new Change(
@@ -361,5 +372,12 @@ class ClientAdmins {
         var response = new LinkedHashMap<>(stored);
         response.put("activation", issued == null ? null : issued.toMap());
         return response;
+    }
+
+    /** The person of the membership: credentials copied to every membership, every registered session ended. */
+    private void signedOutEverywhere(String tenant, String user, String reason) {
+        String person = str(s.one("SELECT person_id FROM users WHERE tenant_id=? AND id=?", tenant, user), "person_id");
+        persons.sync(person);
+        sessions.revokeOthers(person, null, reason);
     }
 }

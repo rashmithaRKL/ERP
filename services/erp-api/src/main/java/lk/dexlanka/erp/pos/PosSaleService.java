@@ -20,6 +20,7 @@ import lk.dexlanka.erp.sales.CreditControl;
 import lk.dexlanka.erp.serials.SerialHooks;
 import lk.dexlanka.erp.snapshots.DocumentSnapshots;
 import lk.dexlanka.erp.tax.TaxService;
+import lk.dexlanka.erp.waste.Markdowns;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
@@ -101,6 +102,21 @@ public class PosSaleService {
     @Transactional(readOnly = true)
     public Map<String, Object> quote(
             Actor a, String registerId, PosCommands.Cart c, String pickupId, List<PosCommands.PickupLine> pickupLines) {
+        return quote(a, registerId, c, pickupId, pickupLines, true);
+    }
+
+    /**
+     * {@code markdowns} false (V128): the quote of a pickup booking, priced without today's markdowns as the booking
+     * itself is.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> quote(
+            Actor a,
+            String registerId,
+            PosCommands.Cart c,
+            String pickupId,
+            List<PosCommands.PickupLine> pickupLines,
+            boolean markdowns) {
         a.allow(PosAccess.TILL);
         require(pickupLines == null || !blank(pickupId), "Choose the pickup to collect");
         var register = access.sellingRegister(a, registerId, false);
@@ -112,7 +128,9 @@ public class PosSaleService {
                 ? Store.today()
                 : LocalDate.parse(String.valueOf(open.getFirst().get("business_date")));
         var pickup = blank(pickupId) ? null : pickups.forCheckout(a, register, pickupId, false, pickupLines, null);
-        var priced = pricing.price(a, register, date, pickup == null ? c : pickup.cart());
+        var priced = pickup == null
+                ? pricing.price(a, register, date, c, null, markdowns ? Markdowns.at(date) : null)
+                : pricing.price(a, register, date, pickup.cart());
         var out = new LinkedHashMap<String, Object>(priced.toMap());
         if (priced.customer() != null) {
             String customer = str(priced.customer(), "id");
@@ -289,7 +307,9 @@ public class PosSaleService {
         var pickup = k.pickup();
         var cart = k.cart();
         var off = k.offline();
-        var priced = off == null ? pricing.price(a, register, date, cart) : offlinePrice(a, register, date, k, off);
+        var priced = off == null
+                ? pricing.price(a, register, date, cart, null, pickup == null ? Markdowns.at(date) : null)
+                : offlinePrice(a, register, date, k, off);
         if (pickup != null)
             require(
                     priced.overrides().isEmpty(),
@@ -603,6 +623,7 @@ public class PosSaleService {
                                 i.quantity(),
                                 Store.money(i.cost()));
         }
+        pricing.recordMarkdowns(a, saleId, priced);
         int tenderNo = 0;
         for (var plan : plans) {
             tenderNo++;
@@ -694,7 +715,8 @@ public class PosSaleService {
             if (flags.stream().noneMatch(f -> detail.equals(f.get("detail")))) flags.add(conflict(code, detail));
         };
         var cart = k.cart();
-        var priced = pricing.price(a, register, date, cart, flagged);
+        var at = date.atTime(off.soldAt().atZoneSameInstant(Store.BUSINESS_ZONE).toLocalTime());
+        var priced = pricing.price(a, register, date, cart, flagged, at);
         // What the till let through without a supervisor (a keyed price, a discount above the register's limit).
         var approvals = new ArrayList<Map<String, Object>>();
         for (var r : priced.overrides())
@@ -729,7 +751,8 @@ public class PosSaleService {
                             cart.saleDiscountPct(),
                             cart.saleDiscountAmount(),
                             cart.overrideIds()),
-                    flagged);
+                    flagged,
+                    at);
             off.flag(
                     "PRICE_CHANGED",
                     "Sold offline for " + PosSessionService.rs(cents(k.expectedTotal())) + " at the till's prices;"

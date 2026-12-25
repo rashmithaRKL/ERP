@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * MB-1c: the row-level security context is opened in reviewed places only ({@code docs/security/RLS.md}). Beyond the
  * signed-in workspace user and the methods that take an {@code Actor}, these are the explicit scopes; a new one needs a
  * review and an entry here. Nothing but {@code TenantContextDataSource} writes {@code app.tenant_id}, and nothing
- * outside V120's functions opens {@code app.platform_access}.
+ * outside V120's functions (and V129's person functions) opens {@code app.platform_access}.
  *
  * <p>MB-1e: every way work starts outside a request goes through {@code TenantScope} or is reviewed here with a reason
  * ({@code docs/security/ASYNC_TENANCY.md}): {@code @Scheduled} methods, job handlers and outbox consumers, worker
@@ -29,7 +29,10 @@ class TenantContextUsageTest {
 
     /** Files with {@code TenantContext.call}/{@code run}, and why each may open a workspace context. */
     static final Map<String, String> EXPLICIT_SCOPES = Map.ofEntries(
-            Map.entry("platform/SecurityConfig.java", "sign-in: the account's workspace from workspace_of_account"),
+            Map.entry("platform/Persons.java", "MB-2a: a person's memberships, each in its own workspace"),
+            Map.entry("platform/PasswordRecovery.java", "MB-2b: reset links, through the person's memberships"),
+            Map.entry("platform/Invitations.java", "MB-2b: an invitation link's workspace"),
+            Map.entry("platform/InvitationDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
             Map.entry("platform/SecurityEvents.java", "sign-in events: the account's workspace"),
             Map.entry("platform/AccountActivation.java", "activation links: the link's workspace; operator issue"),
             Map.entry("platform/TenantSetup.java", "a new workspace's own rows"),
@@ -39,13 +42,14 @@ class TenantContextUsageTest {
             Map.entry("operator/ProvisioningDemoSeed.java", "demo seed: the provisioned trial workspace"),
             Map.entry("operator/ClientModulesDemoSeed.java", "demo seed: the trial workspace"),
             Map.entry("demo/DemoSeed.java", "demo seed: the demo and first-start workspaces"),
-            Map.entry("pos/CakeRBakersDemoSeed.java", "demo seed: the CakeRBakers workspace"),
-            Map.entry("pos/CakeRBakersImageSeed.java", "demo seed: the CakeRBakers workspace"),
-            Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the CakeRBakers workspace"),
-            Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the CakeRBakers bake plan and recipes"),
+            Map.entry("pos/CakeRBakersDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
+            Map.entry("pos/CakeRBakersImageSeed.java", "demo seed: the Choice Of Collection workspace"),
+            Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
+            Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the Choice Of Collection bake plan and recipes"),
+            Map.entry("waste/WasteDemoSeed.java", "demo seed: the Choice Of Collection waste book and markdowns"),
             Map.entry("pos/ShopServerEdgeService.java", "V126 shop server: the workspace its credential or code names"),
-            Map.entry("pos/ShopServerDemoSeed.java", "demo seed: the CakeRBakers shop server"),
-            Map.entry("pos/CakeRBakersPaymentsDemoSeed.java", "demo seed: the CakeRBakers workspace"),
+            Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the Choice Of Collection workspace"),
+            Map.entry("pos/CakeRBakersPaymentsDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
             Map.entry(
                     "payments/PaymentNotifications.java",
                     "PayHere notify: the order's workspace (after its signature)"),
@@ -67,8 +71,9 @@ class TenantContextUsageTest {
             Map.entry("licensing/LicenceService.java", "licence bookkeeping and user limits: per workspace"),
             Map.entry("licensing/OnlineValidator.java", "online licence checks: per due workspace, own thread"),
             Map.entry("pos/PosPickupExpiryJob.java", "pickup expiry: per workspace with overdue pickups"),
-            Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the CakeRBakers workspace"),
-            Map.entry("pos/ShopServerDemoSeed.java", "demo heartbeat: the CakeRBakers shop server"));
+            Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the Choice Of Collection workspace"),
+            Map.entry("pos/ShopServerDemoSeed.java", "demo heartbeat: the Choice Of Collection shop server"),
+            Map.entry("pos/CakeRBakersRename.java", "demo start: renames the sample client's rows in its workspace"));
 
     /** A reviewed entry point outside a request: the file that opens its workspace scope (or none), and why. */
     record Route(String through, String reason) {}
@@ -110,7 +115,11 @@ class TenantContextUsageTest {
             Map.entry("notifications/NotificationDailyJob.java", "V124 daily summary and reminders: one workspace"),
             Map.entry("bakery/MarginWatchConsumer.java", "V125 margin watch: the event's workspace"),
             Map.entry("notifications/NotificationOutboxConsumer.java", "V124 notifications: the event's workspace"),
-            Map.entry("notifications/NotificationShopServerConsumer.java", "V126 shop server alert: the event's"));
+            Map.entry("notifications/NotificationShopServerConsumer.java", "V126 shop server alert: the event's"),
+            Map.entry("waste/ExpiryWatch.java", "V128 07:00 expiry scan: the job's workspace, all its companies"),
+            Map.entry(
+                    "notifications/NotificationStockExpiryConsumer.java",
+                    "V128 STOCK_EXPIRING to the owner: the event's workspace"));
 
     /** Every file that starts a thread or hands work to an executor. */
     static final Map<String, Route> THREADS = Map.ofEntries(
@@ -119,7 +128,10 @@ class TenantContextUsageTest {
                     via("licensing/OnlineValidator.java", "queued online check: the requester's workspace")),
             Map.entry(
                     "operations/Readiness.java",
-                    noWorkspaceData("readiness probe: SELECT 1 and the Flyway history, no workspace table")));
+                    noWorkspaceData("readiness probe: SELECT 1 and the Flyway history, no workspace table")),
+            Map.entry(
+                    "platform/DatabaseSessions.java",
+                    noWorkspaceData("V129 Tomcat background expiry: http_sessions only, a platform table")));
 
     /** Every startup runner and application listener that is not a demo seed (those are pinned above). */
     static final Map<String, Route> STARTUP = Map.ofEntries(
@@ -127,6 +139,7 @@ class TenantContextUsageTest {
                     "licensing/LicensingJobs.java",
                     via("licensing/LicenceService.java", "user limits and bookkeeping per workspace")),
             Map.entry("pos/CakeRBakersDayRollover.java", via("pos/CakeRBakersDayRollover.java", "demo only")),
+            Map.entry("pos/CakeRBakersRename.java", via("pos/CakeRBakersRename.java", "demo only, the sample client")),
             Map.entry(
                     "platform/DemoAccounts.java", via("platform/DemoAccounts.java", "explicit scope, reviewed above")),
             Map.entry("operations/Readiness.java", noWorkspaceData("warms the readiness probe up")),
@@ -143,7 +156,7 @@ class TenantContextUsageTest {
     private static final Pattern THREAD =
             Pattern.compile("Executors\\.|new Thread\\(|Thread\\.(ofPlatform|ofVirtual|startVirtualThread)\\b|@Async\\b"
                     + "|CompletableFuture\\.(runAsync|supplyAsync)|\\b(TaskExecutor|TaskScheduler|ExecutorService)\\b"
-                    + "|new Timer\\(");
+                    + "|new Timer\\(|void\\s+(processExpires|backgroundProcess)\\(");
     private static final Pattern STARTUP_HOOK = Pattern.compile(
             "implements\\s[^{]*\\b(ApplicationRunner|CommandLineRunner|ApplicationListener|SmartLifecycle)\\b"
                     + "|@(Transactional)?EventListener\\b");
@@ -232,8 +245,9 @@ class TenantContextUsageTest {
                     migrations.put(file.getFileName().toString(), text);
             }
         }
-        // V127 adds two reviewed lookups of the same shape (RLS.md, definer functions).
-        assertThat(migrations.keySet()).containsExactly("V120__row_level_security.sql", "V127__payments.sql");
+        // V127 and V129 add reviewed lookups of the same shape (RLS.md, definer functions).
+        assertThat(migrations.keySet())
+                .containsExactly("V120__row_level_security.sql", "V127__payments.sql", "V129__persons_sign_in.sql");
         for (String text : migrations.values()) {
             // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
             assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")
@@ -245,6 +259,8 @@ class TenantContextUsageTest {
                             .find())
                     .isFalse();
         }
+        // V129 opens only the platform gate, never another workspace's context.
+        assertThat(migrations.get("V129__persons_sign_in.sql")).doesNotContain("app.tenant_id");
     }
 
     private static TreeSet<String> filesMatching(Pattern pattern) throws IOException {

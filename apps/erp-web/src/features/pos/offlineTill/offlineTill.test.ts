@@ -376,7 +376,7 @@ describe('offline unlock code', () => {
     tenantId: 't1',
     userId: 'u1',
     name: 'Nimali',
-    tenantName: 'CakeRBakers',
+    tenantName: 'Choice Of Collection',
     registerId: 'r1',
     expiresAt: '2026-12-26T10:00:00Z',
   };

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * V125 demo: on the CakeRBakers sample, the bake plan seed adds the ingredients with their stock, the recipes (with
+ * V125 demo: on the Choice Of Collection sample, the bake plan seed adds the ingredients with their stock, the recipes (with
  * sub-recipes), eight weeks of sales from the old till, the Poya days, last week's plans and one supplier price rise
  * that takes the fish bun below its target margin; the owner's screens read it, the books balance, a rerun adds nothing.
  */

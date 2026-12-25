@@ -25,7 +25,7 @@ vi.mock('../../app/workspace', () => ({
     notify: () => undefined,
     refresh: async () => undefined,
   }),
-  useStateData: () => ({ company: { name: 'CakeRBakers' } }),
+  useStateData: () => ({ company: { name: 'Choice Of Collection' } }),
 }));
 
 const suggestion = (patch: Partial<Suggestion>): Suggestion => ({
@@ -253,7 +253,7 @@ describe('bake plan editing', () => {
 
 describe("baker's sheet", () => {
   const html = bakerSheetHtml({
-    business: 'CakeRBakers <Main>',
+    business: 'Choice Of Collection <Main>',
     date: '2026-12-29',
     label: 'Unduvap Poya · busier day ×1.30',
     number: 'BKP-1',
@@ -285,7 +285,7 @@ describe("baker's sheet", () => {
     expect(html).not.toContain('Butter cake');
     expect(html).not.toContain('<h2>Cakes</h2>');
     expect(html).toContain('Egg &amp; &lt;onion&gt; roll');
-    expect(html).toContain('CakeRBakers &lt;Main&gt;');
+    expect(html).toContain('Choice Of Collection &lt;Main&gt;');
     expect(html).not.toContain('<onion>');
   });
 

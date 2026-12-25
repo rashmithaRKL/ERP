@@ -352,6 +352,16 @@ public abstract class IntegrationTestBase {
                     String.class)) {
                 db.update("DELETE FROM " + table + " WHERE tenant_id=?", tenant);
             }
+            // V129: the sign-in register and links name the workspace, and a person left without any membership is
+            // removed with it, so a later seed can create the same address again.
+            db.update("DELETE FROM person_sessions WHERE workspace_id=?", tenant);
+            db.update("DELETE FROM person_tokens WHERE workspace_id=?", tenant);
+            db.update("UPDATE persons SET last_workspace_id=NULL WHERE last_workspace_id=?", tenant);
+            String orphans =
+                    "SELECT p.id FROM persons p WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.person_id=p.id)";
+            for (String table : new String[] {"person_sessions", "person_tokens", "person_recovery_codes"})
+                db.update("DELETE FROM " + table + " WHERE person_id IN (" + orphans + ")");
+            db.update("DELETE FROM persons WHERE id IN (" + orphans + ")");
             db.update("DELETE FROM tenants WHERE id=?", tenant);
         });
     }

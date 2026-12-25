@@ -238,6 +238,10 @@ const LABELS: Record<string, string> = {
   MFA_RECOVERY_CODES_REGENERATED: 'Recovery codes replaced',
   MFA_RECOVERY_CODE_USED: 'Recovery code used to sign in',
   USER_MFA_RESET: 'Two-step sign-in reset by an administrator',
+  USER_INVITED: 'User invited',
+  USER_INVITATION_REVOKED: 'Invitation revoked',
+  USER_INVITATION_ACCEPTED: 'Invitation accepted',
+  USER_SESSIONS_REVOKED: 'User signed out everywhere',
   APPROVAL_POLICY_UPDATED: 'Approval policy updated',
   INVENTORY_SETTINGS_UPDATED: 'Adjustment threshold updated',
   IMPORT_COMMITTED: 'CSV import committed',
@@ -581,6 +585,12 @@ const LABELS: Record<string, string> = {
   MARGINS_RECOMPUTED: 'Recipe margins recomputed',
   MARGIN_ALERT_RAISED: 'Margin fell below target',
   MARGIN_ALERT_RESOLVED: 'Margin back on target',
+  // V128 waste and expiry control.
+  WASTE_RECORDED: 'Leftovers recorded',
+  WASTE_HISTORY_IMPORTED: 'Earlier waste book imported',
+  MARKDOWN_RULE_SAVED: 'Markdown rule saved',
+  WASTE_SETTINGS_SAVED: 'Waste and expiry settings saved',
+  STOCK_EXPIRING: 'Stock expiring soon',
 };
 
 /** Fallback: a trailing bare verb (e.g. the `CANCEL` in `PO_CANCEL`) is shown in the past tense. */

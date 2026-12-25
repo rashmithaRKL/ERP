@@ -54,14 +54,14 @@ const overview: Overview = {
   ],
   devInbox: true,
   settings: {
-    shop: 'CakeRBakers',
-    senderName: 'CakeRBakers',
+    shop: 'Choice Of Collection',
+    senderName: 'Choice Of Collection',
     smsSenderId: null,
     defaultSmsSenderId: null,
     replyTo: null,
     defaultLanguage: 'si',
     ownerPhone: '+94771230000',
-    ownerEmail: 'owner@cakerbakers.demo',
+    ownerEmail: 'owner@choiceofcollection.demo',
     summaryTime: '21:00',
     reminderTime: '10:00',
     smsHourlyLimit: 200,
@@ -99,12 +99,12 @@ const overview: Overview = {
 
 describe('notification settings', () => {
   const form = {
-    senderName: ' CakeRBakers ',
-    smsSenderId: 'CakeRBakers',
+    senderName: ' Choice Of Collection ',
+    smsSenderId: 'ChoiceOfCol',
     replyTo: '',
     defaultLanguage: 'si',
     ownerPhone: '077 123 0000',
-    ownerEmail: 'owner@cakerbakers.lk',
+    ownerEmail: 'owner@choiceofcollection.lk',
     summaryTime: '21:00',
     reminderTime: '10:00',
     smsHourlyLimit: '200',
@@ -115,12 +115,12 @@ describe('notification settings', () => {
   it('accepts a complete form and sends blanks as null with the version', () => {
     expect(settingsProblem(form)).toBe('');
     expect(settingsBody(form, 3)).toEqual({
-      senderName: 'CakeRBakers',
-      smsSenderId: 'CakeRBakers',
+      senderName: 'Choice Of Collection',
+      smsSenderId: 'ChoiceOfCol',
       replyTo: null,
       defaultLanguage: 'si',
       ownerPhone: '077 123 0000',
-      ownerEmail: 'owner@cakerbakers.lk',
+      ownerEmail: 'owner@choiceofcollection.lk',
       summaryTime: '21:00',
       reminderTime: '10:00',
       smsHourlyLimit: 200,
@@ -168,7 +168,7 @@ describe('template preview', () => {
         email={false}
         preview={{
           subject: null,
-          body: 'CakeRBakers: CK-000123 සූදානම්',
+          body: 'Choice Of Collection: CK-000123 සූදානම්',
           sms: { characters: 30, unicode: true, segments: 1 },
           variables: ['shop', 'order'],
           problem: null,
@@ -176,7 +176,7 @@ describe('template preview', () => {
       />,
     );
     expect(html).toContain('notify-bubble');
-    expect(html).toContain('CakeRBakers: CK-000123 සූදානම්');
+    expect(html).toContain('Choice Of Collection: CK-000123 සූදානම්');
     expect(html).toContain('1 SMS (Sinhala/Tamil letters) · 30 characters');
     expect(html).not.toContain('role="alert"');
   });
@@ -186,7 +186,7 @@ describe('template preview', () => {
       <TemplatePreview
         email
         preview={{
-          subject: 'CakeRBakers end of day',
+          subject: 'Choice Of Collection end of day',
           body: 'Sales Rs. 25,000.00',
           sms: null,
           variables: [],
@@ -194,7 +194,7 @@ describe('template preview', () => {
         }}
       />,
     );
-    expect(html).toContain('<strong>CakeRBakers end of day</strong>');
+    expect(html).toContain('<strong>Choice Of Collection end of day</strong>');
     expect(html).toContain('role="alert"');
     expect(html).toContain('Unknown variable {{name}}');
   });
@@ -257,16 +257,16 @@ describe('delivery log', () => {
           channel: 'SMS',
           event_label: 'Cake ready',
           recipient: '+94771234567',
-          sender: 'CakeRBakers',
+          sender: 'Choice Of Collection',
           subject: null,
-          body: 'CakeRBakers: Hi Nethmi, your cake CK-000123 is ready.',
+          body: 'Choice Of Collection: Hi Nethmi, your cake CK-000123 is ready.',
           whatsapp_template: null,
           created_at: '2026-12-24T10:00:00Z',
         }}
       />,
     );
     expect(html).toContain('+94771234567');
-    expect(html).toContain('from CakeRBakers');
+    expect(html).toContain('from Choice Of Collection');
     expect(html).toContain('your cake CK-000123 is ready.');
   });
 });

@@ -418,7 +418,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     setBusy(true);
     setError('');
     try {
-      const priced = await request<Quote>(quotePath, cartBody(target));
+      // V128: a booking is priced without today's markdowns.
+      const priced = await request<Quote>(quotePath + qs({ markdowns: 'false' }), cartBody(target));
       if (priced.overrides.length) {
         setError('Remove price overrides or discounts that require supervisor approval before booking.');
         return;

@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Passwords;
+import lk.dexlanka.erp.platform.Persons;
+import lk.dexlanka.erp.platform.SignInSessions;
 import lk.dexlanka.erp.platform.Store;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -25,18 +27,30 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>MB-28a: an administrator manages the accounts whose home company is the session company ({@code
  * users.default_company_id}; the role edited here is the role of that home membership). Another company's account
  * answers 404, so an administrator of one company cannot take over an account of another.
+ *
+ * <p>MB-2a/2c (V129): the password and two-step sign-in belong to the person, who may also be a member of other
+ * workspaces. An administrator resets them only for a person whose one membership is in this workspace; anyone else
+ * recovers through Forgot password, so no workspace administrator can take over a person's access to another
+ * workspace. Deactivation, resets and {@link #revokeSessions} end the membership's registered sessions.
  */
 @Service
 public class UserAdminService {
     /** EP-1b: the audit record type of user changes ({@link Store#audit} with before/after values). */
     static final String USER = "USER";
 
+    static final String OTHER_WORKSPACE =
+            "This person also uses this sign-in in another workspace, so only they can change it: ask them to use Forgot password on the sign-in page";
+
     private final Store s;
     private final PasswordEncoder passwords;
+    private final Persons persons;
+    private final SignInSessions sessions;
 
-    UserAdminService(Store s, PasswordEncoder passwords) {
+    UserAdminService(Store s, PasswordEncoder passwords, Persons persons, SignInSessions sessions) {
         this.s = s;
         this.passwords = passwords;
+        this.persons = persons;
+        this.sessions = sessions;
     }
 
     @Transactional
@@ -87,6 +101,7 @@ public class UserAdminService {
                             "UPDATE users SET active=false,deactivated_at=now(),session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
                             a.tenant(),
                             id);
+            sessions.revokeMembership(a.tenant(), id, "ACCOUNT");
             s.audit(
                     a,
                     "USER_DEACTIVATED",
@@ -136,12 +151,18 @@ public class UserAdminService {
             var u = user(a, id);
             require(!a.id().equals(id), "Use Change password in your profile menu to change your own password");
             require(Boolean.TRUE.equals(u.get("active")), "Reactivate this user before resetting the password");
+            String person = soleMembership(u);
             String temporary = Passwords.temporary();
             s.db().update(
-                            "UPDATE users SET password_hash=?,must_change_password=true,password_changed_at=now(),session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
+                            "UPDATE persons SET password_hash=?,must_change_password=true,password_changed_at=now(),updated_at=now() WHERE id=?",
                             passwords.encode(temporary),
+                            person);
+            persons.sync(person);
+            s.db().update(
+                            "UPDATE users SET session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
                             a.tenant(),
                             id);
+            sessions.revokeMembership(a.tenant(), id, "PASSWORD_RESET");
             s.audit(
                     a,
                     "USER_PASSWORD_RESET",
@@ -167,12 +188,19 @@ public class UserAdminService {
         return s.once(a, key, "user-reset-mfa:" + id, Map.of(), () -> {
             var u = user(a, id);
             require(!a.id().equals(id), "Use Two-step sign-in in your profile menu to change your own");
-            require(u.get("mfa_enabled_at") != null, "Two-step sign-in is not on for this user");
+            var p = s.one("SELECT id,mfa_enabled_at FROM persons WHERE id=? FOR UPDATE", u.get("person_id"));
+            require(p.get("mfa_enabled_at") != null, "Two-step sign-in is not on for this user");
+            String person = soleMembership(u);
             s.db().update(
-                            "UPDATE users SET mfa_secret=NULL,mfa_enabled_at=NULL,mfa_last_step=NULL,session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
+                            "UPDATE persons SET mfa_secret=NULL,mfa_secret_bound_to=NULL,mfa_enabled_at=NULL,mfa_last_step=NULL,updated_at=now() WHERE id=?",
+                            person);
+            s.db().update("DELETE FROM person_recovery_codes WHERE person_id=?", person);
+            persons.sync(person);
+            s.db().update(
+                            "UPDATE users SET session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
                             a.tenant(),
                             id);
-            s.db().update("DELETE FROM mfa_recovery_codes WHERE tenant_id=? AND user_id=?", a.tenant(), id);
+            sessions.revokeMembership(a.tenant(), id, "ADMIN_REVOKED");
             s.audit(
                     a,
                     "USER_MFA_RESET",
@@ -186,7 +214,42 @@ public class UserAdminService {
         });
     }
 
+    /**
+     * MB-2c: signs a user out everywhere in this workspace: their registered sessions here end on their next request
+     * (and so does any other session of the membership, through {@code session_version}). Their sessions in other
+     * workspaces are not this administrator's to end.
+     */
+    @Transactional
+    public Map<String, Object> revokeSessions(Actor a, String id, String key) {
+        a.allow();
+        return s.once(a, key, "user-revoke-sessions:" + id, Map.of(), () -> {
+            var u = user(a, id);
+            require(!a.id().equals(id), "Use Signed-in devices in your profile menu to sign out your own sessions");
+            int ended = sessions.revokeMembership(a.tenant(), id, "ADMIN_REVOKED");
+            s.db().update(
+                            "UPDATE users SET session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
+                            a.tenant(),
+                            id);
+            s.audit(
+                    a,
+                    "USER_SESSIONS_REVOKED",
+                    str(u, "email"),
+                    "Signed out of this workspace on every device (" + ended + " registered session"
+                            + (ended == 1 ? "" : "s") + ")",
+                    USER,
+                    id);
+            return result(a, id);
+        });
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** The person of {@code u} when this membership is the person's only one; otherwise 409 {@link #OTHER_WORKSPACE}. */
+    private String soleMembership(Map<String, Object> u) {
+        String person = str(u, "person_id");
+        require(persons.memberships(person).size() == 1, OTHER_WORKSPACE);
+        return person;
+    }
 
     /** MB-28a: an account of the session company (its home company); 404 for another company's account. */
     private Map<String, Object> user(Actor a, String id) {

@@ -83,10 +83,11 @@ public class AccountActivation {
     private static final String FIND = """
             SELECT a.id,a.tenant_id,a.user_id,a.purpose,a.expires_at,a.used_at,a.revoked_at,
                    (a.expires_at > now()) AS unexpired,
-                   u.email,u.name,u.role,u.active,u.must_change_password,
+                   p.email,u.name,u.role,u.active,p.must_change_password,u.person_id,
                    t.name AS workspace,t.status,t.first_admin_id,t.first_admin_password_claimed
             FROM account_activation_tokens a
             JOIN users u ON u.tenant_id=a.tenant_id AND u.id=a.user_id
+            JOIN persons p ON p.id=u.person_id
             JOIN tenants t ON t.id=a.tenant_id
             WHERE a.token_hash=?""";
 
@@ -97,6 +98,7 @@ public class AccountActivation {
     private final ActivationAttemptLimit limit;
     private final TransactionTemplate tx;
     private final WorkspaceLookup workspaces;
+    private final Persons persons;
 
     AccountActivation(
             Store s,
@@ -105,8 +107,10 @@ public class AccountActivation {
             SecurityEvents events,
             ActivationAttemptLimit limit,
             PlatformTransactionManager transactions,
-            WorkspaceLookup workspaces) {
+            WorkspaceLookup workspaces,
+            Persons persons) {
         this.s = s;
+        this.persons = persons;
         this.workspaces = workspaces;
         this.passwords = passwords;
         this.audit = audit;
@@ -288,6 +292,8 @@ public class AccountActivation {
                             UPDATE users SET password_hash=?,must_change_password=false,password_changed_at=now(),
                                    session_version=session_version+1,updated_at=now()
                             WHERE tenant_id=? AND id=?""", passwords.encode(password), tenant, user);
+            // V129: the write above reaches the person (users_mirror_credentials); its other memberships follow.
+            persons.sync(str(r, "person_id"));
             s.db().update(
                             "UPDATE account_activation_tokens SET used_at=now() WHERE tenant_id=? AND id=?",
                             tenant,

@@ -17,6 +17,7 @@ import type { LucideIcon } from 'lucide-react';
 import { text } from '../../lib/format';
 import { serverCents } from '../receivables/money';
 import { OVERRIDE_LABELS } from './api';
+import { markdownLabel } from './markdowns';
 import type { Quote } from './api';
 import { updateLine } from './cart';
 import type { Cart, CartLine, Requirement } from './cart';
@@ -200,6 +201,7 @@ export function CurrentSale({
             const less = stepQuantity(line.quantity, -1);
             const adjusted = line.unitPrice !== null || !!line.discountPct;
             const stockNote = lineStock(line, index);
+            const markdown = markdownLabel(quote?.lines[index]);
             return (
               <li className="pos-sale-line" key={line.key}>
                 <span className="pos-sale-thumb" aria-hidden="true">
@@ -216,6 +218,7 @@ export function CurrentSale({
                   <small>
                     {line.sku} {line.unit}
                     {adjusted && <em> · adjusted</em>}
+                    {markdown && <em className="pos-markdown"> · {markdown}</em>}
                   </small>
                   <span className="sr-only">, change price or discount</span>
                 </button>

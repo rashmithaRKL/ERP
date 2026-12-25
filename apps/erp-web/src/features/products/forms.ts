@@ -88,7 +88,7 @@ export async function createItem(workspace: Workspace) {
 }
 
 /**
- * A shop without manufacturing (CakeRBakers): one big "Add product" screen, barcode first, saved straight onto the till
+ * A shop without manufacturing (Choice Of Collection): one big "Add product" screen, barcode first, saved straight onto the till
  * (`QuickProductDialog`, loaded on demand). The type defaults to a finished good and sits under "More options".
  */
 async function createShopProduct(workspace: Workspace) {

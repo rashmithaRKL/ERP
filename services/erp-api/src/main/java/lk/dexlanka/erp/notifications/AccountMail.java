@@ -11,8 +11,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The account e-mails MB-2b will send (activation, invitation, password reset): templates in three languages and this
- * Java entry point, with no HTTP route of their own yet. The messages are sensitive: the delivery log never shows their
+ * The account e-mails of MB-2b (V129: invitation, password reset, e-mail verification; activation): templates in three
+ * languages and this Java entry point; {@code platform.Invitations} and {@code platform.PasswordRecovery} send them. The messages are sensitive: the delivery log never shows their
  * text, and the link leaves the database as soon as the message is final. The caller's transaction and workspace
  * context apply; {@code dedupe} names the link (for example its id), so a retried request sends once.
  */
@@ -50,6 +50,13 @@ public class AccountMail {
     public Map<String, Object> passwordReset(
             String tenant, String email, String name, String workspace, String link, Instant expires, String dedupe) {
         return send(tenant, NotificationEvent.PASSWORD_RESET, email, name, null, workspace, link, expires, dedupe);
+    }
+
+    /** V129: a link that confirms the person's e-mail address. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<String, Object> emailVerification(
+            String tenant, String email, String name, String workspace, String link, Instant expires, String dedupe) {
+        return send(tenant, NotificationEvent.EMAIL_VERIFICATION, email, name, null, workspace, link, expires, dedupe);
     }
 
     private Map<String, Object> send(

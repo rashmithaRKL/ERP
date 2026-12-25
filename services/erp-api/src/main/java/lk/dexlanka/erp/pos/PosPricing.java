@@ -7,6 +7,7 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -18,6 +19,7 @@ import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.pos.PosOverrideService.Requirement;
 import lk.dexlanka.erp.sourcing.ItemLifecycle;
 import lk.dexlanka.erp.tax.TaxService;
+import lk.dexlanka.erp.waste.Markdowns;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,6 +37,11 @@ import org.springframework.stereotype.Component;
  *
  * Discounts above the register's limit and price overrides become override requirements; the total is the sum of the
  * lines' gross amounts.
+ *
+ * <p>V128: a walk-in sale priced at a moment ({@code markdownAt}) gets the owner's markdowns ({@link Markdowns}) as part
+ * of the line discount, shown on the line; the cashier's own discount on top is held to the register's limit of what
+ * is left. An offline sale being imported carries its markdown in the keyed discount already: the markdown it could
+ * have had then only widens the limit.
  */
 @Component
 class PosPricing {
@@ -64,7 +71,8 @@ class PosPricing {
             BigDecimal gross,
             String taxCodeId,
             String taxCode,
-            String incomeAccount) {
+            String incomeAccount,
+            Markdowns.Applied markdown) {
         String key() {
             return (itemId != null ? itemId : chargeCode) + ":" + unit;
         }
@@ -89,6 +97,7 @@ class PosPricing {
             m.put("tax_amount", tax);
             m.put("gross_amount", gross);
             m.put("tax_code", taxCode);
+            if (markdown != null) m.put("markdown", markdown.toMap());
             return m;
         }
     }
@@ -127,11 +136,13 @@ class PosPricing {
     private final Store s;
     private final UnitService units;
     private final TaxService taxes;
+    private final Markdowns markdowns;
 
-    PosPricing(Store s, UnitService units, TaxService taxes) {
+    PosPricing(Store s, UnitService units, TaxService taxes, Markdowns markdowns) {
         this.s = s;
         this.units = units;
         this.taxes = taxes;
+        this.markdowns = markdowns;
     }
 
     static BigDecimal round2(BigDecimal v) {
@@ -190,7 +201,30 @@ class PosPricing {
             LocalDate date,
             PosCommands.Cart cart,
             java.util.function.BiConsumer<String, String> flagged) {
+        return price(a, register, date, cart, flagged, null);
+    }
+
+    /** V128: {@code markdownAt} non-null prices the owner's markdowns at that moment (see the class comment). */
+    Priced price(
+            Actor a,
+            Map<String, Object> register,
+            LocalDate date,
+            PosCommands.Cart cart,
+            java.util.function.BiConsumer<String, String> flagged,
+            LocalDateTime markdownAt) {
         var customer = customer(a, cart.customerId());
+        var session = markdownAt == null
+                ? null
+                : markdowns.session(
+                        a.tenant(),
+                        str(register, "warehouse_id"),
+                        markdownAt,
+                        cart.lines().stream()
+                                .map(PosCommands.Line::itemId)
+                                .filter(x -> !blank(x))
+                                .distinct()
+                                .toList(),
+                        flagged != null);
         String registerId = str(register, "id");
         boolean inclusive = Boolean.TRUE.equals(register.get("prices_include_tax"));
         BigDecimal maxPct = dec(register.get("max_discount_pct"));
@@ -274,18 +308,27 @@ class PosPricing {
             require(
                     l.discountPct() == null || l.discountAmount() == null,
                     "Line " + no + ": give a discount as a percentage or an amount, not both");
-            BigDecimal discount = BigDecimal.ZERO;
+            var md = session == null || !item ? null : session.apply(new Markdowns.Line(no, l.itemId(), base, gross));
+            // Live: the markdown is given here. Offline import: the till gave it in the keyed discount (an allowance).
+            BigDecimal markdown = md == null || flagged != null ? BigDecimal.ZERO : md.amount();
+            BigDecimal allowance = md == null ? BigDecimal.ZERO : md.amount();
+            BigDecimal keyed = BigDecimal.ZERO;
             if (l.discountPct() != null)
-                discount = round2(gross.multiply(l.discountPct()).divide(HUNDRED));
-            if (l.discountAmount() != null) discount = round2(l.discountAmount());
+                keyed = round2(
+                        gross.subtract(markdown).multiply(l.discountPct()).divide(HUNDRED));
+            if (l.discountAmount() != null) keyed = round2(l.discountAmount());
+            BigDecimal discount = markdown.add(keyed);
             require(discount.compareTo(gross) <= 0, "Line " + no + ": the discount is more than the line");
-            if (discount.signum() > 0 && discount.multiply(HUNDRED).compareTo(gross.multiply(maxPct)) > 0)
+            BigDecimal own = keyed.subtract(allowance.subtract(markdown)).max(BigDecimal.ZERO);
+            if (own.signum() > 0
+                    && own.multiply(HUNDRED).compareTo(gross.subtract(allowance).multiply(maxPct)) > 0)
                 overrides.add(new Requirement(
                         "DISCOUNT",
                         "LINE:" + key,
-                        discount,
-                        "discount of " + discount + " on " + description + " is above "
+                        own,
+                        "discount of " + own + " on " + description + " is above "
                                 + maxPct.stripTrailingZeros().toPlainString() + " %"));
+            if (md != null && flagged != null) md = keyed.signum() > 0 ? md.withAmount(keyed.min(allowance)) : null;
             drafts.add(new Object[] {
                 no,
                 item ? "ITEM" : "CHARGE",
@@ -304,7 +347,8 @@ class PosPricing {
                 discount,
                 gross,
                 (String) entry.get("tax_code_id"),
-                income
+                income,
+                md
             });
         }
 
@@ -379,7 +423,8 @@ class PosPricing {
                     round2(lt.gross()),
                     lt.taxCodeId(),
                     lt.code(),
-                    (String) d[17]));
+                    (String) d[17],
+                    (Markdowns.Applied) d[18]));
         }
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal tax = BigDecimal.ZERO;
@@ -388,6 +433,17 @@ class PosPricing {
             tax = tax.add(l.tax());
         }
         return new Priced(customer, inclusive, lines, subtotal, discounts, net, tax, net.add(tax), overrides, result);
+    }
+
+    /** V128: records the markdowns of a completed sale's lines (one row per line that had one). */
+    void recordMarkdowns(Actor a, String saleId, Priced priced) {
+        markdowns.record(
+                a.tenant(),
+                saleId,
+                priced.lines().stream()
+                        .map(PricedLine::markdown)
+                        .filter(m -> m != null)
+                        .toList());
     }
 
     /** {@code total} spread over {@code weights} in proportion, cumulatively rounded to the cent (shares sum to it). */

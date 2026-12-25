@@ -36,7 +36,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * The CakeRBakers demo client: its own demo workspace on exactly POS + Accounts + Inventory (V113 client modules), the
+ * The Choice Of Collection demo client: its own demo workspace on exactly POS + Accounts + Inventory (V113 client modules), the
  * three sample sign-ins land in it, manufacturing is refused, the data is there and balanced, and a restart adds
  * nothing.
  */
@@ -174,7 +174,7 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
         var owner = row("SELECT id,tenant_id,role FROM users WHERE lower(email)=?", DemoAccounts.CLIENT_OWNER_EMAIL);
         String tenant = str(owner, "tenant_id");
         assertThat(row("SELECT name,currency,demo,brand_color FROM tenants WHERE id=?", tenant))
-                .containsEntry("name", "CakeRBakers")
+                .containsEntry("name", "Choice Of Collection")
                 .containsEntry("currency", "LKR")
                 .containsEntry("demo", true)
                 .containsEntry("brand_color", CakeRBakersDemoSeed.ACCENT);
@@ -330,7 +330,7 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
         seed.run(null);
         assertThat(db().queryForMap(COUNTS, tenant, tenant, tenant, tenant, tenant, tenant))
                 .isEqualTo(before);
-        assertThat(count("SELECT count(*) FROM tenants WHERE name='CakeRBakers'"))
+        assertThat(count("SELECT count(*) FROM tenants WHERE name='Choice Of Collection'"))
                 .isEqualTo(1);
         assertThat(str(
                         row("SELECT password_hash FROM users WHERE tenant_id=? AND id=?", tenant, str(owner, "id")),
@@ -341,7 +341,7 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
         // confirmed and a ready cake and yesterday's summary, once.
         NotificationTestSupport.runDemoSeed(context);
         assertThat(row("SELECT sender_name,owner_phone FROM notification_settings WHERE tenant_id=?", tenant))
-                .containsEntry("sender_name", "CakeRBakers")
+                .containsEntry("sender_name", "Choice Of Collection")
                 .containsEntry("owner_phone", "+94771230000");
         assertThat(count("SELECT count(*) FROM notification_event_channels WHERE tenant_id=? AND enabled", tenant))
                 .isEqualTo(13);

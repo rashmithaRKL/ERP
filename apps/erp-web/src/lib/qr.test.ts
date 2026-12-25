@@ -29,7 +29,7 @@ const MASKS: ((x: number, y: number) => boolean)[] = [
 
 const LANKAQR =
   '00020101021226330015LK.LANKAQR.DEMO0110DEMO00005605204546253031445406150.005802LK' +
-  '5920CakeRBakers Nugegoda6008Nugegoda62240513FC-261225-0010703FRONT6304A1B2';
+  '5920Choice Of Collection6008Nugegoda62240513FC-261225-0010703FRONT6304A1B2';
 
 describe('QR encoder (V127)', () => {
   it('computes the Reed-Solomon codewords of the standard 1-M worked example', () => {

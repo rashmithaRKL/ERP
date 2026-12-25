@@ -29,7 +29,24 @@ public final class NotificationTestSupport {
      * {@code done} or 60 seconds pass.
      */
     public static boolean deliver(ApplicationContext context, BooleanSupplier done) throws InterruptedException {
-        var consumer = context.getBean(NotificationOutboxConsumer.class);
+        return deliver(context, context.getBean(NotificationOutboxConsumer.class), done);
+    }
+
+    /** V128: the owner's STOCK_EXPIRING consumer, registered (its first relay) so events from now on are captured. */
+    public static OutboxConsumer registerStockExpiry(ApplicationContext context) {
+        var consumer = context.getBean(NotificationStockExpiryConsumer.class);
+        OutboxTestRelay.relay(context.getBean(OutboxDeliveryService.class), consumer);
+        return consumer;
+    }
+
+    /** V128: {@link #deliver} through the STOCK_EXPIRING consumer. */
+    public static boolean deliverStockExpiry(ApplicationContext context, BooleanSupplier done)
+            throws InterruptedException {
+        return deliver(context, context.getBean(NotificationStockExpiryConsumer.class), done);
+    }
+
+    private static boolean deliver(ApplicationContext context, OutboxConsumer consumer, BooleanSupplier done)
+            throws InterruptedException {
         var deliveries = context.getBean(OutboxDeliveryService.class);
         var jobs = context.getBean(BackgroundJobQueue.class);
         BackgroundJobHandler send = context.getBean(NotificationSendJob.class);
@@ -55,7 +72,7 @@ public final class NotificationTestSupport {
         return NotificationHooks.money(amount);
     }
 
-    /** Runs the CakeRBakers notifications demo seed as a demo start would ({@code app.demo=true}). */
+    /** Runs the Choice Of Collection notifications demo seed as a demo start would ({@code app.demo=true}). */
     public static void runDemoSeed(ApplicationContext context) {
         new NotificationDemoSeed(
                         context.getBean(lk.dexlanka.erp.platform.Store.class),

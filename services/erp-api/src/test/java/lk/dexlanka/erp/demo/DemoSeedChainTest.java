@@ -308,11 +308,12 @@ class DemoSeedChainTest extends IntegrationTestBase {
         var trialReport = reconciliation.daily(trialAdmin, null);
         assertThat((Map<String, Object>) trialReport.get("summary")).containsEntry("balanced", true);
 
-        // The CakeRBakers demo client (POS + Accounts + Inventory, seeded after every other seed) balances today.
+        // The Choice Of Collection demo client (POS + Accounts + Inventory, seeded after every other seed) balances
+        // today.
         var client = rows("""
                 SELECT u.id,u.tenant_id,u.email,u.name FROM users u JOIN tenants t ON t.id=u.tenant_id
-                WHERE lower(u.email)='accounts@cakerbakers.demo' AND t.name='CakeRBakers' AND t.demo""");
-        assertThat(client).as("the CakeRBakers accountant").hasSize(1);
+                WHERE lower(u.email)='accounts@choiceofcollection.demo' AND t.name='Choice Of Collection' AND t.demo""");
+        assertThat(client).as("the Choice Of Collection accountant").hasSize(1);
         var clientFinance = new Actor(
                 (String) client.getFirst().get("id"),
                 (String) client.getFirst().get("tenant_id"),
@@ -328,7 +329,7 @@ class DemoSeedChainTest extends IntegrationTestBase {
                 if (Boolean.TRUE.equals(line.get("flagged")))
                     clientFlags.add(line.get("code") + " " + line.get("scope") + ": " + line.get("detail"));
         assertThat(clientFlags)
-                .as("flagged CakeRBakers reconciliation lines today")
+                .as("flagged Choice Of Collection reconciliation lines today")
                 .isEmpty();
     }
 

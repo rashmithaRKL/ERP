@@ -257,6 +257,18 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           target (25% by default, per category if set) raises an alert. The what-if tries a new ingredient
           price and suggests a till price for the target margin, rounded to Rs. 5 or 10.
         </p>
+        <p>
+          Waste &amp; expiry (shop, planners and finance): at close, Leftovers lists every lot whose last
+          sellable day has come. Waste each one with a reason (it leaves stock at its cost, posted to Waste
+          and shrinkage), mark it down for tomorrow with its day-old rule, or keep it one more day; part of a
+          lot can be wasted first. Markdown rules (evening from a time, or day-old, per product or category)
+          apply at the till by themselves, online and offline, as a line discount the cashier sees; the
+          cashier&apos;s own discount still keeps to the register&apos;s limit. From the hint time the
+          Markdowns tab suggests what may not sell before close. Expiring lists stock inside its alert window
+          (per category if set); each morning the owner is told what expires soon. The waste report shows the
+          money lost by day, week or month, why and on which products, with a CSV export. A day of heavy waste
+          never raises the bake plan as a sell-out.
+        </p>
         <h3>What works offline</h3>
         <p>
           The till keeps selling when the internet or the server is down. While online it keeps an offline

@@ -46,7 +46,7 @@ const key = (...parts: unknown[]) => [POS, PAYMENTS, ...parts];
 
 // A LankaQR payload as the server builds it (the CRC is the server's; the web only draws the text).
 const PAYLOAD =
-  '0002010102122636001412345678901234560210LKR-DEMO-1520454625303144540724500005802LK5915CakeRBakers Ltd' +
+  '0002010102122636001412345678901234560210LKR-DEMO-1520454625303144540724500005802LK5924Choice Of Collection Ltd' +
   '6007Colombo62170113FC-261224-0046304B1C2';
 
 const tender = (type: MethodType, amount: string, extra: Partial<TenderDraft> = {}): TenderDraft => ({
@@ -106,7 +106,7 @@ describe('LankaQR at the till (V127)', () => {
     qc.setQueryData(key('lankaqr', 's1', '', ''), {
       enabled: true,
       method_id: 'm-qr',
-      merchant_name: 'CakeRBakers Ltd',
+      merchant_name: 'Choice Of Collection Ltd',
       merchant_city: 'Colombo',
       static_only: false,
     });
@@ -171,7 +171,7 @@ const settings: SettingsView = {
     lankaqr_account_tag: '26',
     lankaqr_gui: 'lk.lankapay.demo',
     lankaqr_merchant_id: 'CRB-0001',
-    lankaqr_merchant_name: 'CakeRBakers Ltd',
+    lankaqr_merchant_name: 'Choice Of Collection Ltd',
     lankaqr_merchant_city: 'Colombo',
     lankaqr_mcc: '5462',
     lankaqr_static_only: false,
@@ -257,7 +257,7 @@ describe('Administration → Payments (V127)', () => {
       methodId: 'm-qr',
       gui: 'lk.lankapay.demo',
       merchantId: 'CRB-0001',
-      name: 'CakeRBakers Ltd',
+      name: 'Choice Of Collection Ltd',
       city: 'Colombo',
       mcc: '5462',
       accountTag: '26',
@@ -384,7 +384,7 @@ describe('payments log and card settlements (V127)', () => {
 
 describe('the public payment page (V127)', () => {
   const view: PayView = {
-    business: 'CakeRBakers',
+    business: 'Choice Of Collection',
     description: 'Deposit for order PU-0042',
     payment_number: 'PAY-000001',
     order_id: 'pi-1',

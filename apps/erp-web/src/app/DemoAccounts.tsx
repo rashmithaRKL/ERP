@@ -6,7 +6,7 @@ import './demoAccounts.css';
 /**
  * A sample password sign-in of the local demo (`GET /api/auth/config`, `demoAccounts`): sent only when the server runs
  * with `app.demo.show-sample-accounts=true`, never outside the demo.
- * `client` names the sample client workspace the account opens (for example CakeRBakers); none means the demo workspace.
+ * `client` names the sample client workspace the account opens (for example Choice Of Collection); none means the demo workspace.
  */
 export type DemoAccount = { role: string; label: string; email: string; password: string; client?: string };
 

@@ -38,7 +38,7 @@ regexes = [
   # without hosted-demo, on the demo's sample operator and administrator; the demo sign-in page lists them on purpose.
   '''DexDemo-SuperAdmin-2026''',
   '''DexDemo-Admin-2026''',
-  # The same file, for the three sample users of the fictional CakeRBakers demo client workspace
+  # The same file, for the three sample users of the fictional Choice Of Collection demo client workspace
   # (pos/CakeRBakersDemoSeed.java creates them in the demo profile only).
   '''CakeR-Owner-2026''',
   '''CakeR-Cashier-2026''',

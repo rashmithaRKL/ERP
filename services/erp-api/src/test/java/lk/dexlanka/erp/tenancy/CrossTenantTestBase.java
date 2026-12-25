@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 
 /**
- * MB-1g: the cross-tenant suite's shared fixture. Workspace B is the CakeRBakers sample with every demo seed's data
+ * MB-1g: the cross-tenant suite's shared fixture. Workspace B is the Choice Of Collection sample with every demo seed's data
  * ({@link CrossTenantSeeds}), the richest workspace the test database holds; workspace A is a fresh workspace on every
  * module with an administrator (ADMIN passes every role check, so A's requests reach as deep as any can). Built once per
  * test JVM: all classes share one Spring context and one database. Everything runs as the runtime role (non-owner,
@@ -95,6 +95,11 @@ abstract class CrossTenantTestBase extends IntegrationTestBase {
             for (String id :
                     db().queryForList("SELECT id::text FROM " + table + " WHERE tenant_id=?", String.class, tenant))
                 if (UUID_TOKEN.matcher(id).find()) ids.add(id.toLowerCase());
+        // V129: the persons behind the workspace's users (a platform table, so not found above).
+        for (String id : db().queryForList(
+                        "SELECT DISTINCT person_id::text FROM users WHERE tenant_id=? AND person_id IS NOT NULL",
+                        String.class,
+                        tenant)) ids.add(id.toLowerCase());
         return ids;
     }
 

@@ -91,6 +91,23 @@ class DailyDemandForecasterTest {
     }
 
     @Test
+    void aHeavyWasteDayIsNeverLiftedAsASellOut() {
+        // V128: the 30 sold the day half the bake was wasted is what the day sold, not a sell-out to lift.
+        var history = List.of(
+                new Observation(PLAN.minusWeeks(1), bd("40"), BigDecimal.ONE, false, false),
+                new Observation(PLAN.minusWeeks(2), bd("30"), BigDecimal.ONE, true, true),
+                new Observation(PLAN.minusWeeks(3), bd("30"), BigDecimal.ONE, true, false));
+        var s = DailyDemandForecaster.suggest(history, day("0", "0", null), DEFAULTS);
+        assertThat(s.observedDays()).isEqualTo(3);
+        // (40 + 30 + 30 × 1.10) / 3
+        assertThat(s.weekdayAverage()).isEqualByComparingTo("34.33");
+        assertThat(s.reason()).contains("1 heavy-waste day not lifted");
+
+        var none = DailyDemandForecaster.suggest(tuesdays("40", "40"), day("0", "0", null), DEFAULTS);
+        assertThat(none.reason()).doesNotContain("heavy-waste");
+    }
+
+    @Test
     void thePlanDaysMultiplierScalesTheForecast() {
         var poya = new Day(PLAN, bd("1.3"), BigDecimal.ZERO, BigDecimal.ZERO, bd("10"));
         var s = DailyDemandForecaster.suggest(tuesdays("40", "40", "40", "40"), poya, DEFAULTS);

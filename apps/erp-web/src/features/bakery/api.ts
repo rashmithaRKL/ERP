@@ -81,6 +81,9 @@ export type PlanLine = {
   leftover_quantity?: Num;
   leftover_cost?: Num;
   sold_out?: boolean;
+  /** V128: what the leftovers screen wasted of it that day. */
+  waste_quantity?: Num;
+  waste_cost?: Num;
 };
 
 export type Plan = {
@@ -106,6 +109,9 @@ export type Plan = {
   leftover_cost_total?: Num;
   sold_out_count?: number;
   accuracy_pct?: Num;
+  waste_total?: Num;
+  waste_cost_total?: Num;
+  waste_pct?: Num;
 };
 
 export type Ingredient = {
@@ -144,6 +150,8 @@ export type Results = {
   days: number;
   leftover_cost: Num;
   accuracy_pct: Num;
+  /** V128: wasted at cost on the leftovers screen in these days. */
+  waste_cost?: Num;
 };
 
 export type RecipeLine = {

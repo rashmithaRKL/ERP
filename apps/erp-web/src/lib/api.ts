@@ -113,6 +113,9 @@ export type State = {
   /** V125 bake plan and recipe margins (ADMIN, PLANNER, SALES and FINANCE); null without recipes. The pages read
    * `GET /bakery/**`. */
   bakery?: BakerySummary | null;
+  /** V128 waste and expiry control (ADMIN, SALES, PLANNER and FINANCE); null when there is nothing to show. The page
+   * reads `GET /waste/**`. */
+  waste?: WasteSummary | null;
   /** V83 BOM and routing drafts created by an industry starter package and still waiting for review (ADMIN and
    * PLANNER); Administration → Industry packages reads `GET /admin/industry-packages/**`. */
   industry_packages?: IndustryPackagesSummary;
@@ -152,6 +155,43 @@ export type BakerySummary = {
   };
   below_margin: number;
   alerts: Row[];
+};
+/** `waste` state key (V128): today's leftovers at the shop, stock expiring this week and the open alerts. */
+export type WasteSummary = {
+  shop_warehouse_id: string | null;
+  /** `due` from the markdown hint time (closing); `overdue` lots whose last day has already passed. */
+  leftovers: {
+    date: string;
+    lots: number;
+    overdue: number;
+    due: boolean;
+    units: Value;
+    value: Value;
+    recorded: boolean;
+  };
+  expiring: {
+    lots: number;
+    value: Value;
+    week_lots: number;
+    week_value: Value;
+    expired_lots: number;
+    expired_value: Value;
+    top: {
+      lot_id: string;
+      lot_number: string;
+      item_id: string;
+      name: string;
+      uom: string;
+      warehouse_name: string;
+      expiry_date: string;
+      days_left: number;
+      quantity: Value;
+      value: Value;
+    }[];
+  };
+  waste_week: { quantity: Value; value: Value };
+  markdown_hints: number;
+  alerts_open: number;
 };
 /** `industry_packages` state key (V83): starter-package drafts not yet approved, with up to five examples. */
 export type IndustryPackagesSummary = {
@@ -421,6 +461,8 @@ type Account = {
   mfaEnabledAt?: string | null;
   mfaRequired?: boolean;
   recoveryCodesLeft?: number;
+  /** V129 (MB-2b): the person confirmed their e-mail address (a verification, reset or e-mailed invitation link). */
+  emailVerified?: boolean;
 };
 export type SubscriptionEntitlements = {
   plan: { code: string; name: string };
@@ -474,6 +516,8 @@ export type User = Account & {
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
   entitlements?: SubscriptionEntitlements;
+  /** V129 (MB-2a): every active workspace of the person behind this sign-in, the current one marked. */
+  workspaces?: { id: string; name: string; role: string; current: boolean }[];
 };
 
 export type OperatorUser = Account & {

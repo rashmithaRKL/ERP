@@ -32,9 +32,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * code under test connects as the runtime role; the assertions about other workspaces use the fixture role.
  */
 class RowLevelSecurityTest extends IntegrationTestBase {
-    /** V120's reviewed SECURITY DEFINER functions: the only code that reads across workspaces. */
+    /**
+     * V120's reviewed SECURITY DEFINER functions, and V129's for persons (MB-2a/2b): the only code that reads across
+     * workspaces.
+     */
     static final Set<String> DEFINER_FUNCTIONS = Set.of(
             "workspace_of_account",
+            "person_memberships",
+            "workspace_of_invitation_token",
             "workspace_of_activation_token",
             "record_platform_security_event",
             "platform_job_workspaces",
