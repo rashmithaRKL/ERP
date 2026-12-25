@@ -77,17 +77,19 @@ class CakeRBakersDayRolloverTest extends IntegrationTestBase {
             query(owner, "/api/pos/till?registerId=" + counter)
                     .andExpect(jsonPath("$.session_stale").value(true));
 
+            // Yesterday's opening bread and short eats sold that day only, so the morning bake restocks them.
             assertThat(rollover.rollover()).isEqualTo(CakeRBakersDayRollover.Outcome.ROLLED);
-            nextDay(tenant, today, today.minusDays(1), stale, owner, cashier, finance, counter, front, false);
+            nextDay(tenant, today, today.minusDays(1), stale, owner, cashier, finance, counter, front, true);
 
             // A restart the same day changes nothing.
             var before = counts(tenant);
             assertThat(rollover.rollover()).isEqualTo(CakeRBakersDayRollover.Outcome.ALREADY_ROLLED);
             assertThat(counts(tenant)).isEqualTo(before);
 
-            // Three days later (the demo was down): the rollover's own shifts are closed the same way, the bread, short
-            // eats and cupcakes have expired so the morning bake restocks them, and the cakes whose pickup day has
-            // passed are finished and collected.
+            // Three days later (the demo was down): the rollover's own shifts are closed the same way, the cakes and
+            // cupcakes have expired too so the morning bake restocks them, and the cakes whose pickup day has passed
+            // are
+            // finished and collected.
             dayBack(tenant, 3);
             var second = rows(
                     "SELECT id,number FROM pos_sessions WHERE tenant_id=? AND status='OPEN' AND business_date=? ORDER BY number",

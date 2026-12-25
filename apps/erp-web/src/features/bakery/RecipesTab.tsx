@@ -63,7 +63,7 @@ export function RecipesTab() {
                           <small>
                             {r.sku} · batch of {qty(r.batch_quantity, r.uom)}
                             {r.round_to != null && ` · bake in ${qty(r.round_to, r.uom)}`}
-                            {r.shelf_life_days != null && ` · keeps ${fmt(r.shelf_life_days)} d`}
+                            {r.shelf_life_days != null && ` · sells ${fmt(r.shelf_life_days)} d`}
                             {r.source === 'BOM' && ' · from its BOM'}
                           </small>
                         </div>
@@ -243,7 +243,7 @@ function RecipeDialog({
             />
           </label>
           <label className="field">
-            <span>Keeps (days after baking)</span>
+            <span>Sells for (days, the bake day included)</span>
             <input
               name="shelfLifeDays"
               inputMode="numeric"

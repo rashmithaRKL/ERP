@@ -238,7 +238,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "1",
             "600",
             "400",
-            "4",
+            "3",
             "Cakes",
             "true",
             "SF-SPONGE-VAN",
@@ -254,7 +254,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "2",
             "400",
             "300",
-            "5",
+            "3",
             "Cakes",
             "true",
             "RM-FLOUR",
@@ -345,14 +345,14 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "RM-ICING",
             "0.3"
         },
-        {"BR-SANDWICH", "20", "5", "400", "300", "2", "Bread", "true", "SF-DOUGH", "12", "RM-MARG", "0.2"},
+        {"BR-SANDWICH", "20", "5", "400", "300", "1", "Bread", "true", "SF-DOUGH", "12", "RM-MARG", "0.2"},
         {
             "BR-BROWN",
             "20",
             "5",
             "400",
             "300",
-            "2",
+            "1",
             "Bread",
             "true",
             "RM-WWFLOUR",
@@ -374,7 +374,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "5",
             "300",
             "200",
-            "2",
+            "1",
             "Bread",
             "true",
             "SF-DOUGH",
@@ -386,7 +386,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "RM-EGG",
             "6"
         },
-        {"BR-ROLLS", "20", "5", "300", "200", "2", "Bread", "true", "SF-DOUGH", "7.2", "RM-BUTTER", "0.3", "RM-EGG", "4"
+        {"BR-ROLLS", "20", "5", "300", "200", "1", "Bread", "true", "SF-DOUGH", "7.2", "RM-BUTTER", "0.3", "RM-EGG", "4"
         },
         {
             "BR-BAGUETTE",
@@ -480,7 +480,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "6",
             "400",
             "300",
-            "2",
+            "1",
             "Pastries",
             "true",
             "RM-FLOUR",
@@ -504,7 +504,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "6",
             "300",
             "200",
-            "2",
+            "1",
             "Pastries",
             "true",
             "RM-FLOUR",
@@ -526,7 +526,7 @@ public class BakeryDemoSeed implements ApplicationRunner {
             "6",
             "300",
             "200",
-            "2",
+            "1",
             "Pastries",
             "true",
             "RM-FLOUR",
@@ -559,6 +559,21 @@ public class BakeryDemoSeed implements ApplicationRunner {
     };
 
     /** Typical daily sales of each product on an ordinary day (the imported history scales it by weekday). */
+    /**
+     * The shelf lives the first V125 seed gave (days after baking) where they differ from {@link #RECIPES}, which count
+     * the bake day: bread, buns, short eats and pastries sell the day they are baked.
+     */
+    static final Map<String, Integer> V125_SHELF_LIFE = Map.of(
+            "CK-RIBBON-1KG", 4,
+            "CK-BUTTER-500", 5,
+            "BR-SANDWICH", 2,
+            "BR-BROWN", 2,
+            "BR-TEABUN", 2,
+            "BR-ROLLS", 2,
+            "PS-CROISSANT", 2,
+            "PS-DANISH", 2,
+            "PS-ECLAIR", 2);
+
     static final Map<String, Integer> DAILY = new LinkedHashMap<>();
 
     static {
@@ -636,12 +651,76 @@ public class BakeryDemoSeed implements ApplicationRunner {
         // tenants has no row-level security; only the demo workspace is ever seeded.
         if (s.list("SELECT 1 FROM tenants WHERE id=? AND demo AND name=?", tenant, DemoAccounts.CLIENT)
                 .isEmpty()) return false;
+        boolean seeded;
         try {
-            return Boolean.TRUE.equals(TenantContext.call(tenant, () -> tx.execute(status -> data(tenant))));
+            seeded = Boolean.TRUE.equals(TenantContext.call(tenant, () -> tx.execute(status -> data(tenant))));
         } catch (RuntimeException e) {
             log.warn("CakeRBakers bake plan demo data was not added: {}", e.getMessage());
             return false;
         }
+        try {
+            TenantContext.call(tenant, () -> tx.execute(status -> shelfLifeFix(tenant)));
+        } catch (RuntimeException e) {
+            log.warn("CakeRBakers shelf lives were not corrected: {}", e.getMessage());
+        }
+        return seeded;
+    }
+
+    /**
+     * Corrects a workspace seeded with the first V125 shelf lives: each recipe still on its old value is saved through
+     * the recipe command ({@code demo-v125-shelf-life-fix-<sku>}), and the sample's opening lots stop selling after
+     * their last day, or today when that has passed. A no-op on a fresh seed, a rerun, and a recipe a visitor changed.
+     */
+    int shelfLifeFix(String tenant) {
+        var owners = s.list(
+                "SELECT id,tenant_id,email,name,role FROM users WHERE tenant_id=? AND lower(email)=?",
+                tenant,
+                DemoAccounts.CLIENT_OWNER_EMAIL);
+        if (owners.size() != 1) return 0;
+        var u = owners.getFirst();
+        Actor owner = new Actor(str(u, "id"), tenant, str(u, "email"), str(u, "name"), str(u, "role"));
+        int fixed = 0;
+        for (var r : RECIPES) {
+            Integer before = V125_SHELF_LIFE.get(r[0]);
+            if (before == null) continue;
+            var rows = s.list("""
+                    SELECT b.id,b.item_id,b.batch_quantity,b.round_to,b.labour_per_batch,b.overhead_per_batch,b.section,
+                           b.planned,b.notes,b.version
+                    FROM bake_recipes b JOIN items i ON i.tenant_id=b.tenant_id AND i.id=b.item_id
+                    WHERE b.tenant_id=? AND i.sku=? AND b.active AND b.shelf_life_days=?""", tenant, r[0], before);
+            if (rows.isEmpty()) continue;
+            var b = rows.getFirst();
+            var lines = new ArrayList<BakeryCommands.RecipeLine>();
+            for (var l : s.list(
+                    "SELECT item_id,quantity FROM bake_recipe_lines WHERE tenant_id=? AND recipe_id=? ORDER BY line_no",
+                    tenant,
+                    str(b, "id"))) lines.add(new BakeryCommands.RecipeLine(str(l, "item_id"), dec(l.get("quantity"))));
+            bakery.saveRecipe(
+                    owner,
+                    new BakeryCommands.Recipe(
+                            str(b, "item_id"),
+                            dec(b.get("batch_quantity")),
+                            b.get("round_to") == null ? null : dec(b.get("round_to")),
+                            dec(b.get("labour_per_batch")),
+                            dec(b.get("overhead_per_batch")),
+                            Integer.valueOf(r[5]),
+                            str(b, "section"),
+                            Boolean.TRUE.equals(b.get("planned")),
+                            str(b, "notes"),
+                            lines,
+                            ((Number) b.get("version")).intValue()),
+                    K + "shelf-life-fix-" + r[0]);
+            fixed++;
+        }
+        LocalDate today = Store.today();
+        // The sample's opening lots were inserted directly by its seed; their expiry is corrected the same way.
+        s.db().update("""
+                        UPDATE lots l SET expiry_date=GREATEST((l.created_at AT TIME ZONE 'Asia/Colombo')::date+r.shelf_life_days-1,?)
+                        FROM bake_recipes r
+                        WHERE r.tenant_id=l.tenant_id AND r.item_id=l.item_id AND r.active AND r.shelf_life_days>0
+                          AND l.tenant_id=? AND in_company(l.company_id) AND l.source_type='OPENING' AND l.source_id='CAKER-OPENING'
+                          AND l.expiry_date>GREATEST((l.created_at AT TIME ZONE 'Asia/Colombo')::date+r.shelf_life_days-1,?)""", today, tenant, today);
+        return fixed;
     }
 
     boolean data(String tenant) {
