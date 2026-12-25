@@ -502,3 +502,69 @@ describe('V125 recipe margins', () => {
     ).toBe(false);
   });
 });
+
+describe('V128 waste and expiry attention', () => {
+  const waste = (patch: Partial<NonNullable<State['waste']>> = {}): NonNullable<State['waste']> => ({
+    shop_warehouse_id: 'w-shop',
+    leftovers: { date: TODAY, lots: 3, overdue: 0, due: true, units: 18, value: 540, recorded: false },
+    expiring: {
+      lots: 2,
+      value: 4200,
+      week_lots: 2,
+      week_value: 4200,
+      expired_lots: 0,
+      expired_value: 0,
+      top: [
+        {
+          lot_id: 'l1',
+          lot_number: 'RCV-1',
+          item_id: 'cream',
+          name: 'Fresh cream',
+          uom: 'l',
+          warehouse_name: 'Raw store',
+          expiry_date: '2026-11-27',
+          days_left: 1,
+          quantity: 1,
+          value: 2200,
+        },
+      ],
+    },
+    waste_week: { quantity: 12, value: 480 },
+    markdown_hints: 2,
+    alerts_open: 2,
+    ...patch,
+  });
+  const keys = (attention: ReturnType<typeof buildAttention>) => attention.groups.map((g) => g.key);
+
+  it('asks the shop to record the leftovers at close and to consider markdowns', () => {
+    const shop = buildAttention(input(state({ waste: waste() }), { user: { id: 'u', role: 'SALES' } }));
+    const leftovers = shop.groups.find((g) => g.key === 'waste-leftovers');
+    expect(leftovers?.title).toBe('3 lots left over to record');
+    expect(leftovers?.path).toBe('/waste?tab=leftovers');
+    expect(keys(shop)).toContain('waste-markdown-hints');
+    const expiring = shop.groups.find((g) => g.key === 'waste-expiring');
+    expect(expiring?.title).toBe('Rs. 4,200 of stock expires this week');
+    expect(expiring?.items[0].title).toBe('Fresh cream: 1 l');
+    expect(expiring?.items[0].body).toContain('expires in 1 day');
+  });
+
+  it('waits for closing unless a day was missed', () => {
+    const morning = waste({ leftovers: { ...waste().leftovers, due: false } });
+    expect(
+      keys(buildAttention(input(state({ waste: morning }), { user: { id: 'u', role: 'SALES' } }))),
+    ).not.toContain('waste-leftovers');
+    const missed = waste({ leftovers: { ...waste().leftovers, due: false, overdue: 1 } });
+    const group = buildAttention(
+      input(state({ waste: missed }), { user: { id: 'u', role: 'SALES' } }),
+    ).groups.find((g) => g.key === 'waste-leftovers');
+    expect(group?.tone).toBe('red');
+  });
+
+  it('shows planners and finance only the expiring stock, and nothing without the waste page', () => {
+    expect(keys(buildAttention(input(state({ waste: waste() }))))).toEqual(['waste-expiring']);
+    expect(
+      keys(buildAttention(input(state({ waste: waste() }), { canOpen: (path) => path !== '/waste' }))),
+    ).toEqual([]);
+    expect(keys(buildAttention(input(state({ waste: null }))))).toEqual([]);
+  });
+});

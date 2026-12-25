@@ -269,7 +269,8 @@ export function useOfflineTill({
           number: next.number,
           soldAt,
           packVersion: current.version,
-          cart: cartBody(cart),
+          // V128: the cart as priced, with any markdown folded into the line discount.
+          cart: cartBody(quote.cart ?? cart),
           packPrices: quote.lines.map((l) => l.price),
           tenders: tenderBody(tenders),
           expectedTotal: centsToDecimal(quote.total),

@@ -5,6 +5,8 @@ import type { Receipt, Rec } from '../api';
 import { cartBody, fromMicros, validQuantity } from '../cart';
 import type { Cart, TenderDraft } from '../cart';
 import { estimateSale, percentOf } from '../sale';
+import { colomboTime, offlineMarkdowns, withMarkdowns } from '../markdowns';
+import type { LineMarkdown, PackMarkdowns } from '../markdowns';
 
 /**
  * V123 (Phase A) offline till: what a till may do without the server and how it numbers, prices and prints an offline
@@ -34,6 +36,8 @@ export type OfflinePack = {
   units: { item_id: string; serial: string }[];
   block: OfflineBlock | null;
   block_size: number;
+  /** V128: the evening markdown rules and day-old units (absent in a pack from an earlier release). */
+  markdowns?: PackMarkdowns;
   /** When this device stored the pack. */
   saved_at: string;
 };
@@ -122,8 +126,9 @@ export const OFFLINE_BLOCKED: { action: string; reason: string }[] = [
 export const offlineMethods = (methods: Row[]) =>
   methods.filter((m) => OFFLINE_TENDERS.includes(text(m.type)));
 
-/** Why this cart cannot be sold offline (empty when it can). */
-export function offlineCartProblem(cart: Cart, pack: OfflinePack): string {
+/** Why this cart cannot be sold offline (empty when it can). V128: the cashier's own discount is held to the limit of
+ * what is left after the line's markdown, as online. */
+export function offlineCartProblem(cart: Cart, pack: OfflinePack, at = new Date()): string {
   if (cart.customerId) return 'Named customers need the network: sell this as a walk-in sale or reconnect.';
   if (cart.exchangeReturnId) return 'Exchanges need the network.';
   if (cart.parkedId) return 'Parked bills need the network.';
@@ -134,6 +139,7 @@ export function offlineCartProblem(cart: Cart, pack: OfflinePack): string {
     pack.items.filter((i) => i.availability === 'MADE_TO_ORDER').map((i) => text(i.item_id)),
   );
   const estimate = estimateSale(cart);
+  const markdowns = offlineMarkdowns(cart, pack.markdowns, colomboTime(at));
   for (const [index, line] of cart.lines.entries()) {
     const label = line.sku || line.description;
     if (line.itemId && madeToOrder.has(line.itemId))
@@ -142,7 +148,9 @@ export function offlineCartProblem(cart: Cart, pack: OfflinePack): string {
       return `A price override on ${label} needs a supervisor: not offline.`;
     if (above(line.discountPct))
       return `Discounts above ${centsToDecimal(limit)}% need a supervisor: not offline.`;
-    const gross = estimate.lines[index];
+    const md = markdowns[index]?.amount ?? 0n;
+    const full = estimate.lines[index];
+    const gross = full === null ? null : full - md;
     if (line.discountAmount && gross !== null && gross > 0n) {
       const amount = toCents(line.discountAmount) ?? 0n;
       if (amount * 10000n > gross * limit)
@@ -178,6 +186,9 @@ export type OfflineQuote = {
   /** Per line: amount after discounts, tax, and the price used (what the import is told the till charged). */
   lines: { amount: bigint; tax: bigint; price: string; taxCode: string; taxRate: string }[];
   problem: string;
+  /** V128: the cart as priced, each line's markdown folded into its discount (what the import is sent). */
+  cart?: Cart;
+  markdowns?: (LineMarkdown | null)[];
 };
 
 const half = (value: bigint, divisor: bigint) => (value + divisor / 2n) / divisor;
@@ -195,7 +206,9 @@ function packRow(pack: OfflinePack, line: Cart['lines'][number]): Row | undefine
  * (`estimateSale`), and on a register that adds tax, the line's tax at the pack's combined rate. A register whose
  * prices include tax charges exactly the estimate.
  */
-export function offlineQuote(cart: Cart, pack: OfflinePack): OfflineQuote {
+export function offlineQuote(sold: Cart, pack: OfflinePack, at = new Date()): OfflineQuote {
+  const markdowns = offlineMarkdowns(sold, pack.markdowns, colomboTime(at));
+  const cart = withMarkdowns(sold, markdowns);
   const estimate = estimateSale(cart);
   const inclusive = pack.register.prices_include_tax !== false;
   // Each line's share after the line discount and the sale discount (spread by amount, like the server).
@@ -234,6 +247,8 @@ export function offlineQuote(cart: Cart, pack: OfflinePack): OfflineQuote {
     tax,
     total: estimate.total + tax,
     lines,
+    cart,
+    markdowns,
     problem:
       estimate.lines.some((l) => l === null) || !cart.lines.length
         ? 'Finish the quantities and prices first.'

@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Trash2,
   TrendingUp,
   UsersRound,
   Workflow,
@@ -65,6 +66,7 @@ const ReportsPage = lazyPage(() => import('../pages/ReportsPage'));
 const CostingPage = lazyPage(() => import('../pages/CostingPage'));
 const BakePlanPage = lazyPage(() => import('../pages/BakePlanPage'));
 const MarginsPage = lazyPage(() => import('../pages/MarginsPage'));
+const WastePage = lazyPage(() => import('../pages/WastePage'));
 const RoutingsPage = lazyPage(() => import('../pages/RoutingsPage'));
 const SalesPage = lazyPage(() => import('../pages/SalesPage'));
 const SchedulePage = lazyPage(() => import('../pages/SchedulePage'));
@@ -500,6 +502,18 @@ const tenantRoutes: PageRoute[] = [
     page: MarginsPage,
     description:
       'What each baked product costs to make, its margin at the till price, alerts and price what-ifs.',
+    exportRows: null,
+  },
+  {
+    path: '/waste',
+    label: 'Waste & expiry',
+    icon: Trash2,
+    // V128: the shop records leftovers; planners and finance read the waste report, markdowns and expiring stock.
+    roles: ['ADMIN', 'SALES', 'PLANNER', 'FINANCE'],
+    group: 'BUSINESS',
+    page: WastePage,
+    description:
+      "The day's leftovers wasted, marked down or kept, markdown rules at the till, stock near its expiry and the money lost to waste.",
     exportRows: null,
   },
   {

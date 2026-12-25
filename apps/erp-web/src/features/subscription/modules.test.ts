@@ -94,9 +94,10 @@ describe('workspace subscription access', () => {
       '/accounting',
       '/receivables',
       '/pos',
-      // V125: the bake plan and recipe margins belong to Inventory.
+      // V125: the bake plan and recipe margins belong to Inventory; so does V128 waste and expiry.
       '/bake-plan',
       '/margins',
+      '/waste',
       '/payables',
       '/settings',
     ]);

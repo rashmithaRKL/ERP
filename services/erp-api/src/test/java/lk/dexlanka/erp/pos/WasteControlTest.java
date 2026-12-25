@@ -96,6 +96,18 @@ class WasteControlTest extends PosTestSupport {
         assertThat(byLot(lines, old)).containsEntry("days_over", 2);
         assertThat(byLot(lines, old).get("markdown")).isNull();
 
+        // The attention center asks for them at closing (the hint time), or at once for the lot a day was missed on.
+        at(12, 0);
+        assertThat(map(map(get(manager, "/api/state?days=14"), "waste"), "leftovers"))
+                .containsEntry("lots", 3)
+                .containsEntry("overdue", 1)
+                .containsEntry("due", false);
+        at(17, 30);
+        assertThat(map(map(get(manager, "/api/state?days=14"), "waste"), "leftovers"))
+                .containsEntry("due", true)
+                .containsEntry("recorded", false);
+        Markdowns.clock(null);
+
         // What the screen refuses.
         reject(leftovers(waste(buns, "EXPIRED", "11")), "only 10 are free to waste");
         reject(leftovers(waste(buns, "EXPIRED", "3"), carry(buns, "KEEP", "5")), "carries over the whole rest");
@@ -221,10 +233,12 @@ class WasteControlTest extends PosTestSupport {
         var markdowns = map(pack, "markdowns");
         assertThat(list(markdowns, "evening")).singleElement().satisfies(e -> {
             assertThat(e).containsEntry("item_id", bun).containsEntry("starts_at", "00:00");
+            assertThat(e.get("uom")).isNotNull();
             assertThat(dec(e.get("percent"))).isEqualByComparingTo("20");
         });
         assertThat(list(markdowns, "day_old")).singleElement().satisfies(d -> {
             assertThat(d).containsEntry("item_id", slice);
+            assertThat(d.get("uom")).isNotNull();
             assertThat(dec(d.get("quantity"))).isEqualByComparingTo("3");
             assertThat(dec(d.get("percent"))).isEqualByComparingTo("40");
         });

@@ -7,6 +7,7 @@ import {
   CakeSlice,
   CheckCheck,
   CircleDollarSign,
+  Hourglass,
   Landmark,
   PackageSearch,
   ReceiptText,
@@ -15,7 +16,14 @@ import {
 import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, Stat, Table } from '../components';
 import { useAttention } from '../features/attention/useAttention';
-import { bakeryLines, businessLinks, cakesDue, lowStock, salesTotals } from '../features/overview/business';
+import {
+  bakeryLines,
+  businessLinks,
+  cakesDue,
+  expiryCard,
+  lowStock,
+  salesTotals,
+} from '../features/overview/business';
 import { BACK_OFFICE, MANAGERS, POS, READERS, qs } from '../features/pos/api';
 import { addDays } from '../features/pos/cakeOrders';
 import type { CalendarDay } from '../features/pos/cakeOrders';
@@ -91,6 +99,7 @@ export function BusinessOverview() {
   const attention = useAttention();
   // V125: tomorrow's bake and the margin alerts, in place of the attention group of the same alerts.
   const bakery = bakeryLines(data.bakery, user);
+  const expiry = expiryCard(data.waste, user);
   const groups = attention.groups.filter(
     (g) => !(g.key === 'margins-below-target' && bakery.some((b) => b.key === 'margins')),
   );
@@ -135,6 +144,16 @@ export function BusinessOverview() {
             icon={Landmark}
             note={pending ? 'Waiting for a bank credit' : 'All transfers verified'}
             tone={pending ? 'amber' : 'green'}
+          />
+        )}
+        {expiry && (
+          <Stat
+            label="Expiring this week"
+            value={expiry.value}
+            icon={Hourglass}
+            note={expiry.note}
+            foot="LKR"
+            tone={expiry.tone}
           />
         )}
         <Stat

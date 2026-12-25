@@ -26418,6 +26418,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "markdowns",
+            "in": "query",
+            "required": false,
+            "description": "V128: false prices without today's markdowns (a pickup booking); by default a walk-in line gets the owner's markdown inside its discount and carries `markdown {label, kind, amount, …}`",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           }
         ],
         "responses": {
@@ -31222,6 +31232,539 @@
                 "$ref": "#/components/schemas/BakeCategoryThreshold"
               }
             }
+          }
+        }
+      }
+    },
+    "/waste/leftovers": {
+      "get": {
+        "summary": "The day's leftovers at the shop: lots whose last sellable day has come, with the day-old markdown each may take (V128)",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default today)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop (default the waste settings' shop)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{date, today, warehouse_id, warehouse_name, lines: [{lot_id, lot_number, item_id, sku, name, uom, category, made_on, expiry_date, shelf_life_days, last_day, quantity, on_hand, unit_cost, value, days_over, carried, markdown, can_keep, keep_until}], lots, units, value, records}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES, or the module is not in the plan"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record the leftovers: waste with a reason (at lot cost, Dr WASTE_EXPENSE), mark down for tomorrow or keep (V128, SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The waste record with its lines; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A lot not at the shop, not free or carried over twice, a carry-over that is not the whole rest, a day older than 7 days, or a closed period, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WasteLeftovers"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/records": {
+      "get": {
+        "summary": "Waste records between two dates (V128)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 27 days before to)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default today)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, items: [{id, number, kind, business_date, warehouse_id, warehouse_name, notes, waste_quantity, waste_value, markdown_quantity, kept_quantity, recorded_at, recorded_by_name}]}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/records/{id}": {
+      "get": {
+        "summary": "One waste record with its lines (V128)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record with `lines`"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          }
+        }
+      }
+    },
+    "/waste/history": {
+      "post": {
+        "summary": "Import a paper waste book: one IMPORTED record per day, nothing posted (V128, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{records, days, lines, value}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A day older than 400 days or in the future, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WasteHistory"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/markdowns": {
+      "get": {
+        "summary": "Markdown rules and the markdowns given at the till in the last 7 days (V128)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, name, kind, item_id, sku, item_name, category_id, category_name, percent, starts_at, ends_at, extra_days, active, version, updated_at, updated_by_name}], given: {lines, amount, units}}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a markdown rule (V128, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rule; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Another active rule of the kind covers the product or category, or the window ends before it starts, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownRule"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/markdowns/{id}": {
+      "post": {
+        "summary": "Change a markdown rule (send the current version) (V128, ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rule; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "The version moved, or another active rule of the kind covers the target, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownRule"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/suggestions": {
+      "get": {
+        "summary": "Consider-a-markdown hints: stock above what the weekday usually sells after now (V128)",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, active, items: [{item_id, sku, name, uom, stock, expected, surplus, rule, rule_active}]}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/expiry": {
+      "get": {
+        "summary": "Released stock past or inside its expiry alert window, soonest first (V128)",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Warehouse",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{default_days, categories, items: [{lot_id, lot_number, item_id, sku, name, uom, category, warehouse_name, expiry_date, quantity, reserved, value, alert_days, days_left}], totals: {lots, value, week_lots, week_value, expired_lots, expired_value}, alerts: {open, last_raised}}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/expiry/scan": {
+      "post": {
+        "summary": "Run the expiry scan now (also the 07:00 job WASTE_EXPIRY_SCAN): one alert per lot and date, STOCK_EXPIRING to the owner (V128, SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{date, raised, raised_value, cleared, open}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Nothing, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/waste/settings": {
+      "get": {
+        "summary": "Waste settings: shop, expiry windows, heavy-waste share and hint time (V128)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{warehouse_id, expiry_days, heavy_waste_pct, suggest_at, suggest_margin_pct, updated_at, shop_warehouse_id, categories: [{category_id, name, days}]}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save the waste settings (V128, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "An inactive warehouse or unknown category, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WasteSettings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waste/report": {
+      "get": {
+        "summary": "Waste by day, week or month: money lost, waste %, reasons, products and markdowns given (V128)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 27 days before to; up to a year)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default today)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "day, week or month (default day)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, group, warehouse_id, headline: {money_lost, waste_quantity, sold_quantity, waste_pct, previous_money_lost, change_pct, markdown_amount, markdown_quantity, days}, trend, reasons, products, top}`"
+          },
+          "400": {
+            "description": "Malformed date, group or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE, or the module is not in the plan"
+          }
+        }
+      }
+    },
+    "/waste/report/export": {
+      "get": {
+        "summary": "The wasted lines of a period as CSV (V128)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/csv `waste-report-to-<date>.csv`: date, record, kind, sku, product, reason, quantity, unit, unit_cost, value, lot",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed date or period"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/PLANNER/FINANCE"
           }
         }
       }
@@ -40173,6 +40716,231 @@
           },
           "thresholdPct": {
             "type": "number"
+          }
+        }
+      },
+      "WasteLeftovers": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "yyyy-mm-dd, today or up to 7 days back (default today)"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "required": [
+                "lotId",
+                "action",
+                "quantity"
+              ],
+              "properties": {
+                "lotId": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "WASTE",
+                    "MARKDOWN",
+                    "KEEP"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "EXPIRED",
+                    "DAMAGED",
+                    "QUALITY",
+                    "STAFF_MEAL",
+                    "DONATED",
+                    "RETURNED"
+                  ],
+                  "description": "WASTE only"
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "A carry-over takes exactly the lot's free stock less what is wasted"
+                }
+              }
+            }
+          }
+        }
+      },
+      "WasteHistory": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "maxItems": 3000,
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "itemId",
+                "reason",
+                "quantity"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "itemId": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "EXPIRED",
+                    "DAMAGED",
+                    "QUALITY",
+                    "STAFF_MEAL",
+                    "DONATED",
+                    "RETURNED"
+                  ]
+                },
+                "quantity": {
+                  "type": "number"
+                },
+                "unitCost": {
+                  "type": "number",
+                  "description": "Default the item's latest lot cost"
+                }
+              }
+            }
+          }
+        }
+      },
+      "MarkdownRule": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "percent",
+          "active"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "EVENING",
+              "DAY_OLD"
+            ]
+          },
+          "itemId": {
+            "type": "string",
+            "description": "One product, or"
+          },
+          "categoryId": {
+            "type": "string",
+            "description": "one category"
+          },
+          "percent": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 90
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "HH:mm (required for EVENING)"
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "HH:mm (default the end of the day)"
+          },
+          "extraDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "DAY_OLD: more days on sale"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "The current version when changing a rule"
+          }
+        }
+      },
+      "WasteSettings": {
+        "type": "object",
+        "required": [
+          "expiryDays",
+          "heavyWastePct",
+          "suggestAt",
+          "suggestMarginPct",
+          "categories"
+        ],
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "expiryDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "heavyWastePct": {
+            "type": "number",
+            "maximum": 100
+          },
+          "suggestAt": {
+            "type": "string",
+            "description": "HH:mm"
+          },
+          "suggestMarginPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "categoryId",
+                "days"
+              ],
+              "properties": {
+                "categoryId": {
+                  "type": "string"
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 365
+                }
+              }
+            }
           }
         }
       }

@@ -314,6 +314,7 @@ function OfflineCounter({
             <span>
               {line.quantity} × {line.description}
               {line.serials?.length ? ` (${line.serials.join(', ')})` : ''}
+              {quote.markdowns?.[index] && <small> · {quote.markdowns[index]?.label}</small>}
             </span>
             <span>
               {quote.lines[index] ? posCents(quote.lines[index].amount + quote.lines[index].tax) : ''}

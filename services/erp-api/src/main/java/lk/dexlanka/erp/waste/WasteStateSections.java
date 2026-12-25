@@ -14,7 +14,8 @@ import lk.dexlanka.erp.reporting.StateSection;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code /api/state} key {@code waste} (order 13000): today's leftovers at the shop (recorded or not), stock expiring this
+ * {@code /api/state} key {@code waste} (order 13000): today's leftovers at the shop (recorded or not, due from the hint
+ * time, overdue when their last day has passed), stock expiring this
  * week and already expired, the last seven days' waste, the markdown hints due now and the open expiry alerts. Null for
  * a workspace with none of these.
  */
@@ -39,18 +40,21 @@ class WasteStateSections implements StateContributor {
     private Map<String, Object> waste(StateRequest r) {
         String tenant = r.tenant();
         var today = Store.today();
-        String warehouse = settings.warehouse(tenant, settings.of(tenant));
+        var set = settings.of(tenant);
+        String warehouse = settings.warehouse(tenant, set);
         var out = new LinkedHashMap<String, Object>();
         out.put("shop_warehouse_id", warehouse);
 
         var leftovers = new LinkedHashMap<String, Object>();
         leftovers.put("date", today.toString());
         int lots = 0;
+        int overdue = 0;
         BigDecimal units = BigDecimal.ZERO;
         BigDecimal value = BigDecimal.ZERO;
         if (warehouse != null)
             for (var l : query.leftoverLots(tenant, warehouse, today)) {
                 lots++;
+                if (((java.sql.Date) l.get("last_day")).toLocalDate().isBefore(today)) overdue++;
                 BigDecimal q = dec(l.get("quantity"));
                 BigDecimal onHand = dec(l.get("on_hand"));
                 units = units.add(q);
@@ -58,6 +62,9 @@ class WasteStateSections implements StateContributor {
                     value = value.add(dec(l.get("value_amount")).multiply(q).divide(onHand, 6, RoundingMode.HALF_UP));
             }
         leftovers.put("lots", lots);
+        leftovers.put("overdue", overdue);
+        // The leftovers are due once the shop is closing (the markdown hint time), or at once when a day was missed.
+        leftovers.put("due", !Markdowns.now().isBefore(set.suggestAt()));
         leftovers.put("units", units);
         leftovers.put("value", value.setScale(2, RoundingMode.HALF_UP));
         leftovers.put(

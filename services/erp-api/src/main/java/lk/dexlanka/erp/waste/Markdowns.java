@@ -353,11 +353,18 @@ public class Markdowns {
         if (rules.isEmpty() || itemIds.length == 0) return out;
         var items = List.of(itemIds);
         var chains = categories(tenant, items);
+        // The base unit of each item: the offline till marks down only lines sold in it (it has no unit factors).
+        var uom = new HashMap<String, Object>();
+        for (var r : s.list(
+                "SELECT id,uom FROM items WHERE tenant_id=? AND id=ANY(string_to_array(?,','))",
+                tenant,
+                String.join(",", items))) uom.put(str(r, "id"), r.get("uom"));
         for (String item : items) {
             var r = match(rules, "EVENING", item, chains.getOrDefault(item, List.of()));
             if (r == null) continue;
             var m = new LinkedHashMap<String, Object>();
             m.put("item_id", item);
+            m.put("uom", uom.get(item));
             m.put("rule_id", r.id());
             m.put("name", r.name());
             m.put("percent", r.percent());
@@ -369,6 +376,7 @@ public class Markdowns {
             var r = rules.get(d.ruleId());
             var m = new LinkedHashMap<String, Object>();
             m.put("item_id", item);
+            m.put("uom", uom.get(item));
             m.put("rule_id", d.ruleId());
             m.put("percent", d.percent());
             m.put("quantity", d.quantity());
