@@ -126,7 +126,11 @@ Threats considered:
   - A watch that finds the server silent marks it `OFFLINE` from its last heartbeat and audits `SHOP_SERVER_OFFLINE`.
   - The next heartbeat audits `SHOP_SERVER_ONLINE`.
 - **Outbox events** `SHOP_SERVER_OFFLINE` and `SHOP_SERVER_SYNCED`, with every other shop-server audit, land in
-  `outbox_events` for a notifier to deliver.
+  `outbox_events`.
+- **Owner alert (V124):** the outbox consumer `NOTIFICATIONS_SHOP_SERVERS` turns `SHOP_SERVER_OFFLINE` into the owner
+  event "Shop server offline" (`OWNER_SHOP_SERVER_OFFLINE`), sent to the owner's phone or e-mail on the channels an
+  administrator switches on in Administration → Notifications (off by default; templates in English, Sinhala and
+  Tamil). One message per outage and channel; none if the server is back or revoked before delivery.
 - **On the shop server:** the `/edge/status` page (and `/edge/status.json`) shows the cloud link, the queue, the
   registers, refused sales, recent runs and the update notice.
 

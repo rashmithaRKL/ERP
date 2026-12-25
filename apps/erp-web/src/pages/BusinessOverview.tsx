@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   Cake,
+  CakeSlice,
   CheckCheck,
   CircleDollarSign,
   Landmark,
@@ -14,7 +15,7 @@ import {
 import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, Stat, Table } from '../components';
 import { useAttention } from '../features/attention/useAttention';
-import { businessLinks, cakesDue, lowStock, salesTotals } from '../features/overview/business';
+import { bakeryLines, businessLinks, cakesDue, lowStock, salesTotals } from '../features/overview/business';
 import { ShopServerStat } from '../features/overview/ShopServerStat';
 import { BACK_OFFICE, MANAGERS, POS, READERS, qs } from '../features/pos/api';
 import { addDays } from '../features/pos/cakeOrders';
@@ -89,6 +90,11 @@ export function BusinessOverview() {
   const pending = transfers.data?.items.length ?? 0;
   const links = businessLinks(user);
   const attention = useAttention();
+  // V125: tomorrow's bake and the margin alerts, in place of the attention group of the same alerts.
+  const bakery = bakeryLines(data.bakery, user);
+  const groups = attention.groups.filter(
+    (g) => !(g.key === 'margins-below-target' && bakery.some((b) => b.key === 'margins')),
+  );
   return (
     <>
       <motion.div className="stats-grid" variants={stagger} initial="hidden" animate="visible">
@@ -190,7 +196,22 @@ export function BusinessOverview() {
                 </div>
               </button>
             ))}
-            {attention.groups.map((group) => (
+            {bakery.map((line) => (
+              <button key={line.key} className="attention-item" onClick={() => navigate(line.path)}>
+                <span className={`attention-symbol ${line.tone}`}>
+                  <CakeSlice size={16} />
+                </span>
+                <div>
+                  <strong>{line.title}</strong>
+                  <p>{line.body}</p>
+                  <span>
+                    {line.action}
+                    <ArrowRight size={11} />
+                  </span>
+                </div>
+              </button>
+            ))}
+            {groups.map((group) => (
               <button key={group.key} className="attention-item" onClick={() => navigate(group.path)}>
                 <span className={`attention-symbol ${group.tone}`}>
                   <group.icon size={16} />

@@ -11,6 +11,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -21,6 +22,8 @@ import java.util.Map;
 import lk.dexlanka.erp.edge.CloudLink;
 import lk.dexlanka.erp.edge.EdgeService;
 import lk.dexlanka.erp.edge.EdgeSettings;
+import lk.dexlanka.erp.notifications.NotificationTestSupport;
+import lk.dexlanka.erp.outbox.OutboxEvent;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.TenantContext;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -56,6 +60,9 @@ class ShopServerTest extends PosTestSupport {
 
     @Autowired
     ShopServerDemoSeed demoSeed;
+
+    @Autowired
+    ApplicationContext context;
 
     @TempDir
     Path data;
@@ -551,7 +558,17 @@ class ShopServerTest extends PosTestSupport {
     // ------------------------------------------------------------------ owner visibility
 
     @Test
-    void aSilentShopServerIsMarkedOfflineWithAnOutboxEventAndAnAttentionRow() throws Exception {
+    void aSilentShopServerIsMarkedOfflineWithAnOutboxEventAnOwnerAlertAndAnAttentionRow() throws Exception {
+        update(
+                "INSERT INTO notification_settings(tenant_id,owner_phone,owner_email) VALUES(?,?,?)",
+                t.id(),
+                "+94771234567",
+                "owner@front-shop.example");
+        for (String channel : List.of("SMS", "EMAIL"))
+            update(
+                    "INSERT INTO notification_event_channels(tenant_id,event_key,channel,enabled) VALUES(?,'OWNER_SHOP_SERVER_OFFLINE',?,true)",
+                    t.id(),
+                    channel);
         var created = create("Front shop server");
         String id = str(created, "id");
         String credential = pair(str(created, "pairing_code"));
@@ -581,6 +598,28 @@ class ShopServerTest extends PosTestSupport {
                         "SELECT count(*) FROM outbox_events WHERE tenant_id=? AND event_type='SHOP_SERVER_OFFLINE'",
                         t.id()))
                 .isEqualTo(1);
+        // The owner's alert (V124), once per channel however often the event is delivered.
+        var outbox = row(
+                "SELECT id,reference,payload::text AS payload FROM outbox_events WHERE tenant_id=? AND event_type='SHOP_SERVER_OFFLINE'",
+                t.id());
+        var event = new OutboxEvent(
+                str(outbox, "id"),
+                t.id(),
+                "SHOP_SERVER_OFFLINE",
+                str(outbox, "reference"),
+                objectMapper.readTree(str(outbox, "payload")),
+                Instant.now());
+        NotificationTestSupport.replay(context, event);
+        NotificationTestSupport.replay(context, event);
+        var alerts = rows(
+                "SELECT channel,audience,source_type,source_id FROM notification_messages WHERE tenant_id=? AND event_key='OWNER_SHOP_SERVER_OFFLINE' ORDER BY channel",
+                t.id());
+        assertThat(alerts).extracting(m -> m.get("channel")).containsExactly("EMAIL", "SMS");
+        assertThat(alerts)
+                .allSatisfy(m -> assertThat(m)
+                        .containsEntry("audience", "OWNER")
+                        .containsEntry("source_type", "SHOP_SERVER")
+                        .containsEntry("source_id", id));
         // The owner's attention data.
         @SuppressWarnings("unchecked")
         var state =

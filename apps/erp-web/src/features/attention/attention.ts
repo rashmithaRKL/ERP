@@ -9,6 +9,7 @@ import {
   HandCoins,
   KeyRound,
   Landmark,
+  Percent,
   ListChecks,
   Mail,
   Network,
@@ -743,6 +744,29 @@ export function buildAttention({
     path: '/costing?tab=standards',
     rows: [],
     more: ['item without a standard', 'items without a standard'],
+  });
+  // V125: recipe products whose margin fell below the target after an ingredient price moved.
+  const bakery = data.bakery;
+  add({
+    key: 'margins-below-target',
+    tone: 'amber',
+    icon: Percent,
+    count: num(bakery?.below_margin),
+    title: plural(
+      num(bakery?.below_margin),
+      'baked product is below its target margin',
+      'baked products are below their target margin',
+    ),
+    body: 'An ingredient price moved. Check the recipe cost, or try a new price on the what-if.',
+    action: 'Open margins',
+    path: '/margins',
+    rows: (bakery?.alerts ?? []).map((a) => ({
+      key: `margin-alert:${text(a.id)}`,
+      title: `${text(a.name)}: ${fmt(a.margin_pct, 1)} % against ${fmt(a.threshold_pct, 0)} %`,
+      body: text(a.cause),
+      path: '/margins',
+    })),
+    more: ['product below target', 'products below target'],
   });
   // V82: timesheets and leave requests the viewer may decide (never their own), and this week's roster crew gaps.
   const workforce = data.workforce;

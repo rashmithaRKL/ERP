@@ -1241,7 +1241,8 @@ page lists its three accounts under the heading *CakeRBakers (sample client work
 
 1. Sign in as `owner@cakerbakers.demo` / `CakeR-Owner-2026`. The header reads CakeRBakers with the caramel accent; the
    navigation shows only Overview, Inventory, Quality control (Inventory's lot release), Products & materials,
-   Accounting, Receivables, Payables, Point of sale and Settings (no Manufacturing, Sales, Purchasing, Traceability,
+   Accounting, Receivables, Payables, Point of sale, Bake plan, Recipe margins (V125) and Settings (no Manufacturing,
+   Sales, Purchasing, Traceability,
    Maintenance, Scheduling, Analytics or Workforce).
    `GET /api/manufacturing/orders` answers 403 `MODULE_NOT_ENTITLED`.
 2. **Products & materials → New product**: add a product (for example *Chocolate brownie*, finished good, pcs); it can
@@ -1286,3 +1287,65 @@ accountant (Sanduni Rajapaksa) are members of both.
    `EXPORT`) and not in `MAIN`'s Users list; `EXPORT` can then not be deactivated until that user is deactivated.
 7. Check the dark theme, a phone-width frame and the installed iOS and Android app styles: the switcher shrinks, sits
    in the iOS toolbar capsule without its own border, and the top bar does not scroll sideways.
+
+## Bake plan and recipe margins browser acceptance (V125, CakeRBakers)
+
+After the API restart that applies V125, the CakeRBakers demo has 26 recipes (cakes, bread, short eats, pastries and
+cake-order products) over 25 baking ingredients and 4 sub-recipes, 56 days of earlier sales, a Poya day five days ahead
+(×1.3), the plans of the last seven days, a gateaux category target of 40% and one margin alert: mackerel went up to
+Rs. 2,000/kg, so the fish bun is below its 25% target.
+
+1. Sign in as `owner@cakerbakers.demo`. The Business overview's quick links show *Tomorrow's bake: N products · …* and
+   *1 product below target margin*; the Attention Center lists the fish bun's alert with the mackerel price as its
+   cause. The sidebar has **Bake plan** and **Recipe margins** after Point of sale.
+2. **Bake plan → Plan** (tomorrow): products grouped by section, each with its suggested quantity and a reason such as
+   "Avg Sat 24 (6 days) · trend +3.1% · buffer 10% · on hand 0 → bake 30". Change a quantity: the box is marked as
+   edited and the ingredients below follow (needed, in stock, short). **Confirm plan**: the status reads *BKP-… ·
+   confirmed by …*; change a quantity again and **Save changes** gives version 2. Choose the Poya day: its chip shows
+   ×1.3 and the quantities are higher than on the same weekday before it.
+3. **Baker's sheet** opens the print dialog with an A4 page in large type, one block per section, a tick box per line
+   and only the products with something to bake. **Record bake** (enter what came out; a quantity can be lower than
+   planned): the products appear in Inventory as `BK-…` lots expiring after their shelf life, the ingredients are used
+   from their lots, and Accounting → Journals shows the bake at cost; recording again is not offered. With an
+   ingredient short the whole bake is refused with the shortages listed.
+4. **Plan vs sold**: the last seven days with made, sold, left over, leftover cost and accuracy; open a day for its
+   products and sell-outs.
+5. **Recipes**: each product's batch, ingredients and sub-recipes; edit one as the owner (planner rights), save, and the
+   margin follows. **Calendar & settings**: add an event day ×1.2 and see it on that day's plan; the settings show
+   6 weeks, buffer 10%, target 25% and the latest-purchase cost method.
+6. **Recipe margins**: the fish bun first (lowest margin) with its alert, every product's cost, price, margin and a
+   sparkline; open a row for its cost parts. **Supplier price** for flour at a higher price: products using it,
+   directly or through a sub-recipe, are costed again, and any that fall below target raise an alert. **What if**:
+   flour at Rs. 260/kg lists every product using it with its new margin and a suggested price rounded to Rs. 5 or 10;
+   **Targets by category** sets gateaux to 45% and the gateaux margins are judged against it.
+7. Sign in as `accounts@cakerbakers.demo` (FINANCE): Recipe margins opens (prices can be recorded); Bake plan is not
+   in the navigation. The cashier sees neither.
+8. Check the dark theme and a phone-width frame: the plan lines fold into cards with the reason under the product and
+   the quantity box still reachable.
+
+## Notifications browser acceptance (V124)
+
+The demo sends nothing outside the computer: every channel uses the development provider, and what it "delivers"
+appears in Administration → Notifications → Test inbox.
+
+1. Sign in as the CakeRBakers owner (`owner@cakerbakers.demo`) and open Settings → Notifications. Setup shows SMS,
+   WhatsApp and E-mail as *Test inbox*, the shop name *CakeRBakers*, the owner's mobile `+94771230000`, the summary at
+   21:00 and the switched-on events. No password, key or token appears anywhere on the page.
+2. Test inbox lists the seeded messages: a cake order confirmation, "your cake … is ready for pickup" by SMS and by
+   WhatsApp, and yesterday's end-of-day summary by SMS and e-mail. Delivery log shows them as *Sent* with masked numbers
+   (`+9477•••000`); filter by channel, status, message and date, and search a cake order number.
+3. Templates: choose *Cake ready*, switch to Sinhala, change the wording and insert `{{balance}}`; the preview updates
+   and counts SMS parts. Type `{{name}}`: the preview names the unknown variable and Save is refused. Save a valid
+   change, then *Use built-in wording* restores the original.
+4. Try it: send a test SMS to `077 123 4567` and a test e-mail; both arrive in Test inbox. A landline (`011 …`) is
+   refused for SMS. *Send summary now* queues today's summary.
+5. In Point of sale, complete a cash sale. Under the change, *Send receipt* takes `077 123 4567`, offers SMS or
+   WhatsApp and reports *Sending by SMS to +9477•••567*; the receipt (number, items, total, paid, change) is in Test
+   inbox. Sending again to the same number sends no second message. Receipts history offers the same.
+6. Mark a cake order *Ready* in the production schedule: within a few seconds the customer's "cake ready" message
+   appears in Test inbox, once, however often the page is refreshed.
+7. Opt-outs: stop messages to a customer's mobile number. Their next cake message is logged as *Not sent* (*the
+   customer asked not to receive messages*); *Allow again* lifts it. In a workspace with Sales (the base demo as
+   *Nimal Perera*), Sales → Customers → *Messages* does the same per customer and sets the customer's language.
+8. Switch an event off in Setup: its messages stop. Check a phone-width frame and the dark theme: the tabs scroll,
+   the channel cards and event switches stack, and the till's Send receipt stays on one line or wraps cleanly.

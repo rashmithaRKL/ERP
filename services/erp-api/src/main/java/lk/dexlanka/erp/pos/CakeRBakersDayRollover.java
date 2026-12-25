@@ -347,7 +347,7 @@ public class CakeRBakersDayRollover implements ApplicationRunner {
             BigDecimal missing = BigDecimal.valueOf(e.getValue()).subtract(available(d, item, shop));
             if (missing.signum() <= 0) continue;
             var cost = s.list(
-                    "SELECT unit_cost FROM lots WHERE tenant_id=? AND item_id=? AND unit_cost IS NOT NULL ORDER BY created_at DESC,id LIMIT 1",
+                    "SELECT unit_cost FROM lots WHERE tenant_id=? AND in_company(lots.company_id) AND item_id=? AND unit_cost IS NOT NULL ORDER BY created_at DESC,id LIMIT 1",
                     d.tenant(),
                     item);
             BigDecimal unitCost =

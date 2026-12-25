@@ -1,0 +1,441 @@
+/* V125 bake plan and recipe margins. */
+.bake-panel {
+  display: grid;
+  gap: 14px;
+}
+.bake-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bake-toolbar .field {
+  min-width: 150px;
+}
+.bake-spacer {
+  flex: 1;
+}
+.bake-note {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+.bake-status {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+.bake-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--heading);
+  border: 1px solid var(--border);
+}
+
+.bake-section {
+  display: grid;
+  gap: 8px;
+}
+.bake-section h3 {
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: var(--heading);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bake-section h3 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Plan, ingredient, result and margin tables: grid rows that fold into cards on a phone. */
+.bake-table {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.bake-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.1fr) minmax(0, 2fr) 90px 110px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface);
+}
+.bake-row:first-child {
+  border-top: 0;
+}
+.bake-row > span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bake-row > span.n {
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bake-row small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.bake-head {
+  background: var(--table-head, var(--soft));
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.bake-reason {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.bake-qty {
+  width: 90px;
+  text-align: right;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--heading);
+}
+.bake-qty.edited {
+  border-color: var(--tone-blue);
+  box-shadow: 0 0 0 1px var(--tone-blue);
+}
+.bake-qty[aria-invalid='true'] {
+  border-color: var(--tone-red);
+}
+.bake-ing {
+  grid-template-columns: minmax(150px, 2fr) repeat(3, minmax(80px, 1fr));
+}
+.bake-ing.short > span:last-child {
+  color: var(--tone-red);
+  font-weight: 700;
+}
+.bake-result {
+  grid-template-columns: minmax(140px, 1.6fr) repeat(5, minmax(70px, 1fr));
+}
+.bake-sub {
+  background: var(--soft);
+  font-size: 12px;
+}
+.bake-sold-out {
+  color: var(--tone-amber) !important;
+  font-weight: 600;
+}
+.bake-margin {
+  grid-template-columns: minmax(150px, 2fr) repeat(3, minmax(80px, 1fr)) 96px;
+}
+.bake-margin.below {
+  box-shadow: inset 3px 0 0 var(--tone-red);
+}
+.bake-whatif-row {
+  grid-template-columns: minmax(150px, 1.6fr) repeat(3, minmax(110px, 1fr));
+}
+.bake-whatif-row.below {
+  box-shadow: inset 3px 0 0 var(--tone-amber);
+}
+.bake-row-button {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  cursor: pointer;
+}
+.bake-row-button:hover {
+  background: var(--soft);
+}
+.bake-row-button:focus-visible {
+  outline: 2px solid var(--focus, var(--tone-blue));
+  outline-offset: -2px;
+}
+.bake-spark {
+  color: var(--tone-blue);
+  display: block;
+}
+.bake-margin.below .bake-spark {
+  color: var(--tone-red);
+}
+
+.bake-breakdown {
+  padding: 8px 16px 12px;
+  background: var(--soft);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.bake-breakdown ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.bake-breakdown li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bake-breakdown li small {
+  color: var(--muted);
+  margin-left: 6px;
+}
+.bake-breakdown p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.bake-confirm,
+.bake-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bake-confirm .field {
+  flex: 1;
+  min-width: 220px;
+}
+.bake-totals {
+  font-size: 13px;
+  color: var(--muted);
+  padding-bottom: 8px;
+}
+.bake-ingredients > .button {
+  justify-self: start;
+}
+
+.bake-alerts {
+  display: grid;
+  gap: 6px;
+}
+.bake-alerts p {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--soft);
+  border-left: 3px solid var(--tone-red);
+  color: var(--text);
+}
+.bake-alerts p > svg {
+  color: var(--tone-red);
+  flex: none;
+  margin-top: 2px;
+}
+.bake-alerts small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.bake-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.bake-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  display: grid;
+  gap: 8px;
+}
+.bake-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bake-card header > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bake-card header small,
+.bake-card footer {
+  font-size: 11px;
+  color: var(--muted);
+}
+.bake-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+.bake-card li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bake-card li > span:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bake-card-actions {
+  display: inline-flex;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.bake-days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.bake-days li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) 80px auto;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.bake-days small {
+  color: var(--muted);
+  margin-left: 6px;
+}
+.bake-days .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bake-settings {
+  display: grid;
+  gap: 18px;
+}
+.bake-settings-grid {
+  border: 0;
+  padding: 0;
+  margin: 0 0 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 16px;
+}
+
+.bake-dialog {
+  padding: 16px 20px;
+  display: grid;
+  gap: 12px;
+}
+.bake-made span small {
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 6px;
+}
+.bake-recipe-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.bake-wide {
+  grid-column: 1 / -1;
+}
+.bake-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px;
+}
+.bake-lines {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.bake-lines legend {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.bake-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bake-line select {
+  flex: 2;
+  min-width: 180px;
+}
+.bake-line input {
+  flex: 1;
+  min-width: 90px;
+  max-width: 140px;
+}
+.bake-line .button {
+  align-self: flex-end;
+}
+.bake-unit {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 28px;
+}
+.bake-whatif-form {
+  display: grid;
+  gap: 8px;
+}
+.bake-target {
+  min-width: 200px;
+}
+
+@media (max-width: 760px) {
+  .bake-head {
+    display: none;
+  }
+  .bake-row,
+  .bake-ing,
+  .bake-result,
+  .bake-margin,
+  .bake-whatif-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+  }
+  .bake-row > span:first-child {
+    grid-column: 1 / -1;
+  }
+  .bake-reason {
+    grid-column: 1 / -1;
+  }
+  .bake-recipe-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bake-days li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

@@ -110,6 +110,9 @@ export type State = {
   subscription?: SubscriptionSummary;
   /** V81 costing attention (ADMIN, FINANCE, PLANNER and VIEWER); the Costing page reads `GET /costing/**`. */
   costing?: CostingSummary;
+  /** V125 bake plan and recipe margins (ADMIN, PLANNER, SALES and FINANCE); null without recipes. The pages read
+   * `GET /bakery/**`. */
+  bakery?: BakerySummary | null;
   /** V83 BOM and routing drafts created by an industry starter package and still waiting for review (ADMIN and
    * PLANNER); Administration → Industry packages reads `GET /admin/industry-packages/**`. */
   industry_packages?: IndustryPackagesSummary;
@@ -136,6 +139,19 @@ export type CostingSummary = {
   drafts: number;
   /** EP-1e: true when the month has more completed orders than the key analyses (500). */
   truncated?: boolean;
+};
+/** `bakery` state key (V125): tomorrow's bake at the bake warehouse and the open margin alerts (up to five shown). */
+export type BakerySummary = {
+  tomorrow: {
+    date: string;
+    calendar: string | null;
+    status: 'SUGGESTED' | 'CONFIRMED' | 'BAKED' | 'CANCELLED' | 'NO_WAREHOUSE';
+    products: number;
+    units: Value;
+    ingredients_short: number;
+  };
+  below_margin: number;
+  alerts: Row[];
 };
 /** `industry_packages` state key (V83): starter-package drafts not yet approved, with up to five examples. */
 export type IndustryPackagesSummary = {
