@@ -192,11 +192,13 @@ class CakeRBakersDayRolloverTest extends IntegrationTestBase {
                         tenant,
                         CakeRBakersDayRollover.K + today + "-bake-post"))
                 .isEqualTo(baked ? 1 : 0);
+        // An earlier day's bake was moved back with the workspace, but its note kept its date.
         if (baked)
             assertThat(count(
-                            "SELECT count(*) FROM stock_adjustments WHERE tenant_id=? AND status='POSTED' AND notes LIKE ?",
+                            "SELECT count(*) FROM stock_adjustments WHERE tenant_id=? AND status='POSTED' AND notes LIKE ? AND (created_at AT TIME ZONE 'Asia/Colombo')::date=?",
                             tenant,
-                            "Demo morning bake for " + today + "%"))
+                            "Demo morning bake for " + today + "%",
+                            today))
                     .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM stock_balances WHERE tenant_id=? AND quantity<0", tenant))
                 .isZero();
