@@ -308,7 +308,8 @@ class DemoSeedChainTest extends IntegrationTestBase {
         var trialReport = reconciliation.daily(trialAdmin, null);
         assertThat((Map<String, Object>) trialReport.get("summary")).containsEntry("balanced", true);
 
-        // The Choice Of Collection demo client (POS + Accounts + Inventory, seeded after every other seed) balances today.
+        // The Choice Of Collection demo client (POS + Accounts + Inventory, seeded after every other seed) balances
+        // today.
         var client = rows("""
                 SELECT u.id,u.tenant_id,u.email,u.name FROM users u JOIN tenants t ON t.id=u.tenant_id
                 WHERE lower(u.email)='accounts@choiceofcollection.demo' AND t.name='Choice Of Collection' AND t.demo""");

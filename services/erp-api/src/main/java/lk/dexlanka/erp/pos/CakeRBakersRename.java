@@ -86,11 +86,7 @@ public class CakeRBakersRename implements ApplicationRunner {
         if (tenant == null) return 0;
         String t = tenant;
         // tenants has no row-level security; only the demo client, under either name, is ever touched.
-        if (s.list(
-                        "SELECT 1 FROM tenants WHERE id=? AND demo AND name IN (?,?)",
-                        t,
-                        OLD_NAME,
-                        DemoAccounts.CLIENT)
+        if (s.list("SELECT 1 FROM tenants WHERE id=? AND demo AND name IN (?,?)", t, OLD_NAME, DemoAccounts.CLIENT)
                 .isEmpty()) return 0;
         try {
             Integer changed = TenantContext.call(t, () -> tx.execute(status -> renameIn(t)));
@@ -105,7 +101,13 @@ public class CakeRBakersRename implements ApplicationRunner {
 
     int renameIn(String t) {
         var changes = new ArrayList<String>();
-        count(changes, "workspace", "UPDATE tenants SET name=? WHERE id=? AND demo AND name=?", DemoAccounts.CLIENT, t, OLD_NAME);
+        count(
+                changes,
+                "workspace",
+                "UPDATE tenants SET name=? WHERE id=? AND demo AND name=?",
+                DemoAccounts.CLIENT,
+                t,
+                OLD_NAME);
         count(
                 changes,
                 "company",

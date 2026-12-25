@@ -9,6 +9,7 @@ import lk.dexlanka.erp.payments.PaymentsDemo;
 import lk.dexlanka.erp.payments.PaymentsFixture;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.OperatorFixture;
+import lk.dexlanka.erp.platform.TenantContext;
 import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,7 +69,8 @@ class CakeRBakersRenameTest extends IntegrationTestBase {
             payments.seed();
             String tenant = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
             assertThat(tenant).isNotNull();
-            shopServer.seedInto(tenant, "FRONT");
+            assertThat(TenantContext.call(tenant, () -> shopServer.seedInto(tenant, "FRONT")))
+                    .isTrue();
 
             // A fresh database already has the new names: nothing to do.
             var fresh = names(tenant);
@@ -94,7 +96,9 @@ class CakeRBakersRenameTest extends IntegrationTestBase {
             update(
                     "UPDATE pos_transfer_settings SET reference_hint=replace(reference_hint,'Choice Of Collection','CakeRBakers') WHERE tenant_id=?",
                     tenant);
-            update("UPDATE payment_settings SET lankaqr_merchant_name='CakeRBakers Nugegoda' WHERE tenant_id=?", tenant);
+            update(
+                    "UPDATE payment_settings SET lankaqr_merchant_name='CakeRBakers Nugegoda' WHERE tenant_id=?",
+                    tenant);
             update(
                     "UPDATE notification_settings SET sender_name='CakeRBakers Nugegoda',sms_sender_id='CakeRBakers',owner_email='owner@cakerbakers.demo' WHERE tenant_id=?",
                     tenant);
@@ -115,7 +119,8 @@ class CakeRBakersRenameTest extends IntegrationTestBase {
                     .containsEntry("company", "Choice Of Collection")
                     .containsEntry("site", "Choice Of Collection shop")
                     .containsEntry("header", fresh.get("header"))
-                    .containsEntry("footer", "Thank you for visiting Choice Of Collection! Fresh bakes daily from 7 am.")
+                    .containsEntry(
+                            "footer", "Thank you for visiting Choice Of Collection! Fresh bakes daily from 7 am.")
                     .containsEntry("cake_footer", "CakeRBakers: see you tomorrow!")
                     .containsEntry("hints", fresh.get("hints"))
                     .containsEntry("merchant", "Choice Of Collection")

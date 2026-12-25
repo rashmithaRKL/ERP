@@ -1262,7 +1262,8 @@ public class CakeRBakersDemoSeed implements ApplicationRunner {
                                 shop,
                                 prefix,
                                 "80",
-                                "Choice Of Collection · " + name + "\n128 High Level Road, Nugegoda · 011 000 0000 (demo)",
+                                "Choice Of Collection · " + name
+                                        + "\n128 High Level Road, Nugegoda · 011 000 0000 (demo)",
                                 footer,
                                 true,
                                 new BigDecimal("10"),

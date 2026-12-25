@@ -194,7 +194,14 @@ class ProviderAdapterTest {
                 new WhatsAppCloudSender.Config(base + "/v21.0", "123456789", "EAAG-token", Duration.ofSeconds(5)));
         assertThat(wa.configured()).isTrue();
         var sent = wa.send(new Senders.Text(
-                "m1", "t1", "0771234567", null, "ignored", "cake_ready", "en", List.of("Choice Of Collection", "CK-1")));
+                "m1",
+                "t1",
+                "0771234567",
+                null,
+                "ignored",
+                "cake_ready",
+                "en",
+                List.of("Choice Of Collection", "CK-1")));
         assertThat(sent.providerMessageId()).isEqualTo("wamid.ABC");
         var r = requests.getFirst();
         assertThat(r.path()).isEqualTo("/v21.0/123456789/messages");
