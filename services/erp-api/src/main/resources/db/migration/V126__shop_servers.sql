@@ -260,7 +260,7 @@ CREATE INDEX edge_device_blocks_device ON edge_device_blocks(register_id, device
 -- idempotent import with the till's own key makes a repeat harmless).
 CREATE TABLE edge_sales (
   id text PRIMARY KEY,
-  seq bigserial NOT NULL UNIQUE,
+  seq bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
   register_id text NOT NULL,
   offline_no bigint NOT NULL CHECK (offline_no > 0),
   number text NOT NULL,

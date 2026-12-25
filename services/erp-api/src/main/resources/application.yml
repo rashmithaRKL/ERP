@@ -77,6 +77,15 @@ app:
     enforce: true
     trust-dev-keys: false
     evaluation-days: 14
+  # V126 hybrid shop server (docs/deployment/SHOP_SERVER.md). The cloud reports min-version to its shop servers; an
+  # older one keeps selling and shows "Update shop server". edge.* turns a packaged install into a shop server (the
+  # installer's "Install as shop server" writes them; the pairing code comes from keys/api/app.edge.pairing-token).
+  shop-server:
+    min-version: ${SHOP_SERVER_MIN_VERSION:0.1.0}
+  edge:
+    enabled: false
+    cloud-url: ""
+    data-dir: ""
   backup:
     # V35: the status record written by the Windows backup/drill scripts (deploy/windows), read for Administration →
     # Backups and the attention center. No status file = "no successful backup recorded".
