@@ -353,8 +353,13 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.only("/api/admin/industry-packages", "ADMIN"),
                             Read.only("/api/admin/industry-packages/applications", "ADMIN"),
                             Read.only(
-                                    "/api/admin/industry-packages/plastics-packaging/versions/1.0.0/preview",
-                                    "ADMIN"))));
+                                    "/api/admin/industry-packages/plastics-packaging/versions/1.0.0/preview", "ADMIN"),
+                            // V124: Administration → Notifications.
+                            Read.only("/api/admin/notifications", "ADMIN"),
+                            Read.only("/api/admin/notifications/templates", "ADMIN"),
+                            Read.only("/api/admin/notifications/messages?limit=25", "ADMIN"),
+                            Read.only("/api/admin/notifications/inbox", "ADMIN"),
+                            Read.only("/api/admin/notifications/opt-outs", "ADMIN"))));
 
     /** The pages in each role's navigation, as documented (the expected matrix). */
     static final Map<String, List<String>> NAVIGATION = Map.ofEntries(

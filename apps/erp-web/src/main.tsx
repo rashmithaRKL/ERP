@@ -20,6 +20,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './app/App';
 import { startPlatform } from './app/platform';
+import { registerShellWorker } from './app/serviceWorker/register';
+import { UpdatePrompt } from './app/serviceWorker/UpdatePrompt';
 import { LocaleProvider } from './features/i18n/LocaleProvider';
 import { MotionProvider } from './motion/motion';
 import '@fontsource-variable/dm-sans';
@@ -32,6 +34,8 @@ import './app/native/native-common.css';
 import './app/native/native-ios.css';
 import './app/native/native-android.css';
 startPlatform();
+// V123: the app shell opens without a network (production builds; the dev server keeps hot reload).
+if (import.meta.env.PROD) registerShellWorker();
 const client = new QueryClient({
   defaultOptions: { queries: { staleTime: 15000, retry: 1, refetchOnWindowFocus: false } },
 });
@@ -42,6 +46,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <MotionProvider>
           <LocaleProvider>
             <App />
+            <UpdatePrompt />
           </LocaleProvider>
         </MotionProvider>
       </BrowserRouter>

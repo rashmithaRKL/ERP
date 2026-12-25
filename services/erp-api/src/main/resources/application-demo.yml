@@ -13,6 +13,16 @@ app:
   licensing:
     enforce: false
     trust-dev-keys: true
+  # V124: the demo's messages go to the development inbox (Administration -> Notifications -> Test inbox); nothing
+  # leaves the computer unless a real provider is configured through the NOTIFY_* environment variables.
+  notifications:
+    dev-inbox: true
+    email:
+      provider: ${NOTIFY_EMAIL_PROVIDER:dev}
+    sms:
+      provider: ${NOTIFY_SMS_PROVIDER:dev}
+    whatsapp:
+      provider: ${NOTIFY_WHATSAPP_PROVIDER:dev}
 server:
   servlet:
     session:

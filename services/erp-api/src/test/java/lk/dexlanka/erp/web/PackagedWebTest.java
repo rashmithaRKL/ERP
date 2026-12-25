@@ -92,6 +92,36 @@ class PackagedWebTest extends IntegrationTestBase {
     }
 
     @Test
+    void servesTheAppShellWorkerManifestAndIconsForOfflineStart() throws Exception {
+        mvc.perform(get("/index.html").accept(MediaType.TEXT_HTML))
+                .andExpect(header().string(CSP, containsString("manifest-src 'self'")))
+                .andExpect(header().string(CSP, containsString("worker-src 'self'")));
+        mvc.perform(get("/sw.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/javascript"))
+                .andExpect(content().string(containsString("packagedWebWorker")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"))
+                .andExpect(header().string(CSP, containsString("default-src 'none'")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        mvc.perform(get("/manifest.webmanifest"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/manifest+json"))
+                .andExpect(content().string(containsString("packagedWebManifest")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"));
+        mvc.perform(get("/icons/icon-192.png"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("image/png"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"));
+        for (String path : List.of("/icons/missing.png", "/icons/../sw.js", "/icons/icon.js", "/sw.js.map")) {
+            mvc.perform(get(URI.create(path)))
+                    .andExpect(status().is4xxClientError())
+                    .andExpect(content().string(not(containsString(SHELL))))
+                    .andExpect(content().string(not(containsString("packagedWebWorker"))));
+        }
+    }
+
+    @Test
     void leavesApiAuthenticationCsrfAndUnknownRoutesIntact() throws Exception {
         for (String path : List.of(
                 "/api",

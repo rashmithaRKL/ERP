@@ -126,10 +126,13 @@ account or workspace signs in. A copy without a readable owner (the V110 bare th
 | localStorage | `dex-pos-register:<tenant>:<user>` | `features/pos/api.ts` | account | kept at sign-out (see below) |
 | localStorage | `dex-pos-till:<tenant>:<user>:<register>` | `features/pos/offline.ts` | account, register | kept at sign-out; removed when the sale completes or is refused |
 | IndexedDB | `dexlanka-offline-queue`, store `jobs` (index on owner tenant and user) | `features/offline/store.ts` | account | kept at sign-out; removed when delivered or discarded |
+| IndexedDB | `dexlanka-offline-till`, store `records`: `device`; `pack\|`, `counter\|`, `units\|`, `sale\|<tenant>\|<user>\|<register>…`; `unlock\|<tenant>\|<user>` (V123) | `features/pos/offlineTill/store.ts` | device id; the rest account and register | kept at sign-out; a sale is removed once the server confirmed it; pack, counter and unlock are replaced on the next refresh (the unlock code is a salted PBKDF2 hash that expires with the pack) |
+| Cache Storage | `dexlanka-shell-<build id>` (V123) | `sw.js`, generated from `app/serviceWorker/shell.ts` | device | replaced by the next build's worker after the user's Reload |
 
 Not storage: the `dexlanka-offline-queue` BroadcastChannel carries only the text `queue-changed`. The session and CSRF
-cookies are set by the server (HttpOnly session); the web app writes no cookie, uses no `sessionStorage`, Cache API or
-service worker. The React Query cache is memory only and is dropped when the account, workspace or role changes. Ask
+cookies are set by the server (HttpOnly session); the web app writes no cookie and uses no `sessionStorage`. The V123
+app-shell worker (production builds) keeps only the built files (index page, hashed scripts, styles, fonts, manifest,
+icons) in Cache Storage so the app opens without a network; it never stores an `/api` response. The React Query cache is memory only and is dropped when the account, workspace or role changes. Ask
 ERP conversations live in the chat panel's React state (gone on reload); the super-admin console keeps nothing in the
 browser (operator session clock, step-up and activation links are memory only, see "Super-admin console").
 

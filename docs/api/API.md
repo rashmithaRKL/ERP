@@ -2923,6 +2923,82 @@ deliver) or updates the open one; recovering resolves it (`MARGIN_ALERT_RESOLVED
 receipts, matched invoices, adjustments, imports, approved standards and item or price-book changes recompute through
 the outbox consumer `BAKERY_MARGIN_WATCH`.
 
+## V123 offline till
+
+The till keeps selling without the server (design and threat model: `docs/security/OFFLINE_TILL.md`). Package
+`lk.dexlanka.erp.pos` (`PosOfflineService`, `PosOfflineController`, `PosOfflineCommands`; the sale itself goes through
+`PosSaleService.sellOffline`, the online checkout path). Every write takes an `Idempotency-Key`; 403 (role), 404
+(another workspace's or user's register, block or sale), 409 (rule).
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/pos/offline/pack` | SALES, CASHIER (till) | `registerId`, `deviceId` (`[A-Za-z0-9_-]{8,64}`, the browser's own random id) | `{version, generated_at, expires_at (24 h), cashier {id, name}, register, session (the caller's own open shift or null), business_date, methods (CASH and CARD only), items: [{item_id, unit, sku, name, unit_price, tax_code, tax_rate, availability, barcodes: [{barcode, unit}], serial_tracked, …}], units: [{item_id, serial}] (units in stock with their own codes), block: {id, first_no, last_no, last_used_no, prefix} \| null, block_size: 200}`; at most 5 000 items and 20 000 units |
+| `POST /api/pos/offline/blocks` | till | `{registerId, deviceId}` (key action `pos-offline-block:{registerId}`) | the new block: the next 200 numbers after the register's highest; the device's earlier block for this user is retired. Audit `POS_OFFLINE_BLOCK_RESERVED` |
+| `POST /api/pos/offline/status` | till | `{registerId, deviceId, blockId, lastUsedNo?, queued 0..100000}` | `{queued, reported: true}`: what the device last reported (numbers used, sales waiting); feeds "waiting to sync" on Sessions and the Z report. 404 for another user's block, 409 for a number outside it |
+| `POST /api/pos/offline/sales` | till | `{registerId, sessionId, blockId, deviceId, offlineNo, number (^[A-Z0-9]{1,8}-O-[0-9]{6,9}$), soldAt (ISO time), packVersion?, cart (as checkout, walk-in, no overrides), packPrices: decimal[] (one per line), tenders: [{methodId, amount, reference?, cardLast4?, approvalCode?}] 1..10 (cash or card), expectedTotal}` (key action `pos-offline-sale:{registerId}`; the till keeps one key per sale) | `{id, number, status: POSTED\|HELD, review_status: NONE\|OPEN, sale_id, sale_number, business_date, total_amount, conflicts: [{code, detail, …}]}`. The block must be the caller's own on the register and device (404), the number inside it and spelled as its series (409), unused (409 `OFFLINE_NUMBER_USED`), the shift the register's and the caller's own. Open shift: posted as a sale with `offline_no`, `offline_sold_at`, the cashier and the receipt marked printed; conflicts flag it for review. Counted shift: held (`SHIFT_CLOSED`). Audits `POS_SALE_COMPLETED` ("· taken offline"), `POS_OFFLINE_SALE_FLAGGED`, `POS_OFFLINE_SALE_HELD` |
+| `GET /api/pos/offline/sales` | SALES, FINANCE | `status=open` (default; `all` for every received sale), `registerId?`, `limit` 1–500 (100) | `{items: [{id, number, status, review_status, sold_at, received_at, business_date, total_amount, conflicts, sale_id, sale_number, register_code, register_name, session_number, session_status, cashier, resolution_note, resolved_at, resolved_by_name}], open, blocks: [{register_code, id, prefix, first_no, last_no, status, last_used_no, queued, reported_at, reserved_at, reserved_by_name, received}]}` |
+| `POST /api/pos/offline/sales/{id}/post` | SALES | `{note?}` | a held sale posted into its own shift: while the shift is open as an ordinary offline sale; once counted, at the shift's business date with its cash settling the counted over (`CASH_OVER_SHORT`, `settled_after_close`) and its time clamped to the count; 409 when it still cannot post. Audit `POS_OFFLINE_SALE_POSTED` |
+| `POST /api/pos/offline/sales/{id}/resolve` | SALES | `{note}` (required for a held sale) | closes the review (a held sale stays unposted). Audit `POS_OFFLINE_REVIEW_RESOLVED` |
+
+Conflict codes: `PRICE_CHANGED`, `APPROVAL_SKIPPED`, `ITEM_INACTIVE`, `METHOD_INACTIVE`, `REGISTER_INACTIVE`,
+`STOCK_SHORT` (issued what was free; stock never goes negative), `UNIT_ALREADY_SOLD` (another unit used, or held),
+`DEVICE_CLOCK`, `SHIFT_CLOSED`, `NOT_POSTED`.
+
+**Sessions and reports.** `GET /api/pos/sessions` rows add `offline_sales`, `offline_review` and `waiting_sync` (the
+devices' last reported queue, open shifts only). The X/Z report (`GET /api/pos/sessions/{id}/report`) adds
+`offline: {sales, amount, settled_after_count, held, to_review, waiting}`. A sale settled after the count is left out
+of the shift's expected drawer (`PosLedger` and MB-27f `DailyReconciliationQuery`), so the counted shift and the
+reconciliation stay balanced.
+
+**App shell.** Production builds register `/sw.js` (written by the build: the built files and a build id). The packaged
+server and `infrastructure/docker/nginx.conf` serve `/sw.js` and `/manifest.webmanifest` with `Cache-Control: no-cache`
+and `/icons/*.png|svg`; the Content-Security-Policy adds `manifest-src 'self'; worker-src 'self'`.
+
+## V124 notifications centre
+
+SMS, WhatsApp and e-mail for order updates, digital receipts, the owner's end-of-day summary and account e-mails.
+Package `lk.dexlanka.erp.notifications`; the till's receipt in `pos` (`PosReceiptMessageService`). Every write takes an
+`Idempotency-Key` (except the preview) and answers 403 (role), 404 (another workspace's record) and 409 (rule).
+Providers are chosen in the server's configuration (docs/deployment/NOTIFICATIONS.md); no response ever contains a
+credential, and finished messages keep only a masked address.
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/admin/notifications` | ADMIN | — | `{channels[{channel,provider,ready,development,detail}], devInbox, settings{…,version}, events[{key,label,description,audience,toggleable,channels,formats,enabled,variables}], languages, last24h}` |
+| `POST /api/admin/notifications/settings` | ADMIN | `{senderName?, smsSenderId? (≤11), replyTo?, defaultLanguage, ownerPhone?, ownerEmail?, summaryTime, reminderTime (HH:mm), smsHourlyLimit, whatsappHourlyLimit, emailHourlyLimit (1–10,000), version}` | `{version}`; 409 on a stale version, a landline owner number or an invalid sender ID |
+| `POST /api/admin/notifications/events/{event}` | ADMIN | `{channels: ["SMS"\|"WHATSAPP"\|"EMAIL"]}` (empty = off; customer events SMS/WhatsApp, the owner summary any) | `{event, channels}` |
+| `GET /api/admin/notifications/templates` | ADMIN | — | `{items[{event,format,language,custom,subject,body,whatsappTemplate,defaultSubject,defaultBody}]}` |
+| `POST /api/admin/notifications/templates/{event}/{TEXT\|EMAIL}/{en\|si\|ta}` | ADMIN | `{subject? (e-mail), body, whatsappTemplate?}` | `{event,format,language,custom:true}`; 409 `"Unknown variable {{x}}. Use …"`, `"Keep {{link}} …"` for account e-mails |
+| `POST /api/admin/notifications/templates/{event}/{format}/{language}/reset` | ADMIN | — | back to the built-in template; 409 when it already is |
+| `POST /api/admin/notifications/preview` | ADMIN | `{event, format, subject?, body}` (no Idempotency-Key) | `{subject, body, sms{characters,unicode,segments}, variables, problem}` rendered with sample values |
+| `GET /api/admin/notifications/messages` | ADMIN | `status?`, `channel?`, `event?`, `q?` (reference or masked number), `from?`/`to?` (Asia/Colombo days), `limit` 1–200, `before` | keyset page `{items, next}`; no body or full address |
+| `GET /api/admin/notifications/inbox` | ADMIN | `channel?`, `limit`, `before` | the development test inbox in full; 404 where it is off (production) |
+| `POST /api/admin/notifications/test` | ADMIN | `{channel, address, language?}` | `{id,status,statusReason,recipient (masked),channel,duplicate}` |
+| `GET/POST /api/admin/notifications/opt-outs` | ADMIN | POST `{address, reason?}` | page of `{id,address_kind,address_masked,reason,partner_name,…}` / `{id,addressKind,address}` |
+| `POST /api/admin/notifications/opt-outs/{id}/remove` | ADMIN | — | `{id, removed:true}` |
+| `POST /api/admin/notifications/summary` | ADMIN | — | today's summary now: `{date, messages[]}`; 409 when the summary is off |
+| `GET/POST /api/partners/{id}/messaging` | SALES | POST `{phoneOptOut, emailOptOut, language? (null = default)}` | `{phone, email (masked), phoneOptOut, emailOptOut, language}` |
+| `GET /api/pos/sales/{id}/receipt-messages` | POS readers | — | `{channels: [SMS\|WHATSAPP switched on and ready], items[…]}` |
+| `POST /api/pos/sales/{id}/send-receipt` | SALES, CASHIER (their own sale) | `{channel, phone, language?}` | the message (masked); the same sale, channel and number returns the earlier one unless it failed; 409 when switched off, not a mobile number or the sale is not completed. A sale never sends a receipt by itself: a V123 offline sale imported on sync (or re-sent with the same key) sends nothing until a cashier enters a number |
+
+**Events.** Hooks read the V87 outbox (consumer `NOTIFICATIONS`, its first production consumer) without changing the
+commands: `POS_PICKUP_BOOKED` (CAKE) → `CAKE_ORDER_CONFIRMED`; `POS_CAKE_PRODUCTION_UPDATED` into READY →
+`CAKE_ORDER_READY`; `POS_COD_DELIVERY` DISPATCHED/DELIVERED/FAILED → `COD_*`; `POS_TRANSFER_VERIFIED`/`REJECTED` →
+`TRANSFER_*`. A daily job chain per workspace (`NOTIFY_DAILY`, rebooked when the times change) sends the pickup
+reminders for tomorrow and the owner's summary. Each message is idempotent per event occurrence and recipient
+(`dedupe_key`), so a replayed event or a second start never sends twice.
+
+**Delivery.** `NOTIFY_SEND` jobs send in the message's workspace (no context: nothing is sent; another workspace's
+message: nothing happens). Retryable failures (timeouts, 429, 5xx, SMTP 4xx) back off 30 s, 2 min, 10 min, 30 min up to
+5 attempts; others fail at once. Over the hourly limit a message waits (no attempt used) and fails `RATE_LIMITED` after a
+day. Customer messages to an opted-out address are `SKIPPED` (`OPTED_OUT`); `NO_RECIPIENT`, `INVALID_ADDRESS` and
+`NOT_CONFIGURED` likewise. Sri Lankan numbers: `077 123 4567`, `0094…`, `94…` and `77…` become `+94771234567`;
+landlines are refused for SMS and WhatsApp.
+
+**Account e-mails (MB-2b).** `AccountMail.activation`, `invitation` and `passwordReset` queue the `ACCOUNT_ACTIVATION`,
+`USER_INVITATION` and `PASSWORD_RESET` e-mails (https links; `http://localhost` in development); they are `sensitive`: subject and body are removed once
+sent and never listed. The MB-2b flows that call them are not built.
+
 ## Production operations (MB-14a)
 
 Provider-neutral endpoints and behaviour for hosting (D9 is open). All in-memory parts are per API process and start

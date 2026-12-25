@@ -46,6 +46,7 @@ import { categoryIcon, categoryName, keyCategories } from './sale';
 import { ProductThumb, tilePhotos } from './ProductThumb';
 import type { CategoryIcon } from './sale';
 import { splitQuantity } from './scanner';
+import { searchPack } from './offlineTill/core';
 import './pos-till.css';
 
 const ICONS: Record<CategoryIcon, LucideIcon> = {
@@ -86,6 +87,7 @@ export function SaleCatalog({
   registerId,
   quickKeys,
   online,
+  offlineItems,
   locked,
   query,
   onQuery,
@@ -97,6 +99,8 @@ export function SaleCatalog({
   registerId: string;
   quickKeys: Row[];
   online: boolean;
+  /** V123: offline, the till's offline pack (browsed and searched on the device). */
+  offlineItems?: Row[];
   locked: boolean;
   query: string;
   onQuery: (value: string) => void;
@@ -134,11 +138,14 @@ export function SaleCatalog({
     enabled: online && !!search,
   });
   const insights = useInsights(registerId, online);
-  const baseRows = base.data?.items ?? [];
+  const offlineRows = online ? undefined : offlineItems;
+  const baseRows = offlineRows ? offlineRows.slice(0, limit) : (base.data?.items ?? []);
   const searching = !!term;
-  const results = searching
-    ? mergeResults(baseRows, search === term ? searched.data?.items : undefined, term)
-    : [];
+  const results = !searching
+    ? []
+    : offlineRows
+      ? searchPack(offlineRows, term)
+      : mergeResults(baseRows, search === term ? searched.data?.items : undefined, term);
   const detailIds = [
     ...baseRows,
     ...quickKeys,
@@ -250,7 +257,7 @@ export function SaleCatalog({
         <button
           type="submit"
           className="button secondary pos-sale-scan"
-          disabled={locked || !online}
+          disabled={locked || (!online && !offlineRows)}
           onClick={(event) => {
             if (term) return;
             event.preventDefault();
@@ -328,7 +335,7 @@ export function SaleCatalog({
         </div>
       )}
       <div className="pos-sale-grid-wrap">
-        {!online && (current.kind !== 'keys' || searching) && (
+        {!online && !offlineRows && (current.kind !== 'keys' || searching) && (
           <p className="pos-sale-muted" role="status">
             Reconnect to search the catalog. Quick-key categories still work and the cart stays on this
             device.

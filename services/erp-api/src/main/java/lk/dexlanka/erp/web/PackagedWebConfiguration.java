@@ -38,6 +38,12 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
     private static final String CLASSPATH = "packaged-web";
     private static final String INDEX = "/index.html";
     private static final String FAVICON = "/favicon.svg";
+    // V123: the app-shell worker (written by the build), the install manifest and its icons.
+    private static final String SERVICE_WORKER = "/sw.js";
+    private static final String MANIFEST = "/manifest.webmanifest";
+    private static final String ICONS = "/icons/";
+    private static final String ICON_FILE = "[a-z0-9][a-z0-9-]*\\.(?:png|svg)";
+    private static final Pattern ICON = Pattern.compile(ICONS + ICON_FILE);
     private static final String ASSETS = "/assets/";
     private static final String HASHED_FILE = "[A-Za-z0-9_][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8}\\.(?:js|css|woff2)";
     private static final Pattern ASSET = Pattern.compile(ASSETS + HASHED_FILE);
@@ -46,7 +52,7 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
     // block inside a srcdoc frame, which inherits this policy, so inline styles must be allowed.
     private static final String CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; "
             + "style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; "
-            + "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+            + "manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
     private final Set<String> pages;
 
@@ -81,6 +87,9 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         return pages.contains(path)
                 || FAVICON.equals(path)
+                || SERVICE_WORKER.equals(path)
+                || MANIFEST.equals(path)
+                || ICON.matcher(path).matches()
                 || ASSET.matcher(path).matches();
     }
 
@@ -98,7 +107,19 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
                 .and(RouterFunctions.resource(
                         reads.and(path(FAVICON)),
                         requiredResource(FAVICON),
-                        (resource, headers) -> headers.setCacheControl(CacheControl.noCache())));
+                        (resource, headers) -> headers.setCacheControl(CacheControl.noCache())))
+                // Revalidated on every load, so a new build is found at once; it takes over after the user's Reload.
+                .and(RouterFunctions.resource(
+                        reads.and(path(SERVICE_WORKER)), requiredResource(SERVICE_WORKER), (resource, headers) -> {
+                            headers.setContentType(new MediaType("text", "javascript", StandardCharsets.UTF_8));
+                            headers.setCacheControl(CacheControl.noCache());
+                        }))
+                .and(RouterFunctions.resource(
+                        reads.and(path(MANIFEST)), requiredResource(MANIFEST), (resource, headers) -> {
+                            headers.setContentType(
+                                    new MediaType("application", "manifest+json", StandardCharsets.UTF_8));
+                            headers.setCacheControl(CacheControl.noCache());
+                        }));
     }
 
     @Override
@@ -107,6 +128,9 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
                 .addResourceLocations("classpath:/" + CLASSPATH + ASSETS)
                 .setCacheControl(
                         CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+        registry.addResourceHandler(ICONS + "{name:" + ICON_FILE + "}")
+                .addResourceLocations("classpath:/" + CLASSPATH + ICONS)
+                .setCacheControl(CacheControl.noCache());
     }
 
     private static void checkBundle(ClassPathResource index) throws IOException {

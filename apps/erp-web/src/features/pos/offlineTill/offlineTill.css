@@ -1,0 +1,121 @@
+/* V123: the offline start and the offline till opened without a connection. Theme tokens only. */
+.offline-start {
+  gap: 12px;
+  text-align: center;
+}
+.offline-start-cashiers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.offline-start-form {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.offline-start-form input {
+  min-height: 44px;
+  width: 220px;
+  font-size: 20px;
+  letter-spacing: 4px;
+  text-align: center;
+}
+.offline-start-error {
+  color: var(--tone-red);
+  font-weight: 600;
+}
+.offline-counter {
+  display: grid;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+  color: var(--text);
+}
+.offline-counter > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.offline-counter h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  letter-spacing: -0.4px;
+}
+.offline-counter > header p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.offline-counter-back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.offline-counter-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.offline-counter-search input {
+  flex: 1;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  font-size: 16px;
+  outline: none;
+}
+.offline-counter-results {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.offline-counter-results button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: left;
+}
+.offline-counter-cart {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.offline-counter-line,
+.offline-counter-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.offline-counter-total {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 18px;
+}
+.offline-counter-cart > .button {
+  min-height: 52px;
+  font-size: 16px;
+}
+.offline-counter-note,
+.offline-counter-blocked {
+  color: var(--muted);
+  font-size: 12px;
+}

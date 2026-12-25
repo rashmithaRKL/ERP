@@ -257,6 +257,30 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           target (25% by default, per category if set) raises an alert. The what-if tries a new ingredient
           price and suggests a till price for the target margin, rounded to Rs. 5 or 10.
         </p>
+        <h3>What works offline</h3>
+        <p>
+          The till keeps selling when the internet or the server is down. While online it keeps an offline
+          copy of the prices, barcodes and unit codes and a block of offline receipt numbers (the line under
+          the sale says &quot;Offline ready · updated 2 min ago&quot;). When the connection drops it switches
+          by itself: scan and search as usual, take cash, or card on the card terminal with the approval code
+          typed in. Receipts print at once, numbered like FC-O-000201 and marked &quot;Offline sale · will
+          sync&quot;.
+        </p>
+        <p>
+          Offline you cannot take bank transfers, credit or on-account sales, cake orders, pickups, cash on
+          delivery, returns or refunds, approvals beyond your limit, remove lines or add customers: the till
+          says why. When the connection is back the sales sync in order, exactly once; the till shows how many
+          are waiting. Anything that changed meanwhile (a price, stock, a unit sold elsewhere) is flagged for
+          the manager in Point of sale → Sessions → Offline sync review, never dropped; a sale whose shift was
+          already counted waits there for a manager to post it.
+        </p>
+        <p>
+          The app also opens without internet once it has been opened online. Set an offline unlock code on
+          the till (the link next to &quot;Offline ready&quot;): if the app starts without a connection,
+          choose Open the offline till and enter it. It works over HTTPS or on this computer, expires a day
+          after the last refresh and locks after five wrong codes. When a new version is ready the app asks
+          before it reloads.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,

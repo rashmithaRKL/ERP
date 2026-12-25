@@ -176,6 +176,20 @@ class PosPricing {
     }
 
     Priced price(Actor a, Map<String, Object> register, LocalDate date, PosCommands.Cart cart) {
+        return price(a, register, date, cart, null);
+    }
+
+    /**
+     * V123: {@code flagged} non-null prices an offline sale being imported. An item made inactive, taken off the till or
+     * blocked since the till's offline pack was made is then priced as sold and reported to {@code flagged} (code,
+     * detail) instead of refusing the sale: the goods have left the shop.
+     */
+    Priced price(
+            Actor a,
+            Map<String, Object> register,
+            LocalDate date,
+            PosCommands.Cart cart,
+            java.util.function.BiConsumer<String, String> flagged) {
         var customer = customer(a, cart.customerId());
         String registerId = str(register, "id");
         boolean inclusive = Boolean.TRUE.equals(register.get("prices_include_tax"));
@@ -200,12 +214,24 @@ class PosPricing {
                         "SELECT id,sku,name,uom,type,active,sold_at_pos FROM items WHERE tenant_id=? AND id=?",
                         a.tenant(),
                         l.itemId());
-                require(Boolean.TRUE.equals(it.get("active")), "SKU " + it.get("sku") + " is inactive");
-                require(
-                        Boolean.TRUE.equals(it.get("sold_at_pos")),
-                        "SKU " + it.get("sku") + " is not sold at the till");
-                // V111: quotes, parked carts, pickup bookings and sales refuse a blocked item or kit component.
-                ItemLifecycle.requireSellable(s, a.tenant(), l.itemId());
+                if (flagged == null) {
+                    require(Boolean.TRUE.equals(it.get("active")), "SKU " + it.get("sku") + " is inactive");
+                    require(
+                            Boolean.TRUE.equals(it.get("sold_at_pos")),
+                            "SKU " + it.get("sku") + " is not sold at the till");
+                    // V111: quotes, parked carts, pickup bookings and sales refuse a blocked item or kit component.
+                    ItemLifecycle.requireSellable(s, a.tenant(), l.itemId());
+                } else {
+                    if (!Boolean.TRUE.equals(it.get("active")))
+                        flagged.accept("ITEM_INACTIVE", "SKU " + it.get("sku") + " was made inactive");
+                    else if (!Boolean.TRUE.equals(it.get("sold_at_pos")))
+                        flagged.accept("ITEM_INACTIVE", "SKU " + it.get("sku") + " is no longer sold at the till");
+                    try {
+                        ItemLifecycle.requireSellable(s, a.tenant(), l.itemId());
+                    } catch (org.springframework.web.server.ResponseStatusException blocked) {
+                        flagged.accept("ITEM_INACTIVE", blocked.getReason());
+                    }
+                }
                 unit = blank(l.unit()) ? str(it, "uom") : l.unit().strip();
                 factor = units.factor(a, l.itemId(), unit);
                 base = units.toBaseExact(a, l.itemId(), l.quantity(), unit);

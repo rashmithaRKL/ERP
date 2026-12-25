@@ -3137,7 +3137,11 @@
             "description": "expired: before the Asia/Colombo business date; expiring: today through 30 days ahead; undated: no expiry date",
             "schema": {
               "type": "string",
-              "enum": ["expired", "expiring", "undated"]
+              "enum": [
+                "expired",
+                "expiring",
+                "undated"
+              ]
             }
           },
           {
@@ -15670,12 +15674,26 @@
       "get": {
         "summary": "One supplier debit note with the supplier as it was when the note posted (V100)",
         "parameters": [
-          {"name": "id", "in": "path", "required": true, "description": "Debit note id", "schema": {"type": "string"}}
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Debit note id",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{debitNote, snapshot}`; `debitNote` has the list row columns with `supplier` from the snapshot. V100: posted documents print the party, address, tax registration, prices and tax codes captured when they posted; `snapshot` (null for a draft) carries the capture, see docs/api/API.md \"MB-27b document snapshots\"."},
-          "403": {"description": "FINANCE/PLANNER/WAREHOUSE/ADMIN only"},
-          "404": {"description": "Not found or unowned"}
+          "200": {
+            "description": "`{debitNote, snapshot}`; `debitNote` has the list row columns with `supplier` from the snapshot. V100: posted documents print the party, address, tax registration, prices and tax codes captured when they posted; `snapshot` (null for a draft) carries the capture, see docs/api/API.md \"MB-27b document snapshots\"."
+          },
+          "403": {
+            "description": "FINANCE/PLANNER/WAREHOUSE/ADMIN only"
+          },
+          "404": {
+            "description": "Not found or unowned"
+          }
         }
       }
     },
@@ -26553,8 +26571,19 @@
                     "description": "V115: part of a reservation collected now; requires expectedVersion",
                     "items": {
                       "type": "object",
-                      "required": ["lineId", "quantity"],
-                      "properties": {"lineId": {"type": "integer", "minimum": 1}, "quantity": {"type": "number"}}
+                      "required": [
+                        "lineId",
+                        "quantity"
+                      ],
+                      "properties": {
+                        "lineId": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      }
                     }
                   },
                   "expectedVersion": {
@@ -26710,10 +26739,16 @@
             "in": "path",
             "required": true,
             "description": "Sale ID",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
-          { "$ref": "#/components/parameters/IdempotencyKey" },
-          { "$ref": "#/components/parameters/CsrfToken" }
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
         ],
         "requestBody": {
           "required": true,
@@ -26721,10 +26756,22 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["action"],
+                "required": [
+                  "action"
+                ],
                 "properties": {
-                  "action": { "type": "string", "enum": ["PRINT", "PRINTED", "NO_RECEIPT"] },
-                  "reason": { "type": "string", "maxLength": 200 }
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "PRINT",
+                      "PRINTED",
+                      "NO_RECEIPT"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
                 }
               }
             }
@@ -26734,9 +26781,15 @@
           "200": {
             "description": "Printable receipt with print status. PRINT includes the print_attempt number; attempt 2 onward is marked REPRINT."
           },
-          "400": { "description": "Invalid input" },
-          "403": { "description": "Access to the till or register denied" },
-          "404": { "description": "Receipt not found or unowned" },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Access to the till or register denied"
+          },
+          "404": {
+            "description": "Receipt not found or unowned"
+          },
           "409": {
             "description": "RECEIPT_RESOLVED for a resolved, voided or legacy sale; counted shift, confirmation before printing or idempotency conflict."
           }
@@ -28290,31 +28343,117 @@
           {
             "name": "status",
             "in": "query",
-            "schema": {"type": "string", "enum": ["OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "EXPIRED", "ALL"], "default": "OPEN"}
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "TODAY",
+                "OVERDUE",
+                "COLLECTED",
+                "CANCELLED",
+                "EXPIRED",
+                "ALL"
+              ],
+              "default": "OPEN"
+            }
           },
-          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["CAKE", "RESERVATION"]}},
-          {"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 100}},
-          {"name": "after", "in": "query", "description": "Cursor from next", "schema": {"type": "string"}},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}},
-          {"name": "from", "in": "query", "description": "V115: pickup time from (YYYY-MM-DDTHH:mm, with to)", "schema": {"type": "string"}},
-          {"name": "to", "in": "query", "description": "V115: pickup time before (half-open, at most 93 days)", "schema": {"type": "string"}}
+          {
+            "name": "registerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CAKE",
+                "RESERVATION"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Cursor from next",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "V115: pickup time from (YYYY-MM-DDTHH:mm, with to)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "V115: pickup time before (half-open, at most 93 days)",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{items, next, counts: {open, today, overdue}}` in Sri Lanka business time; items carry the V115 status and payment fields"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "409": {"description": "Invalid search, status, type, page size or pickup time range"}
+          "200": {
+            "description": "`{items, next, counts: {open, today, overdue}}` in Sri Lanka business time; items carry the V115 status and payment fields"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "409": {
+            "description": "Invalid search, status, type, page size or pickup time range"
+          }
         }
       }
     },
     "/pos/pickups/monitor/{id}": {
       "get": {
         "summary": "Manager detail of an open or closed pickup with lines, collections and payment figures (V115)",
-        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": {"description": "Booking, status and payment fields, `lines` and `collections` (docs/api/bakery-cake-operations.md)"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "404": {"description": "Pickup not found or outside the manager's warehouses"}
+          "200": {
+            "description": "Booking, status and payment fields, `lines` and `collections` (docs/api/bakery-cake-operations.md)"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "404": {
+            "description": "Pickup not found or outside the manager's warehouses"
+          }
         }
       }
     },
@@ -28322,16 +28461,56 @@
       "get": {
         "summary": "Day summaries of cake orders and reservations for the manager calendar (V115)",
         "parameters": [
-          {"name": "from", "in": "query", "required": true, "description": "First local day (YYYY-MM-DD)", "schema": {"type": "string"}},
-          {"name": "to", "in": "query", "required": true, "description": "Day after the last (half-open, at most 93 days)", "schema": {"type": "string"}},
-          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["CAKE", "RESERVATION"]}}
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "First local day (YYYY-MM-DD)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Day after the last (half-open, at most 93 days)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CAKE",
+                "RESERVATION"
+              ]
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{days: [{date, cakes, reservations, production, awaiting_production, in_production, ready, collected, expiring, balance_due}]}`"},
-          "400": {"description": "Malformed day"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "409": {"description": "Range longer than 93 days or invalid type"}
+          "200": {
+            "description": "`{days: [{date, cakes, reservations, production, awaiting_production, in_production, ready, collected, expiring, balance_due}]}`"
+          },
+          "400": {
+            "description": "Malformed day"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "409": {
+            "description": "Range longer than 93 days or invalid type"
+          }
         }
       }
     },
@@ -28339,18 +28518,79 @@
       "get": {
         "summary": "Cake production schedule by production time, keyset-paged (V115)",
         "parameters": [
-          {"name": "from", "in": "query", "required": true, "schema": {"type": "string"}},
-          {"name": "to", "in": "query", "required": true, "schema": {"type": "string"}},
-          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "makerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "fulfilmentStatus", "in": "query", "schema": {"type": "string", "enum": ["AWAITING_PRODUCTION", "IN_PRODUCTION", "READY", "COLLECTED", "RELEASED"]}},
-          {"name": "after", "in": "query", "description": "Cursor from next", "schema": {"type": "string"}},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}}
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "makerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fulfilmentStatus",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AWAITING_PRODUCTION",
+                "IN_PRODUCTION",
+                "READY",
+                "COLLECTED",
+                "RELEASED"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Cursor from next",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{items, next}`"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "409": {"description": "Invalid range, stage or page size"}
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "409": {
+            "description": "Invalid range, stage or page size"
+          }
         }
       }
     },
@@ -28358,21 +28598,71 @@
       "post": {
         "summary": "Schedule, assign or advance an open cake order (V115)",
         "parameters": [
-          {"$ref": "#/components/parameters/IdempotencyKey"},
-          {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["expectedVersion"], "properties": {
-          "expectedVersion": {"type": "integer", "minimum": 0},
-          "productionAt": {"type": "string", "nullable": true},
-          "makerId": {"type": "string", "nullable": true, "maxLength": 80},
-          "fulfilmentStatus": {"type": "string", "enum": ["AWAITING_PRODUCTION", "IN_PRODUCTION", "READY"]},
-          "reason": {"type": "string", "maxLength": 200}
-        }}}}},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "productionAt": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "makerId": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 80
+                  },
+                  "fulfilmentStatus": {
+                    "type": "string",
+                    "enum": [
+                      "AWAITING_PRODUCTION",
+                      "IN_PRODUCTION",
+                      "READY"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {"description": "The manager detail"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "404": {"description": "Pickup not found or outside the manager's warehouses"},
-          "409": {"description": "Stale version, invalid stage step, ineligible maker or schedule after pickup"}
+          "200": {
+            "description": "The manager detail"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "404": {
+            "description": "Pickup not found or outside the manager's warehouses"
+          },
+          "409": {
+            "description": "Stale version, invalid stage step, ineligible maker or schedule after pickup"
+          }
         }
       }
     },
@@ -28637,9 +28927,6 @@
           "200": {
             "description": "JSON object"
           },
-          "409": {
-            "description": "Limit outside 1-2000"
-          },
           "401": {
             "description": "Sign-in required"
           },
@@ -28648,6 +28935,9 @@
           },
           "404": {
             "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Limit outside 1-2000"
           }
         }
       }
@@ -30932,6 +31222,1407 @@
                 "$ref": "#/components/schemas/BakeCategoryThreshold"
               }
             }
+          }
+        }
+      }
+    },
+    "/pos/offline/pack": {
+      "get": {
+        "summary": "The offline pack of a register for this device: prices, tax, barcodes, unit codes, cash and card, the caller's open shift and the device's offline receipt block (V123)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "deviceId",
+            "in": "query",
+            "required": true,
+            "description": "The browser's own random id, [A-Za-z0-9_-]{8,64}",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{version, generated_at, expires_at, cashier, register, session, business_date, methods, items, units, block, block_size}`"
+          },
+          "400": {
+            "description": "Invalid device id"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Register not found or not open to the caller"
+          }
+        }
+      }
+    },
+    "/pos/offline/blocks": {
+      "post": {
+        "summary": "Reserve the next 200 offline receipt numbers of a register for this device; retires the device's previous block for this user (V123)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "deviceId"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string",
+                    "description": "[A-Za-z0-9_-]{8,64}"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, first_no, last_no, last_used_no, prefix}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Register not found or not open to the caller"
+          },
+          "409": {
+            "description": "Register inactive or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/status": {
+      "post": {
+        "summary": "What the device last reported for its block: numbers used and sales waiting to sync (V123)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "deviceId",
+                  "blockId",
+                  "queued"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "blockId": {
+                    "type": "string"
+                  },
+                  "lastUsedNo": {
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "queued": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{queued, reported}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Block not found or not the caller's own"
+          },
+          "409": {
+            "description": "Number outside the block or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/sales": {
+      "get": {
+        "summary": "Offline sync review: offline sales with an open review (or all) and the tills' offline receipt blocks (V123)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "open (default) or all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1-500 (default 100)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, open, blocks}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Import one sale taken offline: posted like an online sale with its offline number, conflicts flagged, held when its shift was counted (V123)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "sessionId",
+                  "blockId",
+                  "deviceId",
+                  "offlineNo",
+                  "number",
+                  "soldAt",
+                  "cart",
+                  "packPrices",
+                  "tenders",
+                  "expectedTotal"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  },
+                  "blockId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "offlineNo": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "number": {
+                    "type": "string",
+                    "description": "^[A-Z0-9]{1,8}-O-[0-9]{6,9}$"
+                  },
+                  "soldAt": {
+                    "type": "string",
+                    "description": "ISO date-time the sale was rung up"
+                  },
+                  "packVersion": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "cart": {
+                    "type": "object",
+                    "description": "As the checkout cart: walk-in, no overrides"
+                  },
+                  "packPrices": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "The till's unit price of each line"
+                  },
+                  "tenders": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "methodId",
+                        "amount"
+                      ],
+                      "properties": {
+                        "methodId": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "number"
+                        },
+                        "reference": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "cardLast4": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "approvalCode": {
+                          "type": "string",
+                          "description": "The card terminal's approval code",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "description": "Cash or card"
+                  },
+                  "expectedTotal": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, number, status: POSTED|HELD, review_status, sale_id, sale_number, business_date, total_amount, conflicts}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Register, shift or block not found, or not the caller's own"
+          },
+          "409": {
+            "description": "`OFFLINE_NUMBER_USED`, number outside the block, shift of another cashier, prices that cannot be reconciled, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/sales/{id}/post": {
+      "post": {
+        "summary": "Post a held offline sale into its own shift; after the count its cash settles the counted over (V123)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The offline sale with its posted receipt"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Offline sale not found"
+          },
+          "409": {
+            "description": "Not held, review closed, still cannot post, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/sales/{id}/resolve": {
+      "post": {
+        "summary": "Close the review of an offline sale (a held sale stays unposted and needs a note) (V123)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The offline sale"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Offline sale not found"
+          },
+          "409": {
+            "description": "Review already closed, note missing for a held sale, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/admin/notifications": {
+      "get": {
+        "summary": "Notifications centre overview (V124, ADMIN)",
+        "description": "Channel status (provider, ready, development; never a credential), workspace settings with `version`, every event with its channels, formats, enabled channels and variables, the languages and the last 24 hours' counts. `devInbox` is true only where the development provider is on (demo, development).",
+        "responses": {
+          "200": {
+            "description": "`{channels[],devInbox,settings,events[],languages[],last24h{sent,failed,waiting,skipped}}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          }
+        }
+      }
+    },
+    "/admin/notifications/settings": {
+      "post": {
+        "summary": "Save sender name, SMS sender ID, owner addresses, daily times and hourly limits (V124, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "senderName": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "smsSenderId": {
+                    "type": "string",
+                    "maxLength": 11,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9 .-]{0,10}$"
+                  },
+                  "replyTo": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "defaultLanguage": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "si",
+                      "ta"
+                    ]
+                  },
+                  "ownerPhone": {
+                    "type": "string",
+                    "description": "Mobile number; stored in E.164 (+947...)"
+                  },
+                  "ownerEmail": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "summaryTime": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$",
+                    "description": "Asia/Colombo HH:mm"
+                  },
+                  "reminderTime": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$",
+                    "description": "Asia/Colombo HH:mm, the day before pickup"
+                  },
+                  "smsHourlyLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "whatsappHourlyLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "emailHourlyLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "defaultLanguage",
+                  "summaryTime",
+                  "reminderTime",
+                  "smsHourlyLimit",
+                  "whatsappHourlyLimit",
+                  "emailHourlyLimit",
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{version}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "409": {
+            "description": "Stale version or invalid value"
+          }
+        }
+      }
+    },
+    "/admin/notifications/events/{event}": {
+      "post": {
+        "summary": "Choose the channels a customer or owner event sends on; an empty list switches it off (V124, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Event key, e.g. CAKE_ORDER_READY"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "SMS",
+                        "WHATSAPP",
+                        "EMAIL"
+                      ]
+                    },
+                    "maxItems": 3
+                  }
+                },
+                "required": [
+                  "channels"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{event,channels}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "404": {
+            "description": "Unknown event"
+          },
+          "409": {
+            "description": "Channel not allowed for the event, or the event is not switchable"
+          }
+        }
+      }
+    },
+    "/admin/notifications/templates": {
+      "get": {
+        "summary": "Every template per event, format and language: the workspace's own or the built-in one (V124, ADMIN)",
+        "responses": {
+          "200": {
+            "description": "`{items:[{event,format,language,custom,subject,body,whatsappTemplate,defaultSubject,defaultBody}]}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          }
+        }
+      }
+    },
+    "/admin/notifications/templates/{event}/{format}/{language}": {
+      "post": {
+        "summary": "Save a workspace's own template (V124, ADMIN)",
+        "description": "Only the event's variables may be used; account e-mails must keep `{{link}}`. A text template is at most 1,000 characters, an e-mail 5,000.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "TEXT (SMS and WhatsApp) or EMAIL"
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "en, si or ta"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subject": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "E-mail only, one line"
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "whatsappTemplate": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[a-z0-9_]{1,120}$",
+                    "description": "Approved WhatsApp template name; TEXT only"
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{event,format,language,custom}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "404": {
+            "description": "Unknown event"
+          },
+          "409": {
+            "description": "Unknown variable, missing link or invalid template"
+          }
+        }
+      }
+    },
+    "/admin/notifications/templates/{event}/{format}/{language}/reset": {
+      "post": {
+        "summary": "Go back to the built-in template (V124, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "TEXT (SMS and WhatsApp) or EMAIL"
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "en, si or ta"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{event,format,language,custom:false}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "409": {
+            "description": "Already the built-in template"
+          }
+        }
+      }
+    },
+    "/admin/notifications/preview": {
+      "post": {
+        "summary": "Render a draft template with sample values; nothing is saved or sent (V124, ADMIN)",
+        "description": "Takes no Idempotency-Key. `problem` names the first validation problem instead of failing.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "enum": [
+                      "CAKE_ORDER_CONFIRMED",
+                      "CAKE_ORDER_READY",
+                      "CAKE_PICKUP_REMINDER",
+                      "COD_DISPATCHED",
+                      "COD_DELIVERED",
+                      "COD_FAILED",
+                      "TRANSFER_VERIFIED",
+                      "TRANSFER_REJECTED",
+                      "POS_RECEIPT",
+                      "OWNER_DAILY_SUMMARY",
+                      "ACCOUNT_ACTIVATION",
+                      "USER_INVITATION",
+                      "PASSWORD_RESET",
+                      "TEST_MESSAGE"
+                    ]
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "TEXT",
+                      "EMAIL"
+                    ]
+                  },
+                  "subject": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 5000
+                  }
+                },
+                "required": [
+                  "event",
+                  "format",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{subject,body,sms:{characters,unicode,segments},variables[],problem}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          }
+        }
+      }
+    },
+    "/admin/notifications/messages": {
+      "get": {
+        "summary": "Delivery log, newest first, server-paged (V124, ADMIN)",
+        "description": "Masked recipient, status, reason, attempts and provider message id. The text and the full address are cleared when a message is final; account e-mail subjects are never listed.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "QUEUED, RETRYING, SENT, FAILED or SKIPPED",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "QUEUED",
+                "RETRYING",
+                "SENT",
+                "FAILED",
+                "SKIPPED"
+              ]
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "description": "Channel",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SMS",
+                "WHATSAPP",
+                "EMAIL"
+              ]
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "description": "Event key",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CAKE_ORDER_CONFIRMED",
+                "CAKE_ORDER_READY",
+                "CAKE_PICKUP_REMINDER",
+                "COD_DISPATCHED",
+                "COD_DELIVERED",
+                "COD_FAILED",
+                "TRANSFER_VERIFIED",
+                "TRANSFER_REJECTED",
+                "POS_RECEIPT",
+                "OWNER_DAILY_SUMMARY",
+                "ACCOUNT_ACTIVATION",
+                "USER_INVITATION",
+                "PASSWORD_RESET",
+                "TEST_MESSAGE"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Text in the source reference or the masked recipient",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First Asia/Colombo day, yyyy-MM-dd",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last Asia/Colombo day, yyyy-MM-dd (inclusive)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size 1-200 (default 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "`next` of the previous page (keyset cursor)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items:[{id,event_key,event_label,channel,audience,source_type,source_ref,recipient_masked,language,subject,status,status_reason,attempts,max_attempts,next_attempt_at,provider,provider_message_id,last_error,created_at,sent_at,created_by_name}],next}`"
+          },
+          "400": {
+            "description": "Invalid date"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "409": {
+            "description": "Unknown status, channel or event"
+          }
+        }
+      }
+    },
+    "/admin/notifications/inbox": {
+      "get": {
+        "summary": "Development test inbox, newest first (V124, ADMIN; demo and development only)",
+        "description": "What the development provider received in place of a real SMS, WhatsApp or e-mail service, in full. 404 where the development inbox is off (production).",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "description": "Channel",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SMS",
+                "WHATSAPP",
+                "EMAIL"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size 1-200 (default 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "`next` of the previous page (keyset cursor)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items:[{id,message_id,channel,recipient,sender,subject,body,whatsapp_template,provider_message_id,created_at,event_key,event_label}],next}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "404": {
+            "description": "No test inbox on this server"
+          }
+        }
+      }
+    },
+    "/admin/notifications/test": {
+      "post": {
+        "summary": "Send a test message to an address of the administrator's choice (V124, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "SMS",
+                      "WHATSAPP",
+                      "EMAIL"
+                    ]
+                  },
+                  "address": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "description": "Mobile number for SMS/WhatsApp, e-mail address for e-mail"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "si",
+                      "ta"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel",
+                  "address"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id,status,statusReason,recipient,channel,duplicate}` (recipient masked)"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "409": {
+            "description": "Invalid address or channel"
+          }
+        }
+      }
+    },
+    "/admin/notifications/opt-outs": {
+      "get": {
+        "summary": "Addresses that receive no customer messages (V124, ADMIN)",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size 1-200 (default 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "`next` of the previous page (keyset cursor)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items:[{id,address_kind,address_masked,reason,created_at,partner_id,partner_name,created_by_name}],next}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          }
+        }
+      },
+      "post": {
+        "summary": "Stop customer messages to a phone number or e-mail address (V124, ADMIN)",
+        "description": "Stored as a per-workspace hash plus a masked form. Owner summaries and account e-mails are not affected.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "address"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id,addressKind,address}` (masked)"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "409": {
+            "description": "Not a mobile number or e-mail address, or already opted out"
+          }
+        }
+      }
+    },
+    "/admin/notifications/opt-outs/{id}/remove": {
+      "post": {
+        "summary": "Allow customer messages again (V124, ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{id,removed:true}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "404": {
+            "description": "Opt-out not found"
+          }
+        }
+      }
+    },
+    "/admin/notifications/summary": {
+      "post": {
+        "summary": "Send today's end-of-day summary now (V124, ADMIN)",
+        "description": "Goes to the owner's mobile and e-mail on the channels switched on for OWNER_DAILY_SUMMARY: sales, receipts, cash difference, low stock, cakes tomorrow and pending transfers.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{date,messages[]}`"
+          },
+          "403": {
+            "description": "Not an administrator"
+          },
+          "409": {
+            "description": "The end-of-day summary is switched off or has no owner address"
+          }
+        }
+      }
+    },
+    "/partners/{id}/messaging": {
+      "get": {
+        "summary": "A customer's message settings (V124, SALES and ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{phone,email,phoneOptOut,emailOptOut,language}` (addresses masked; phone null when it cannot receive SMS)"
+          },
+          "403": {
+            "description": "Role denied"
+          },
+          "404": {
+            "description": "Customer not found"
+          }
+        }
+      },
+      "post": {
+        "summary": "Opt a customer's phone or e-mail out of messages and choose their language (V124, SALES and ADMIN)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phoneOptOut": {
+                    "type": "boolean"
+                  },
+                  "emailOptOut": {
+                    "type": "boolean"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "si",
+                      "ta"
+                    ],
+                    "nullable": true,
+                    "description": "null = the workspace default"
+                  }
+                },
+                "required": [
+                  "phoneOptOut",
+                  "emailOptOut"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved settings, as GET"
+          },
+          "403": {
+            "description": "Role denied"
+          },
+          "404": {
+            "description": "Customer not found"
+          },
+          "409": {
+            "description": "No mobile number or e-mail to opt out, or unknown language"
+          }
+        }
+      }
+    },
+    "/pos/sales/{id}/receipt-messages": {
+      "get": {
+        "summary": "Digital receipt channels available for a sale and the messages sent for it (V124, POS roles)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{channels:[SMS|WHATSAPP],items:[{id,channel,recipient_masked,status,status_reason,attempts,created_at,sent_at}]}`"
+          },
+          "403": {
+            "description": "Role or plan denied"
+          },
+          "404": {
+            "description": "Sale not found (or another cashier's sale)"
+          }
+        }
+      }
+    },
+    "/pos/sales/{id}/send-receipt": {
+      "post": {
+        "summary": "Send the receipt by SMS or WhatsApp to the customer's mobile (V124, ADMIN, SALES, CASHIER)",
+        "description": "Only for a completed sale and a channel an administrator switched on. Sending again to the same number returns the earlier message unless it failed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "SMS",
+                      "WHATSAPP"
+                    ]
+                  },
+                  "phone": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "si",
+                      "ta"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel",
+                  "phone"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id,status,statusReason,recipient,channel,duplicate}` (recipient masked)"
+          },
+          "403": {
+            "description": "Role or plan denied"
+          },
+          "404": {
+            "description": "Sale not found (or another cashier's sale)"
+          },
+          "409": {
+            "description": "Sale not completed, channel switched off or not a mobile number"
           }
         }
       }

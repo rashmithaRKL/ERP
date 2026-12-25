@@ -32,10 +32,10 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 794 |
-| permissions | 590 |
-| read | 62 |
-| action | 410 |
+| endpoints | 819 |
+| permissions | 607 |
+| read | 63 |
+| action | 426 |
 | state | 49 |
 | page | 28 |
 | field | 4 |
@@ -46,17 +46,17 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 62 | 410 | 49 | 28 | 4 | 7 | 0 |
+| ADMIN | 63 | 426 | 49 | 28 | 4 | 7 | 0 |
 | PLANNER | 44 | 171 | 31 | 25 | 4 | 3 | 0 |
 | WAREHOUSE | 31 | 60 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 17 | 29 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 45 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 31 | 76 | 25 | 14 | 1 | 0 | 0 |
+| SALES | 32 | 83 | 25 | 14 | 1 | 0 | 0 |
 | VIEWER | 20 | 16 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 18 | 26 | 18 | 12 | 0 | 0 | 0 |
 | FINANCE | 37 | 137 | 35 | 16 | 4 | 4 | 0 |
 | HR | 18 | 35 | 19 | 9 | 0 | 0 | 0 |
-| CASHIER | 8 | 35 | 3 | 1 | 1 | 0 | 0 |
+| CASHIER | 8 | 39 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
 
 ## Findings
@@ -213,7 +213,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (62)
+## Reads (`ReadAccess` rules) (63)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -221,12 +221,12 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `health.live.read` | health probes and build version | CORE | every role | `GET /api/health/live` (public)<br>`GET /api/health/ready` (public)<br>`GET /api/version` |
 | `state.read` | workspace shell | CORE | every role | `GET /api/approval-policies`<br>`GET /api/state` |
 | `assistant.read` | Ask ERP | CORE | every role but CASHIER | `GET /api/assistant/reports/{id}/pdf`<br>`GET /api/assistant/settings` |
-| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/bank-transfer-methods`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
-| `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/bank-transfers`<br>`GET /api/pos/bank-transfers/{id}`<br>`GET /api/pos/cod-collections`<br>`GET /api/pos/cod-couriers`<br>`GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
-| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
+| `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/bank-transfer-methods`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lookup`<br>`GET /api/pos/offline/pack`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
+| `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/bank-transfers`<br>`GET /api/pos/bank-transfers/{id}`<br>`GET /api/pos/cod-collections`<br>`GET /api/pos/cod-couriers`<br>`GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sales/{id}/receipt-messages`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
+| `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/offline/sales`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
-| `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/companies`<br>`GET /api/admin/companies/{id}`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
+| `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/companies`<br>`GET /api/admin/companies/{id}`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/notifications`<br>`GET /api/admin/notifications/inbox`<br>`GET /api/admin/notifications/messages`<br>`GET /api/admin/notifications/opt-outs`<br>`GET /api/admin/notifications/templates`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
 | `accounting.year_end.read` | Accounting → Year-end (V79) | FINANCE | ADMIN, FINANCE | `GET /api/accounting/year-end/cash-flow-categories`<br>`GET /api/accounting/year-end/years`<br>`GET /api/accounting/year-end/years/{year}`<br>`GET /api/accounting/year-end/years/{year}/preview`<br>`GET /api/accounting/year-end/years/{year}/statements`<br>`GET /api/accounting/year-end/years/{year}/statements/export` |
 | `accounting.read` | Accounting | FINANCE | ADMIN, FINANCE | `GET /api/accounting/accounts`<br>`GET /api/accounting/accounts/{id}/ledger`<br>`GET /api/accounting/close/checklist`<br>`GET /api/accounting/close/periods`<br>`GET /api/accounting/close/tasks`<br>`GET /api/accounting/entries/{id}`<br>`GET /api/accounting/journals`<br>`GET /api/accounting/journals/{id}`<br>`GET /api/accounting/policy`<br>`GET /api/accounting/reconciliation/daily`<br>`GET /api/accounting/reconciliation/daily/export`<br>`GET /api/accounting/reconciliation/days`<br>`GET /api/accounting/statements/balance-sheet`<br>`GET /api/accounting/statements/balance-sheet/export`<br>`GET /api/accounting/statements/cash-accounts`<br>`GET /api/accounting/statements/cash-book`<br>`GET /api/accounting/statements/cash-book/export`<br>`GET /api/accounting/statements/profit-and-loss`<br>`GET /api/accounting/statements/profit-and-loss/export`<br>`GET /api/accounting/trial-balance` |
 | `banking.read` | Accounting → Bank reconciliation (V80) | FINANCE | ADMIN, FINANCE | `GET /api/banking/accounts`<br>`GET /api/banking/accounts/{id}`<br>`GET /api/banking/accounts/{id}/candidates`<br>`GET /api/banking/accounts/{id}/imports`<br>`GET /api/banking/accounts/{id}/reconciliations`<br>`GET /api/banking/accounts/{id}/statement-lines`<br>`GET /api/banking/accounts/{id}/suggestions`<br>`GET /api/banking/eligible-accounts`<br>`GET /api/banking/imports/{id}`<br>`GET /api/banking/pos-transfer-settings`<br>`GET /api/banking/pos-transfers/{id}/candidates`<br>`GET /api/banking/reconciliations/{id}`<br>`GET /api/banking/reconciliations/{id}/export` |
@@ -246,6 +246,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `sales.credit_policy.read` | Administration → Approval policies (credit) | SALES_PROCUREMENT | ADMIN | `GET /api/sales/credit-policy` |
 | `sales.read` | Sales orders | SALES_PROCUREMENT | ADMIN, PLANNER, WAREHOUSE, SALES | `GET /api/sales/orders`<br>`GET /api/sales/orders/{id}` |
 | `partners.read` | partner directory | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `GET /api/partners`<br>`GET /api/partners/{id}` |
+| `partners.messaging.read` | Partners → customer messages | CORE | ADMIN, SALES | `GET /api/partners/{id}/messaging` |
 | `lookups.partners.read` | partner pickers on order, invoice, payment and recall forms | CORE | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES, FINANCE | `GET /api/lookups/partners` |
 | `lookups.items.read` | item pickers and filters (Inventory, Quality, order and BOM editors, the till) | CORE | every role | `GET /api/lookups/items` |
 | `items.units.read` | unit conversion in order editors | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `GET /api/items/{id}/convert`<br>`GET /api/items/{id}/units` |
@@ -280,7 +281,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (410)
+## Actions (426)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -320,6 +321,15 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `admin.imports.inspect` | CORE | ADMIN | `POST /api/admin/imports/{kind}/inspect` | `ImportJobService#inspect allow()` |
 | `admin.imports.validate` | CORE | ADMIN | `POST /api/admin/imports/{kind}/validate` | `ImportService#preview allow()` |
 | `admin.industry_packages.versions.apply` | CORE | ADMIN | `POST /api/admin/industry-packages/{code}/versions/{version}/apply` | `IndustryPackageService#apply allow()` |
+| `admin.notifications.events.update` | CORE | ADMIN | `POST /api/admin/notifications/events/{event}` | `NotificationService#saveEvent allow()` |
+| `admin.notifications.opt_outs.create` | CORE | ADMIN | `POST /api/admin/notifications/opt-outs` | `NotificationService#addOptOut allow()` |
+| `admin.notifications.opt_outs.remove` | CORE | ADMIN | `POST /api/admin/notifications/opt-outs/{id}/remove` | `NotificationService#removeOptOut allow()` |
+| `admin.notifications.preview` | CORE | ADMIN | `POST /api/admin/notifications/preview` | `NotificationQuery#preview allow()` |
+| `admin.notifications.settings.update` | CORE | ADMIN | `POST /api/admin/notifications/settings` | `NotificationService#saveSettings allow()` |
+| `admin.notifications.summary.create` | CORE | ADMIN | `POST /api/admin/notifications/summary` | `NotificationService#runSummary allow()` |
+| `admin.notifications.templates.reset` | CORE | ADMIN | `POST /api/admin/notifications/templates/{event}/{format}/{language}/reset` | `NotificationService#resetTemplate allow()` |
+| `admin.notifications.templates.update` | CORE | ADMIN | `POST /api/admin/notifications/templates/{event}/{format}/{language}` | `NotificationService#saveTemplate allow()` |
+| `admin.notifications.test.create` | CORE | ADMIN | `POST /api/admin/notifications/test` | `NotificationService#test allow()` |
 | `admin.periods.close` | FINANCE | ADMIN, FINANCE | `POST /api/admin/periods/close` | `PeriodService#close allow("FINANCE")` |
 | `admin.periods.reopen` | FINANCE | ADMIN, FINANCE | `POST /api/admin/periods/reopen` | `PeriodService#reopen allow("FINANCE")` |
 | `admin.site_access.sites.update` | WAREHOUSE | ADMIN | `POST /api/admin/site-access/sites/{id}` | `SiteAccessService#updateSite allow()` |
@@ -486,6 +496,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `organization.update` | CORE | ADMIN | `POST /api/organization` | `CatalogService#organization allow()` |
 | `partners.create` | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/partners` | `CatalogService#partner allow("PLANNER", "SALES", "WAREHOUSE")` |
 | `partners.credit_limit.update` | CORE | ADMIN, FINANCE | `POST /api/partners/{id}/credit-limit` | `PartnerService#creditLimit allow("FINANCE")` |
+| `partners.messaging.create` | CORE | ADMIN, SALES | `POST /api/partners/{id}/messaging` | `NotificationService#saveCustomer allow(CUSTOMER_EDITORS)` |
 | `partners.update` | CORE | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/partners/{id}` | `PartnerService#update allow("PLANNER", "SALES", "WAREHOUSE")` |
 | `payables.debit_notes.apply` | FINANCE | ADMIN, FINANCE | `POST /api/payables/debit-notes/{id}/apply` | `PayableInvoiceService#applyDebitNote allow(FINANCE)` |
 | `payables.invoices.create` | FINANCE | ADMIN, FINANCE | `POST /api/payables/invoices` | `PayableInvoiceService#createExpense allow(FINANCE)` |
@@ -520,6 +531,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.deliveries.dispatch` | POS | ADMIN, SALES | `POST /api/pos/deliveries/{id}/dispatch` | `CodDeliveryService#dispatch allow(PosAccess.MANAGERS)` |
 | `pos.deliveries.outcomes.create` | POS | ADMIN, SALES | `POST /api/pos/deliveries/{id}/outcomes` | `CodDeliveryService#outcome allow(PosAccess.MANAGERS)` |
 | `pos.deliveries.returns.create` | POS | ADMIN, SALES | `POST /api/pos/deliveries/{id}/returns` | `CodDeliveryService#handback allow(PosAccess.MANAGERS)` |
+| `pos.offline.blocks.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/offline/blocks` | `PosOfflineService#reserve allow(PosAccess.TILL)` |
+| `pos.offline.sales.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/offline/sales` | `PosOfflineService#receive allow(PosAccess.TILL)` |
+| `pos.offline.sales.post` | POS | ADMIN, SALES | `POST /api/pos/offline/sales/{id}/post` | `PosOfflineService#post allow(PosAccess.MANAGERS)` |
+| `pos.offline.sales.resolve` | POS | ADMIN, SALES | `POST /api/pos/offline/sales/{id}/resolve` | `PosOfflineService#resolve allow(PosAccess.MANAGERS)` |
+| `pos.offline.status.update` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/offline/status` | `PosOfflineService#status allow(PosAccess.TILL)` |
 | `pos.overrides.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/overrides` | `PosOverrideService#grant allow(PosAccess.TILL)` |
 | `pos.parked.cancel` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/parked/{id}/cancel` | `PosSaleService#cancelParked allow(PosAccess.TILL)` |
 | `pos.parked.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/parked` | `PosSaleService#park allow(PosAccess.TILL)` |
@@ -543,6 +559,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.sales.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales` | `PosSaleService#complete allow(PosAccess.TILL)` |
 | `pos.sales.print` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/print` | `PosSaleService#printableSale allow(PosAccess.TILL)` |
 | `pos.sales.reprint` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/reprint` | `PosSaleService#printableSale allow(PosAccess.TILL)` |
+| `pos.sales.send_receipt.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/send-receipt` | `PosReceiptMessageService#send allow(PosAccess.TILL)` |
 | `pos.sales.void` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sales/{id}/void` | `PosReturnService#postVoid allow(PosAccess.TILL)` |
 | `pos.sessions.cash.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sessions/{id}/cash` | `PosSessionService#cash allow(PosAccess.TILL)` |
 | `pos.sessions.close` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/sessions/{id}/close` | `PosSessionService#close allow(PosAccess.TILL)` |

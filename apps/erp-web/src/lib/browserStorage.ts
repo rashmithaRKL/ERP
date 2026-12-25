@@ -16,7 +16,9 @@ import type { Session } from './api';
  *   sign-out and any other account or workspace remove it, so the sign-in page never shows another workspace's look.
  *
  * This helper opens browser storage for the app and POS till. The offline write queue uses its owner-indexed
- * IndexedDB store (`features/offline/store.ts`). `browserStorage.test.ts` checks those access points.
+ * IndexedDB store (`features/offline/store.ts`), and the V123 offline till its owner-keyed one
+ * (`features/pos/offlineTill/store.ts`: pack, receipt counter, unlock code and the sales waiting to sync, kept at
+ * sign-out until the server confirmed them). `browserStorage.test.ts` checks those access points.
  */
 
 /** One account in one workspace. */

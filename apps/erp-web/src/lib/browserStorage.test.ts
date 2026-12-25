@@ -430,8 +430,11 @@ describe('key inventory (apps/erp-web/README.md, "Browser storage")', () => {
     expect(touching(/\b(?:localStorage|sessionStorage)\b/)).toEqual(['lib/browserStorage.ts']);
   });
 
-  it('opens IndexedDB only in the offline write queue', () => {
-    expect(touching(/\bindexedDB\b/)).toEqual(['features/offline/store.ts']);
+  it('opens IndexedDB only in the offline write queue and the V123 offline till', () => {
+    expect(touching(/\bindexedDB\b/)).toEqual([
+      'features/offline/store.ts',
+      'features/pos/offlineTill/store.ts',
+    ]);
   });
 
   it('names no storage key outside the storage helper', () => {
@@ -445,7 +448,13 @@ describe('key inventory (apps/erp-web/README.md, "Browser storage")', () => {
     ]);
   });
 
-  it('writes no cookie, uses no Cache API and registers no service worker', () => {
-    expect(touching(/document\.cookie|\bcaches\.|serviceWorker/)).toEqual([]);
+  it('writes no cookie, and only the V123 app-shell worker uses the Cache API (never for API responses)', () => {
+    expect(touching(/document\.cookie/)).toEqual([]);
+    // main.tsx registers it in production builds.
+    expect(touching(/\bcaches\.|serviceWorker/)).toEqual([
+      'app/serviceWorker/register.ts',
+      'app/serviceWorker/shell.ts',
+      'main.tsx',
+    ]);
   });
 });

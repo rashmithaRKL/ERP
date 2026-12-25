@@ -6,6 +6,7 @@ import { newRequestKey } from '../../lib/idempotency';
 import { printHtml } from '../receivables/statement';
 import type { PendingReceipt, Receipt } from './api';
 import { receiptHtml } from './receipt';
+import { SendReceipt } from './SendReceipt';
 import { Money } from './shared';
 
 type Action = 'PRINT' | 'PRINTED' | 'NO_RECEIPT';
@@ -106,6 +107,7 @@ export function ReceiptRecovery({
           </>
         )}
         {error && <p role="alert">{error}</p>}
+        <SendReceipt saleId={receipt.id} online={online} />
       </div>
       <div className="dialog-footer">
         <button className="button secondary" type="button" disabled={busy} onClick={onClose}>

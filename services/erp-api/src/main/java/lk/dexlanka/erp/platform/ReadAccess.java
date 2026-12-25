@@ -123,7 +123,9 @@ public final class ReadAccess {
                     "/api/pos/pickups/*",
                     "/api/pos/customers",
                     "/api/pos/insights/*",
-                    "/api/pos/bank-transfer-methods"),
+                    "/api/pos/bank-transfer-methods",
+                    // V123: the till's offline pack (its own shift, the device's receipt block).
+                    "/api/pos/offline/pack"),
             rule(
                     POS_PAGE,
                     "Point of sale → Sessions, Receipts (cashier: own)",
@@ -132,6 +134,8 @@ public final class ReadAccess {
                     "/api/pos/sessions/*/activity",
                     "/api/pos/sales",
                     "/api/pos/sales/*",
+                    // V124: the receipt's SMS/WhatsApp messages and the channels the till may offer
+                    "/api/pos/sales/*/receipt-messages",
                     "/api/pos/returns",
                     "/api/pos/returns/*",
                     "/api/pos/export/sales",
@@ -187,6 +191,8 @@ public final class ReadAccess {
             rule(ADMINISTRATION, "Administration → Approval policies (credit)", "/api/sales/credit-policy"),
             rule(SALES_PAGE, "Sales orders", "/api/sales/**"),
             rule(union(SALES_PAGE, PURCHASING_PAGE), "partner directory", "/api/partners", "/api/partners/*"),
+            // V124: a customer's message opt-outs and language (SALES, ADMIN; enforced in NotificationQuery too).
+            rule(roles("SALES"), "Partners → customer messages", "/api/partners/*/messaging"),
             // EP-1e picker search. Partners: the customer and supplier pickers of Sales, Purchasing, Receivables
             // (Collections included), Payables and Accounting, and Traceability → Open recall (QUALITY opens recalls).
             // Items: item pickers and filters on pages every role opens (Inventory ledger, Quality, Traceability).
