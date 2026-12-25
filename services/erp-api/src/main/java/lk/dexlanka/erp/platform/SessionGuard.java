@@ -78,6 +78,12 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            // MB-2b: one-time links work for their holder whatever this browser's own sign-in is waiting for.
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/password");
 
     static final Set<String> OPEN_DURING_MFA = Set.of(
@@ -91,6 +97,11 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/mfa/verify");
 
     static final Set<String> OPEN_DURING_MFA_SETUP = Set.of(
@@ -104,6 +115,11 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/password",
             "/api/auth/mfa/setup",
             "/api/auth/mfa/enable");
@@ -124,6 +140,11 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/password",
             "/api/auth/mfa",
             "/api/auth/mfa/setup",

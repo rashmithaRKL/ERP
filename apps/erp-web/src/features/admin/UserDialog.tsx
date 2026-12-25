@@ -1,6 +1,16 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Check, Copy, KeyRound, LoaderCircle, ShieldAlert, ShieldOff, UserCheck, UserX } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  LoaderCircle,
+  LogOut,
+  ShieldAlert,
+  ShieldOff,
+  UserCheck,
+  UserX,
+} from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Overlay } from '../../components';
 import type { Row } from '../../lib/api';
@@ -9,7 +19,7 @@ import { text } from '../../lib/format';
 import { dateTime, ROLE_LABELS, ROLES } from './api';
 import { UserStatus } from './shared';
 
-type Pending = 'edit' | 'reset' | 'deactivate' | 'reactivate' | 'mfa';
+type Pending = 'edit' | 'reset' | 'deactivate' | 'reactivate' | 'mfa' | 'sessions';
 
 /**
  * One user: details, name/role edit, one-time temporary password, two-step sign-in reset (V17), deactivate/reactivate. Each action keeps its own
@@ -37,6 +47,7 @@ export function UserDialog({
     deactivate: crypto.randomUUID(),
     reactivate: crypto.randomUUID(),
     mfa: crypto.randomUUID(),
+    sessions: crypto.randomUUID(),
   });
 
   async function run(kind: Pending, url: string, body: unknown, success: string) {
@@ -289,6 +300,24 @@ export function UserDialog({
                   >
                     <ShieldOff size={13} />
                     Reset two-step sign-in
+                  </button>
+                )}
+                {Number(user.open_sessions) > 0 && (
+                  <button
+                    className="button secondary small"
+                    disabled={!!busy || !!confirm}
+                    title="End their sessions in this workspace on every device"
+                    onClick={() =>
+                      run(
+                        'sessions',
+                        `/admin/users/${user.id}/revoke-sessions`,
+                        {},
+                        'They were signed out of this workspace on every device.',
+                      )
+                    }
+                  >
+                    {busy === 'sessions' ? <LoaderCircle className="spin" size={13} /> : <LogOut size={13} />}
+                    Sign out everywhere
                   </button>
                 )}
                 <button

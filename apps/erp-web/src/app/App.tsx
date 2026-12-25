@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Empty } from '../components';
+import { ACCOUNT_LINK_PATHS } from '../features/account/account';
 import { ACTIVATE_PATH } from '../features/activation/activation';
 import { ForcePasswordChange } from '../features/admin/ForcePasswordChange';
 import { MfaChallenge, MfaSetupRequired } from '../features/admin/TwoStep';
@@ -23,6 +24,7 @@ const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
 const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 const ActivationPage = lazy(() => import('../pages/ActivationPage'));
+const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage'));
 const OfflineTillApp = lazy(() =>
   import('../pages/PosPage').then((page) => ({ default: page.OfflineTillApp })),
 );
@@ -45,8 +47,11 @@ function OpeningWorkspace() {
 export default function App() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  // V97: the public activation link works with or without a session, and opening it must not start one.
-  const activating = useLocation().pathname === ACTIVATE_PATH;
+  // V97: the public activation link works with or without a session, and opening it must not start one. V129: so do
+  // the password reset, e-mail confirmation and invitation links.
+  const pathname = useLocation().pathname;
+  const linkPage = ACCOUNT_LINK_PATHS.includes(pathname);
+  const activating = pathname === ACTIVATE_PATH || linkPage;
   const [dark, setDark] = useState(() => readDevice('theme') === 'dark');
   const [switching, setSwitching] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -145,7 +150,7 @@ export default function App() {
     return (
       <PageErrorBoundary>
         <Suspense fallback={<OpeningWorkspace />}>
-          <ActivationPage />
+          {linkPage ? <AccountLinkPage /> : <ActivationPage />}
         </Suspense>
       </PageErrorBoundary>
     );

@@ -124,7 +124,7 @@ public class Invitations {
                             row.get("email").toString(),
                             (String) row.get("name"),
                             row.get("role").toString(),
-                            row.get("company_id").toString()),
+                            row.get("default_company_id").toString()),
                     issued);
         });
         return withLink(stored, issued[0]);
@@ -157,12 +157,12 @@ public class Invitations {
     }
 
     private static final String VIEW = """
-            SELECT i.id,i.email,i.name,i.role,i.company_id,c.code AS company_code,c.name AS company_name,i.delivery,
+            SELECT i.id,i.email,i.name,i.role,i.default_company_id AS company_id,c.code AS company_code,c.name AS company_name,i.delivery,
                    i.created_at,i.expires_at,i.accepted_at,i.revoked_at,u.name AS invited_by,
                    CASE WHEN i.accepted_at IS NOT NULL THEN 'ACCEPTED' WHEN i.revoked_at IS NOT NULL THEN 'REVOKED'
                         WHEN i.expires_at<=now() THEN 'EXPIRED' ELSE 'OPEN' END AS status
             FROM user_invitations i
-            JOIN companies c ON c.tenant_id=i.tenant_id AND c.id=i.company_id
+            JOIN companies c ON c.tenant_id=i.tenant_id AND c.id=i.default_company_id
             JOIN users u ON u.tenant_id=i.tenant_id AND u.id=i.invited_by""";
 
     private Map<String, Object> view(Actor a, String id) {
@@ -207,7 +207,7 @@ public class Invitations {
         }
         s.db().update(
                         """
-                        INSERT INTO user_invitations(id,tenant_id,email,name,role,company_id,token_hash,delivery,invited_by,
+                        INSERT INTO user_invitations(id,tenant_id,email,name,role,default_company_id,token_hash,delivery,invited_by,
                             created_at,expires_at)
                         VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                         id,
@@ -273,11 +273,14 @@ public class Invitations {
         out.put("existingAccount", person != null);
         out.put(
                 "signedInAsInvitee",
-                person != null && signedInAs(auth, person.get("id").toString()));
+                person != null && signedInAs(auth, req, person.get("id").toString()));
         return out;
     }
 
-    private boolean signedInAs(Authentication auth, String person) {
+    /** Fully signed in as {@code person}: the password and, when due, the two-step code. */
+    private boolean signedInAs(Authentication auth, HttpServletRequest req, String person) {
+        var session = req.getSession(false);
+        if (session != null && session.getAttribute(MfaService.PENDING) != null) return false;
         return auth != null && auth.getPrincipal() instanceof ErpUser u && person.equals(persons.personOf(u.actor()));
     }
 
@@ -290,7 +293,7 @@ public class Invitations {
             var found = find(c.token(), true);
             if (found == null) return null;
             String workspace = found.workspace();
-            return TenantContext.call(workspace, () -> acceptIn(found, c, auth));
+            return TenantContext.call(workspace, () -> acceptIn(found, c, auth, req));
         });
         if (accepted == null) throw refuse(req);
         var principal = accepted.principal();
@@ -298,6 +301,15 @@ public class Invitations {
             AuthController.signIn(principal, req, res);
             sessions.moved(req.getSession(), principal);
             persons.used(accepted.person(), principal.actor().tenant(), false);
+            // The request started in the old workspace's company; the audit row belongs to the new one.
+            String company = CompanyContext.current();
+            CompanyContext.set(principal.actor().company());
+            try {
+                tx.executeWithoutResult(status -> audit(
+                        principal, principal.actor().email(), principal.actor().role(), true));
+            } finally {
+                CompanyContext.set(company);
+            }
         } else {
             sessions.end(req.getSession(false), "SIGNED_OUT");
             AuthController.signIn(principal, req, res);
@@ -319,19 +331,20 @@ public class Invitations {
         return out;
     }
 
-    private Accepted acceptIn(Found found, AccountCommands.AcceptInvitation c, Authentication auth) {
+    private Accepted acceptIn(
+            Found found, AccountCommands.AcceptInvitation c, Authentication auth, HttpServletRequest req) {
         var r = found.row();
         String workspace = found.workspace();
         String email = r.get("email").toString();
         String role = r.get("role").toString();
-        String company = r.get("company_id").toString();
+        String company = r.get("default_company_id").toString();
         String userId = Store.id();
         var person = persons.byEmail(email);
         boolean existing = person != null;
         String personId;
         if (existing) {
             personId = person.get("id").toString();
-            if (!signedInAs(auth, personId)) {
+            if (!signedInAs(auth, req, personId)) {
                 var problem = ProblemDetail.forStatusAndDetail(
                         HttpStatus.CONFLICT,
                         "This address already has a sign-in. Sign in as " + email
@@ -381,14 +394,19 @@ public class Invitations {
                         workspace,
                         r.get("id"));
         var principal = persons.principal(workspace, userId, persons.person(personId));
+        // A signed-in person still acts in their old workspace here: audited once the session has moved (accept()).
+        if (!existing) audit(principal, email, role, false);
+        return new Accepted(principal, personId, existing);
+    }
+
+    private void audit(ErpUser principal, String email, String role, boolean existing) {
         s.audit(
                 principal.actor(),
                 "USER_INVITATION_ACCEPTED",
                 email,
                 "Joined as " + role + (existing ? " with an existing sign-in" : ""),
                 "USER",
-                userId);
-        return new Accepted(principal, personId, existing);
+                principal.actor().id());
     }
 
     private RuntimeException refuse(HttpServletRequest req) {

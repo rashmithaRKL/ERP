@@ -259,7 +259,7 @@ CREATE TABLE user_invitations (
     email text NOT NULL CHECK (length(btrim(email)) BETWEEN 3 AND 320),
     name text CHECK (name IS NULL OR length(name) <= 160),
     role text NOT NULL,
-    company_id text NOT NULL,
+    default_company_id text NOT NULL,
     token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
     -- EMAIL: the link went to the address (accepting proves the mailbox); LINK: the administrator handed it over.
     delivery text NOT NULL CHECK (delivery IN ('EMAIL', 'LINK')),
@@ -270,7 +270,7 @@ CREATE TABLE user_invitations (
     accepted_user_id text,
     revoked_at timestamptz,
     UNIQUE (tenant_id, id),
-    FOREIGN KEY (tenant_id, company_id) REFERENCES companies(tenant_id, id),
+    FOREIGN KEY (tenant_id, default_company_id) REFERENCES companies(tenant_id, id),
     FOREIGN KEY (tenant_id, invited_by) REFERENCES users(tenant_id, id),
     FOREIGN KEY (tenant_id, accepted_user_id) REFERENCES users(tenant_id, id),
     CONSTRAINT user_invitations_expiry CHECK (expires_at > created_at),
@@ -299,7 +299,7 @@ BEGIN
   END IF;
   IF NEW.id IS DISTINCT FROM OLD.id OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
      OR NEW.email IS DISTINCT FROM OLD.email OR NEW.role IS DISTINCT FROM OLD.role
-     OR NEW.company_id IS DISTINCT FROM OLD.company_id OR NEW.token_hash IS DISTINCT FROM OLD.token_hash
+     OR NEW.default_company_id IS DISTINCT FROM OLD.default_company_id OR NEW.token_hash IS DISTINCT FROM OLD.token_hash
      OR NEW.invited_by IS DISTINCT FROM OLD.invited_by OR NEW.created_at IS DISTINCT FROM OLD.created_at
      OR NEW.expires_at IS DISTINCT FROM OLD.expires_at OR NEW.delivery IS DISTINCT FROM OLD.delivery
      OR NEW.name IS DISTINCT FROM OLD.name
