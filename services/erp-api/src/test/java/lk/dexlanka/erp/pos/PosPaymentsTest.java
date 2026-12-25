@@ -451,7 +451,10 @@ class PosPaymentsTest extends PosTestSupport {
         ok(admin, "/api/payments/settings", lankaqr);
 
         var config = get(cashier, "/api/pos/lankaqr?sessionId=" + session);
-        assertThat(config).containsEntry("enabled", true).containsEntry("method_id", qr);
+        assertThat(config)
+                .containsEntry("enabled", true)
+                .containsEntry("method_id", qr)
+                .containsEntry("online_links", false);
         String reference = str(
                 list(get(cashier, "/api/pos/bank-transfer-methods?sessionId=" + session), "items")
                         .getFirst(),

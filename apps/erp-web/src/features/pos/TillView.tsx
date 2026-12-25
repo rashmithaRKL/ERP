@@ -1132,6 +1132,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           pending={busy}
           error={error}
           transferMethods={transferMethods.data?.items}
+          lankaqrSession={maySell ? sessionId : undefined}
           onClose={() => {
             setPaying(false);
             if (collecting) {

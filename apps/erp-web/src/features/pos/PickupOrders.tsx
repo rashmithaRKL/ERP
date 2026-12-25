@@ -20,6 +20,8 @@ import type { CakePickup, PickupSelection } from './cakeOrders';
 import { PartialCollection } from './PartialCollection';
 import { posCents } from './money';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
+import { PaymentLinkButton } from '../payments/shared';
+import { useOnlineLinks } from '../payments/api';
 import './pos-cakes.css';
 
 export type SavedPickup = {
@@ -224,6 +226,7 @@ export function PickupOrders({
   const codEnabled = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
   // V116: SALES and ADMIN book cash-on-delivery; cashiers collect at the counter only.
   const canDeliver = codEnabled && can(...MANAGERS);
+  const payLinks = useOnlineLinks(can(...TILL_ROLES));
   const [delivering, setDelivering] = useState<Row | null>(null);
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
@@ -423,6 +426,15 @@ export function PickupOrders({
                       >
                         Deliver (COD)
                       </button>
+                    )}
+                    {/* V127: a PayHere link for the deposit (the whole total for a cash-on-delivery order). */}
+                    {payLinks && serverCents(order.advance_amount) === 0n && (
+                      <PaymentLinkButton
+                        kind="deposit"
+                        id={text(order.id)}
+                        label={order.cod_delivery_id ? 'Pay online' : 'Pay deposit online'}
+                        disabled={!online}
+                      />
                     )}
                   </div>
                 )}

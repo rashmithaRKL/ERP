@@ -35,6 +35,8 @@ describe('POS workspace tabs per role', () => {
       'pickup-monitor',
       'cake-calendar',
       'bank-transfers',
+      'online-payments',
+      'card-settlements',
       'prices',
       'setup',
       'reports',
@@ -44,7 +46,16 @@ describe('POS workspace tabs per role', () => {
   });
 
   it('gives finance receipts and the back office but nothing that needs the till', () => {
-    expect(keys('FINANCE')).toEqual(['receipts', 'sessions', 'bank-transfers', 'prices', 'setup', 'reports']);
+    expect(keys('FINANCE')).toEqual([
+      'receipts',
+      'sessions',
+      'bank-transfers',
+      'online-payments',
+      'card-settlements',
+      'prices',
+      'setup',
+      'reports',
+    ]);
   });
 
   it('gives other roles nothing', () => {

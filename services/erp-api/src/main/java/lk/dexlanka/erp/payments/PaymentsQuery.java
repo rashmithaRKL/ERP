@@ -34,11 +34,13 @@ public class PaymentsQuery {
     private final Store s;
     private final PaymentSettings settings;
     private final PaymentIntents intents;
+    private final PayHere payhere;
 
-    PaymentsQuery(Store s, PaymentSettings settings, PaymentIntents intents) {
+    PaymentsQuery(Store s, PaymentSettings settings, PaymentIntents intents, PayHere payhere) {
         this.s = s;
         this.settings = settings;
         this.intents = intents;
+        this.payhere = payhere;
     }
 
     @Transactional(readOnly = true)
@@ -172,6 +174,8 @@ public class PaymentsQuery {
         var out = new LinkedHashMap<String, Object>();
         boolean enabled = Boolean.TRUE.equals(row.get("lankaqr_enabled"));
         out.put("enabled", enabled);
+        // Whether the till offers "Pay deposit online" (links on and the provider configured).
+        out.put("online_links", Boolean.TRUE.equals(row.get("online_enabled")) && payhere.configured());
         if (!enabled) return out;
         out.put("method_id", row.get("lankaqr_method_id"));
         out.put("static_only", Boolean.TRUE.equals(row.get("lankaqr_static_only")));
