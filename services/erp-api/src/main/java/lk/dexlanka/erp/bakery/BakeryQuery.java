@@ -129,6 +129,7 @@ public class BakeryQuery {
         require(!start.isAfter(end) && !start.isBefore(end.minusDays(92)), "Choose up to 93 days");
         var plans = new ArrayList<Map<String, Object>>();
         BigDecimal leftoverCost = BigDecimal.ZERO;
+        BigDecimal wasteCost = BigDecimal.ZERO;
         BigDecimal accuracy = BigDecimal.ZERO;
         int measured = 0;
         for (var r : s.list("""
@@ -138,6 +139,7 @@ public class BakeryQuery {
             var plan = planner.plan(a.tenant(), str(r, "id"));
             plans.add(plan);
             leftoverCost = leftoverCost.add(dec(plan.get("leftover_cost_total")));
+            wasteCost = wasteCost.add(dec(plan.get("waste_cost_total")));
             if (plan.get("accuracy_pct") != null) {
                 accuracy = accuracy.add(dec(plan.get("accuracy_pct")));
                 measured++;
@@ -149,6 +151,7 @@ public class BakeryQuery {
         out.put("plans", plans);
         out.put("days", plans.size());
         out.put("leftover_cost", leftoverCost.setScale(2, RoundingMode.HALF_UP));
+        out.put("waste_cost", wasteCost.setScale(2, RoundingMode.HALF_UP));
         out.put(
                 "accuracy_pct",
                 measured == 0 ? null : accuracy.divide(BigDecimal.valueOf(measured), 1, RoundingMode.HALF_UP));

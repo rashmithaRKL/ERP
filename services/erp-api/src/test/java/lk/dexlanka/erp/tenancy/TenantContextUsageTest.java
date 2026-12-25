@@ -45,6 +45,7 @@ class TenantContextUsageTest {
             Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
             Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the Choice Of Collection workspace"),
             Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the Choice Of Collection bake plan and recipes"),
+            Map.entry("waste/WasteDemoSeed.java", "demo seed: the Choice Of Collection waste book and markdowns"),
             Map.entry("pos/ShopServerEdgeService.java", "V126 shop server: the workspace its credential or code names"),
             Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the Choice Of Collection workspace"),
             Map.entry("pos/CakeRBakersPaymentsDemoSeed.java", "demo seed: the Choice Of Collection workspace"),

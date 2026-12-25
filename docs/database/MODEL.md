@@ -1781,3 +1781,27 @@ other `pos_*` tables. No `/api/state` key (range 12900–12999 unused). Demo see
 `PAYMENT_LINK_RENEWED`, `PAYMENT_LINK_CANCELLED`, `PAYMENT_PENDING`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`,
 `PAYMENT_NOTIFICATION_REJECTED`, `PAYMENT_CHARGEBACK`, `PAYMENT_REFUND_RECORDED`, `PAYMENT_PAYOUT_RECORDED`,
 `POS_CARD_SETTLEMENT_RECORDED`.
+
+## Waste and expiry control (`V128__waste_expiry_control.sql`, Phase C9)
+
+Every table carries `tenant_id`, composite foreign keys, a `tenant_id`-led index and the V120 `tenant_isolation`
+policy (ENABLE + FORCE). Waste records, their lines and the expiry alerts are company-owned (MB-28a: `company_id`,
+`company_fill` trigger from the record or the lot, reads through `in_company`); settings and markdown rules are
+workspace-level like the price book, and `pos_markdown_lines` like the till sales they belong to.
+
+| Table | Purpose and rules |
+|---|---|
+| `waste_settings` | One row per workspace (`PRIMARY KEY tenant_id`, absent = defaults): the shop `warehouse_id` (else the bake warehouse, else the first register's), `expiry_days` 0–365 (7), `heavy_waste_pct` (15: a day whose waste reached this share of what was made is not lifted as a sell-out by the bake plan), `suggest_at` (17:00) and `suggest_margin_pct` (20) for the markdown hints. |
+| `waste_expiry_days` | A product category's own expiry alert window (`PRIMARY KEY (tenant_id, category_id)`); sub-categories inherit the nearest. |
+| `markdown_rules` | `kind` `EVENING` (from `starts_at`, until `ends_at` or the end of the day) or `DAY_OLD` (`extra_days` 1–3 more days for carried-over stock, optional window); one product (`item_id`) or one category (`category_id`), `percent` (0, 90], `active`, `version`. One active rule of a kind per product or category (`markdown_rules_one_active`); a product's own rule beats its category's, the nearest category its parents. |
+| `waste_records` | Company-owned. `number` `WS-…` (`LEFTOVERS`: the leftovers screen, stock and journal posted) or `WSH-…` (`IMPORTED` paper waste book, one per day, nothing posted); `business_date`, `warehouse_id`, `notes`, totals `waste_quantity`, `waste_value`, `markdown_quantity`, `kept_quantity`. |
+| `waste_record_lines` | Company-owned (filled from the record). `action` `WASTE` (with `reason` `EXPIRED`/`DAMAGED`/`QUALITY`/`STAFF_MEAL`/`DONATED`/`RETURNED`, `unit_cost`, `value`), `MARKDOWN` (`rule_id`, `markdown_pct`, `sellable_until`) or `KEEP` (`sellable_until`); `last_day` the lot's last sellable day before. A lot is carried over (MARKDOWN or KEEP) once (`waste_record_lines_one_carry_over`). |
+| `pos_markdown_lines` | One row per till sale line a markdown priced (`PRIMARY KEY (tenant_id, sale_id, line_no)`): `kind` `EVENING`/`DAY_OLD`/`BOTH`, the rules, `evening_quantity`, `day_old_quantity` (base units), `label` and `discount_amount` (already inside the line's discount). |
+| `stock_expiry_alerts` | Company-owned (filled from the lot). One alert per lot and expiry date (`UNIQUE (tenant_id, lot_id, expiry_date)`): `quantity`, `value`, `alert_days`, `status` `OPEN` → `CLEARED` (lot empty, expired or its date moved). |
+
+Ledger reason `WASTE`; journal Dr `WASTE_EXPENSE` (new system account, seeded by `seed_waste_accounts` and the trigger
+`tenant_waste_accounts`) / Cr the inventory account, reference = the record number (see `services/erp-api/README.md`).
+A carry-over moves the lot's `expiry_date`. Partial index `lots_tenant_expiry` on `lots (tenant_id, expiry_date)` for
+the expiry scan. State key `waste` (13000). Background job `WASTE_EXPIRY_SCAN` (07:00 daily per workspace, booked by
+the settings and the scan). Outbox consumer `NOTIFICATIONS_STOCK_EXPIRY` (`STOCK_EXPIRING` → the owner's message).
+Audit `WASTE_RECORDED`, `WASTE_HISTORY_IMPORTED`, `MARKDOWN_RULE_SAVED`, `WASTE_SETTINGS_SAVED` and `STOCK_EXPIRING`.

@@ -63,6 +63,27 @@
       "ta": { "body": "{{shop}} ரசீது {{receipt}} ({{date}}): {{lines}}. மொத்தம் ரூ. {{total}}, செலுத்தியது ரூ. {{paid}}, மீதி ரூ. {{change}}. நன்றி!" }
     }
   },
+  "STOCK_EXPIRING": {
+    "TEXT": {
+      "en": { "body": "{{shop}} {{date}}: {{lots}} stock lots worth Rs. {{value}} expire soon ({{products}}). Sell them first, mark them down or move them before they go to waste." },
+      "si": { "body": "{{shop}} {{date}}: රු. {{value}} ක් වටිනා තොග කාණ්ඩ {{lots}} ක් ඉක්මනින් කල් ඉකුත් වේ ({{products}}). නාස්ති වීමට පෙර ඒවා මුලින්ම විකුණන්න, මිල අඩු කරන්න හෝ වෙනත් තැනකට ගෙන යන්න." },
+      "ta": { "body": "{{shop}} {{date}}: ரூ. {{value}} மதிப்புள்ள {{lots}} சரக்குத் தொகுதிகள் விரைவில் காலாவதியாகின்றன ({{products}}). வீணாவதற்கு முன் அவற்றை முதலில் விற்கவும், விலை குறைக்கவும் அல்லது இடம் மாற்றவும்." }
+    },
+    "EMAIL": {
+      "en": {
+        "subject": "{{shop}}: Rs. {{value}} of stock expires soon",
+        "body": "Stock expiring soon, as of {{date}}\n\nLots inside their expiry alert window: {{lots}}\nValue at cost: Rs. {{value}}\nProducts: {{products}}\n\nSell these first, mark them down or move them to another shop before they go to waste. Inventory -> Waste and expiry -> Expiring shows every lot and its date.\n\n{{shop}} - sent by DexLanka ERP"
+      },
+      "si": {
+        "subject": "{{shop}}: රු. {{value}} ක තොග ඉක්මනින් කල් ඉකුත් වේ",
+        "body": "{{date}} දිනට ඉක්මනින් කල් ඉකුත් වන තොග\n\nකල් ඉකුත් වීමේ අනතුරු ඇඟවීමේ කාලය තුළ ඇති කාණ්ඩ: {{lots}}\nපිරිවැය අනුව වටිනාකම: රු. {{value}}\nභාණ්ඩ: {{products}}\n\nනාස්ති වීමට පෙර මේවා මුලින්ම විකුණන්න, මිල අඩු කරන්න හෝ වෙනත් සාප්පුවකට ගෙන යන්න.\n\n{{shop}} - DexLanka ERP මගින් එවන ලදී"
+      },
+      "ta": {
+        "subject": "{{shop}}: ரூ. {{value}} மதிப்புள்ள சரக்கு விரைவில் காலாவதியாகிறது",
+        "body": "{{date}} நிலவரப்படி விரைவில் காலாவதியாகும் சரக்கு\n\nகாலாவதி எச்சரிக்கைக் காலத்திலுள்ள தொகுதிகள்: {{lots}}\nசெலவு அடிப்படையிலான மதிப்பு: ரூ. {{value}}\nபொருட்கள்: {{products}}\n\nவீணாவதற்கு முன் இவற்றை முதலில் விற்கவும், விலை குறைக்கவும் அல்லது வேறு கடைக்கு மாற்றவும்.\n\n{{shop}} - DexLanka ERP மூலம் அனுப்பப்பட்டது"
+      }
+    }
+  },
   "OWNER_DAILY_SUMMARY": {
     "TEXT": {
       "en": { "body": "{{shop}} {{date}}: sales Rs. {{sales}} ({{receipts}} receipts), cash difference Rs. {{cash_difference}}, low stock {{low_stock}}, cakes tomorrow {{cakes_tomorrow}}, pending transfers {{pending_transfers}} (Rs. {{pending_amount}})." },

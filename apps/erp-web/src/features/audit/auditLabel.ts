@@ -581,6 +581,12 @@ const LABELS: Record<string, string> = {
   MARGINS_RECOMPUTED: 'Recipe margins recomputed',
   MARGIN_ALERT_RAISED: 'Margin fell below target',
   MARGIN_ALERT_RESOLVED: 'Margin back on target',
+  // V128 waste and expiry control.
+  WASTE_RECORDED: 'Leftovers recorded',
+  WASTE_HISTORY_IMPORTED: 'Earlier waste book imported',
+  MARKDOWN_RULE_SAVED: 'Markdown rule saved',
+  WASTE_SETTINGS_SAVED: 'Waste and expiry settings saved',
+  STOCK_EXPIRING: 'Stock expiring soon',
 };
 
 /** Fallback: a trailing bare verb (e.g. the `CANCEL` in `PO_CANCEL`) is shown in the past tense. */

@@ -32,12 +32,12 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 843 |
-| permissions | 626 |
-| read | 66 |
-| action | 441 |
-| state | 50 |
-| page | 28 |
+| endpoints | 858 |
+| permissions | 635 |
+| read | 67 |
+| action | 447 |
+| state | 51 |
+| page | 29 |
 | field | 4 |
 | approval | 7 |
 | platform | 30 |
@@ -46,15 +46,15 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 66 | 441 | 50 | 28 | 4 | 7 | 0 |
-| PLANNER | 44 | 174 | 31 | 25 | 4 | 3 | 0 |
+| ADMIN | 67 | 447 | 51 | 29 | 4 | 7 | 0 |
+| PLANNER | 45 | 174 | 32 | 26 | 4 | 3 | 0 |
 | WAREHOUSE | 31 | 63 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 17 | 32 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 48 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 33 | 91 | 26 | 14 | 1 | 0 | 0 |
+| SALES | 34 | 93 | 27 | 15 | 1 | 0 | 0 |
 | VIEWER | 20 | 19 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 18 | 29 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 40 | 147 | 36 | 16 | 4 | 4 | 0 |
+| FINANCE | 41 | 147 | 37 | 17 | 4 | 4 | 0 |
 | HR | 18 | 38 | 19 | 9 | 0 | 0 | 0 |
 | CASHIER | 8 | 45 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
@@ -86,7 +86,7 @@ them again.
 | `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | Every role cancels its own leave request; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 | `POST /api/workforce/timesheets/submit` | WorkforceController#submit | Every role submits its own timesheet; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 
-### Reads a service narrows below its `ReadAccess` rule (7)
+### Reads a service narrows below its `ReadAccess` rule (9)
 
 A service check below the read rule. With a condition, only the requests that meet it are narrowed;
 the rest answer the rule's roles.
@@ -100,12 +100,14 @@ the rest answer the rule's roles.
 | `GET /api/pos/pickups/production` | ADMIN, SALES | every request |
 | `GET /api/serials/pending-lots` | ADMIN, PLANNER, WAREHOUSE, QUALITY, SALES | every request |
 | `GET /api/telemetry/observations` | ADMIN | `machineId == null` |
+| `GET /api/waste/leftovers` | ADMIN, SALES | every request |
+| `GET /api/waste/suggestions` | ADMIN, SALES | every request |
 
 ### Unresolved checks and page mismatches
 
 Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The test keeps both at zero.
 
-## Pages (web navigation) (28)
+## Pages (web navigation) (29)
 
 | Permission | Page | Roles | Page action |
 |---|---|---|---|
@@ -134,6 +136,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `page.pos.open` | `/pos` | ADMIN, SALES, FINANCE, CASHIER |  |
 | `page.bake_plan.open` | `/bake-plan` | ADMIN, PLANNER, SALES |  |
 | `page.margins.open` | `/margins` | ADMIN, PLANNER, SALES, FINANCE |  |
+| `page.waste.open` | `/waste` | ADMIN, PLANNER, SALES, FINANCE |  |
 | `page.payables.open` | `/payables` | ADMIN, PLANNER, WAREHOUSE, FINANCE |  |
 | `page.workforce.open` | `/workforce` | every role but CASHIER |  |
 | `page.settings.open` | `/settings` | every role but CASHIER |  |
@@ -159,7 +162,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (50)
+## Workspace snapshot sections (`/api/state`) (51)
 
 | Permission | Module | Roles |
 |---|---|---|
@@ -211,10 +214,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.tax_compliance.read` | FINANCE | ADMIN, FINANCE |
 | `state.trend.read` | MANUFACTURING | every role but CASHIER |
 | `state.warehouses.read` | CORE | every role but CASHIER |
+| `state.waste.read` | INVENTORY | ADMIN, PLANNER, SALES, FINANCE |
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (66)
+## Reads (`ReadAccess` rules) (67)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -277,6 +281,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `costing.read` | Standard costs & variances | MANUFACTURING | ADMIN, PLANNER, VIEWER, FINANCE | `GET /api/costing/items`<br>`GET /api/costing/proposal`<br>`GET /api/costing/standards`<br>`GET /api/costing/standards/{id}`<br>`GET /api/costing/variances/orders`<br>`GET /api/costing/variances/orders/export`<br>`GET /api/costing/variances/orders/{id}`<br>`GET /api/costing/variances/rollup`<br>`GET /api/costing/work-centers` |
 | `bakery.margins.read` | Margins (V125) | INVENTORY | ADMIN, PLANNER, SALES, FINANCE | `GET /api/bakery/margins`<br>`GET /api/bakery/margins/what-if`<br>`GET /api/bakery/recipes`<br>`GET /api/bakery/settings` |
 | `bakery.read` | Bake plan (V125) | INVENTORY | ADMIN, PLANNER, SALES | `GET /api/bakery/calendar`<br>`GET /api/bakery/plan`<br>`GET /api/bakery/plan/needs`<br>`GET /api/bakery/results` |
+| `waste.read` | Waste and expiry (V128) | INVENTORY | ADMIN, PLANNER, SALES, FINANCE | `GET /api/waste/expiry`<br>`GET /api/waste/leftovers` (ADMIN, SALES)<br>`GET /api/waste/markdowns`<br>`GET /api/waste/records`<br>`GET /api/waste/records/{id}`<br>`GET /api/waste/report`<br>`GET /api/waste/report/export`<br>`GET /api/waste/settings`<br>`GET /api/waste/suggestions` (ADMIN, SALES) |
 | `workforce.timesheets.read` | Workforce → Timesheets (supervisors) | WORKFORCE | ADMIN, PLANNER, HR | `GET /api/workforce/timesheets`<br>`GET /api/workforce/timesheets/awaiting` |
 | `workforce.linkable_users.read` | Workforce → Employees (link a user account) | WORKFORCE | ADMIN, HR | `GET /api/workforce/linkable-users` |
 | `workforce.rates.read` | Workforce → Labour rates, Labour cost | WORKFORCE | ADMIN, FINANCE | `GET /api/workforce/labour-cost`<br>`GET /api/workforce/rates` |
@@ -285,7 +290,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (441)
+## Actions (447)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -705,6 +710,12 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `units.create` | CORE | ADMIN, PLANNER | `POST /api/units` | `UnitService#create allow("PLANNER")` |
 | `units.update` | CORE | ADMIN, PLANNER | `POST /api/units/{code}` | `UnitService#update allow("PLANNER")` |
 | `users.create` | CORE | ADMIN | `POST /api/users` | `CatalogService#user allow()` |
+| `waste.expiry.scan.create` | INVENTORY | ADMIN, SALES | `POST /api/waste/expiry/scan` | `WasteService#scan allow(WasteQuery.SHOP)` |
+| `waste.history.create` | INVENTORY | ADMIN | `POST /api/waste/history` | `WasteService#history allow()` |
+| `waste.leftovers.create` | INVENTORY | ADMIN, SALES | `POST /api/waste/leftovers` | `WasteService#leftovers allow(WasteQuery.SHOP)` |
+| `waste.markdowns.create` | INVENTORY | ADMIN | `POST /api/waste/markdowns` | `WasteService#createRule allow()` |
+| `waste.markdowns.update` | INVENTORY | ADMIN | `POST /api/waste/markdowns/{id}` | `WasteService#updateRule allow()` |
+| `waste.settings.update` | INVENTORY | ADMIN | `POST /api/waste/settings` | `WasteService#saveSettings allow()` |
 | `workforce.attendance.clock_in` | WORKFORCE | every role | `POST /api/workforce/attendance/clock-in` | *(none)* |
 | `workforce.attendance.clock_out` | WORKFORCE | every role | `POST /api/workforce/attendance/{id}/clock-out` | *(none)* |
 | `workforce.attendance.correct` | WORKFORCE | ADMIN, PLANNER, HR | `POST /api/workforce/attendance/{id}/correct` | `AttendanceService#correct allow(WorkforceRules.SUPERVISORS)` |

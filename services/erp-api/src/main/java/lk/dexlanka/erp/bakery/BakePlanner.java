@@ -100,6 +100,7 @@ class BakePlanner {
                     tenant,
                     join(days))) calendar.put(((java.sql.Date) r.get("day")).toLocalDate(), dec(r.get("multiplier")));
         var soldOut = soldOut(tenant, warehouse, days);
+        var heavyWaste = heavyWaste(tenant, warehouse, days, sales);
         var orders = orders(tenant, warehouse, date);
         var onHand = onHand(tenant, warehouse, date);
         var dayEntry = calendar(tenant, date);
@@ -118,7 +119,8 @@ class BakePlanner {
                         d,
                         sales.getOrDefault(item + "|" + d, BigDecimal.ZERO),
                         calendar.getOrDefault(d, BigDecimal.ONE),
-                        soldOut.contains(item + "|" + d)));
+                        soldOut.contains(item + "|" + d),
+                        heavyWaste.contains(item + "|" + d)));
             }
             boolean stocked = ItemTypes.stocked(p.get("type"));
             var suggestion = DailyDemandForecaster.suggest(
@@ -218,6 +220,52 @@ class BakePlanner {
                 JOIN bake_plans p ON p.tenant_id=l.tenant_id AND in_company(p.company_id) AND p.id=l.plan_id
                 WHERE l.tenant_id=? AND in_company(l.company_id) AND p.warehouse_id=? AND p.status<>'CANCELLED' AND l.sold_out
                   AND p.plan_date=ANY(string_to_array(?,',')::date[])""", tenant, warehouse, join(days))) out.add(key(r));
+        return out;
+    }
+
+    /**
+     * V128: what the leftovers screen (and imported waste books) wasted at the warehouse per {@code item|date}: base
+     * quantity and cost.
+     */
+    Map<String, BigDecimal[]> waste(String tenant, String warehouse, List<LocalDate> days) {
+        var out = new HashMap<String, BigDecimal[]>();
+        if (days.isEmpty()) return out;
+        for (var r : s.list("""
+                SELECT l.item_id,w.business_date AS day,SUM(l.quantity) AS q,SUM(l.value) AS v FROM waste_record_lines l
+                JOIN waste_records w ON w.tenant_id=l.tenant_id AND in_company(w.company_id) AND w.id=l.record_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND l.action='WASTE' AND w.warehouse_id=?
+                  AND w.business_date=ANY(string_to_array(?,',')::date[])
+                GROUP BY l.item_id,w.business_date""", tenant, warehouse, join(days)))
+            out.put(key(r), new BigDecimal[] {dec(r.get("q")), dec(r.get("v"))});
+        return out;
+    }
+
+    /**
+     * V128: {@code item|date} whose waste reached the heavy-waste share (waste settings, 15 % by default) of what was
+     * made: the plan's baked (else planned) quantity, else what sold plus what was wasted.
+     */
+    private java.util.Set<String> heavyWaste(
+            String tenant, String warehouse, List<LocalDate> days, Map<String, BigDecimal> sales) {
+        var waste = waste(tenant, warehouse, days);
+        if (waste.isEmpty()) return java.util.Set.of();
+        var settings = s.list("SELECT heavy_waste_pct FROM waste_settings WHERE tenant_id=?", tenant);
+        BigDecimal pct = settings.isEmpty()
+                ? BigDecimal.valueOf(15)
+                : dec(settings.getFirst().get("heavy_waste_pct"));
+        var made = new HashMap<String, BigDecimal>();
+        for (var r : s.list("""
+                SELECT l.item_id,p.plan_date AS day,COALESCE(l.baked_quantity,l.planned_quantity) AS q FROM bake_plan_lines l
+                JOIN bake_plans p ON p.tenant_id=l.tenant_id AND in_company(p.company_id) AND p.id=l.plan_id
+                WHERE l.tenant_id=? AND in_company(l.company_id) AND p.warehouse_id=? AND p.status<>'CANCELLED'
+                  AND p.plan_date=ANY(string_to_array(?,',')::date[])""", tenant, warehouse, join(days))) made.merge(key(r), dec(r.get("q")), BigDecimal::add);
+        var out = new java.util.HashSet<String>();
+        waste.forEach((k, w) -> {
+            BigDecimal base = made.getOrDefault(k, BigDecimal.ZERO);
+            if (base.signum() <= 0)
+                base = sales.getOrDefault(k, BigDecimal.ZERO).add(w[0]);
+            if (base.signum() > 0 && w[0].multiply(BigDecimal.valueOf(100)).compareTo(pct.multiply(base)) >= 0)
+                out.add(k);
+        });
         return out;
     }
 
@@ -353,11 +401,13 @@ class BakePlanner {
     /**
      * After the day: per product of the plan, what sold that day at the warehouse (every till sale, cake orders
      * included) and what was left of what was made (baked, else planned), valued at the bake's cost when it was recorded
-     * here, else at today's recipe cost. Sold out: nothing left and sales reached what was made.
+     * here, else at today's recipe cost. Sold out: nothing left, sales reached what was made and (V128) nothing was
+     * wasted (day-old units sold at a markdown count as sales of the day, so sales alone can overstate a sell-out).
      */
     Map<String, Map<String, Object>> outcome(String tenant, Map<String, Object> plan, List<Map<String, Object>> lines) {
         LocalDate date = ((java.sql.Date) plan.get("plan_date")).toLocalDate();
         var sold = sales(tenant, str(plan, "warehouse_id"), List.of(date), false);
+        var waste = waste(tenant, str(plan, "warehouse_id"), List.of(date));
         var out = new HashMap<String, Map<String, Object>>();
         Map<String, BigDecimal> recipeCosts = null;
         for (var l : lines) {
@@ -378,7 +428,7 @@ class BakePlanner {
             m.put("sold_quantity", soldQty);
             m.put("leftover_quantity", left);
             m.put("leftover_cost", left.multiply(unitCost).setScale(2, RoundingMode.HALF_UP));
-            m.put("sold_out", made.signum() > 0 && left.signum() == 0);
+            m.put("sold_out", made.signum() > 0 && left.signum() == 0 && !waste.containsKey(item + "|" + date));
             out.put(item, m);
         }
         return out;
@@ -406,6 +456,14 @@ class BakePlanner {
             var outcome = outcome(tenant, plan, lines);
             for (var l : lines) l.putAll(outcome.get(str(l, "item_id")));
         }
+        if (past) {
+            var waste = waste(tenant, str(plan, "warehouse_id"), List.of(date));
+            for (var l : lines) {
+                var w = waste.get(str(l, "item_id") + "|" + date);
+                l.put("waste_quantity", w == null ? BigDecimal.ZERO : w[0]);
+                l.put("waste_cost", (w == null ? BigDecimal.ZERO : w[1]).setScale(2, RoundingMode.HALF_UP));
+            }
+        }
         var out = new LinkedHashMap<String, Object>(plan);
         out.put("lines", lines);
         out.put("past", past);
@@ -420,6 +478,8 @@ class BakePlanner {
         BigDecimal left = BigDecimal.ZERO;
         BigDecimal leftCost = BigDecimal.ZERO;
         BigDecimal miss = BigDecimal.ZERO;
+        BigDecimal waste = BigDecimal.ZERO;
+        BigDecimal wasteCost = BigDecimal.ZERO;
         int soldOut = 0;
         for (var l : lines) {
             BigDecimal m =
@@ -430,6 +490,8 @@ class BakePlanner {
             left = left.add(l.get("leftover_quantity") == null ? BigDecimal.ZERO : dec(l.get("leftover_quantity")));
             leftCost = leftCost.add(l.get("leftover_cost") == null ? BigDecimal.ZERO : dec(l.get("leftover_cost")));
             miss = miss.add(m.subtract(q).abs());
+            if (l.get("waste_quantity") != null) waste = waste.add(dec(l.get("waste_quantity")));
+            if (l.get("waste_cost") != null) wasteCost = wasteCost.add(dec(l.get("waste_cost")));
             if (Boolean.TRUE.equals(l.get("sold_out"))) soldOut++;
         }
         var m = new LinkedHashMap<String, Object>();
@@ -438,6 +500,13 @@ class BakePlanner {
         m.put("leftover_total", left);
         m.put("leftover_cost_total", leftCost.setScale(2, RoundingMode.HALF_UP));
         m.put("sold_out_count", soldOut);
+        m.put("waste_total", waste);
+        m.put("waste_cost_total", wasteCost.setScale(2, RoundingMode.HALF_UP));
+        m.put(
+                "waste_pct",
+                made.signum() == 0
+                        ? null
+                        : waste.multiply(BigDecimal.valueOf(100)).divide(made, 1, RoundingMode.HALF_UP));
         m.put(
                 "accuracy_pct",
                 made.signum() == 0

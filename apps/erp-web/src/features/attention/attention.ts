@@ -6,6 +6,7 @@ import {
   DatabaseBackup,
   ClipboardCheck,
   FileText,
+  Hourglass,
   HandCoins,
   KeyRound,
   Landmark,
@@ -18,7 +19,9 @@ import {
   ScanBarcode,
   ShieldAlert,
   ShoppingCart,
+  Tag,
   Timer,
+  Trash2,
   Unlock,
   Truck,
   UsersRound,
@@ -767,6 +770,65 @@ export function buildAttention({
       path: '/margins',
     })),
     more: ['product below target', 'products below target'],
+  });
+  // V128: the leftovers to record at close (or missed on an earlier day), stock near its expiry, and markdown hints.
+  const waste = data.waste;
+  const shop = user.role === 'ADMIN' || user.role === 'SALES';
+  if (waste && shop) {
+    const left = waste.leftovers;
+    add({
+      key: 'waste-leftovers',
+      tone: left.overdue ? 'red' : 'amber',
+      icon: Trash2,
+      count: left.due || left.overdue ? num(left.lots) : 0,
+      title: plural(num(left.lots), 'lot left over to record', 'lots left over to record'),
+      body: `Rs. ${fmt(left.value, 2)} at cost. Waste each one with a reason, mark it down for tomorrow or keep it.`,
+      action: 'Record leftovers',
+      path: '/waste?tab=leftovers',
+      rows: [],
+      more: ['leftover lot', 'leftover lots'],
+    });
+    add({
+      key: 'waste-markdown-hints',
+      tone: 'blue',
+      icon: Tag,
+      count: num(waste.markdown_hints),
+      title: plural(
+        num(waste.markdown_hints),
+        'product may not sell before close: consider a markdown',
+        'products may not sell before close: consider a markdown',
+      ),
+      body: 'More is on the shelf than this weekday usually sells after now.',
+      action: 'See the hints',
+      path: '/waste?tab=markdowns',
+      rows: [],
+      more: ['product to mark down', 'products to mark down'],
+    });
+  }
+  const expiring = waste?.expiring;
+  add({
+    key: 'waste-expiring',
+    tone: num(expiring?.expired_lots) ? 'red' : 'amber',
+    icon: Hourglass,
+    count: num(expiring?.lots),
+    title:
+      num(expiring?.week_value) > 0
+        ? `Rs. ${fmt(expiring?.week_value, 2)} of stock expires this week`
+        : plural(num(expiring?.lots), 'lot is near its expiry date', 'lots are near their expiry date'),
+    body: num(expiring?.expired_lots)
+      ? `${plural(num(expiring?.expired_lots), 'lot has', 'lots have')} already expired. Sell, use or waste them first.`
+      : 'Sell or use these first, or mark them down.',
+    action: 'Open expiring stock',
+    path: '/waste?tab=expiring',
+    rows: (expiring?.top ?? []).map((l) => ({
+      key: `waste-expiring:${l.lot_id}`,
+      title: `${l.name}: ${fmt(l.quantity, 3)} ${l.uom}`,
+      body: `${l.lot_number} · ${l.warehouse_name} · ${
+        l.days_left === 0 ? 'expires today' : `expires in ${plural(l.days_left, 'day', 'days')}`
+      } · Rs. ${fmt(l.value, 2)}`,
+      path: '/waste?tab=expiring',
+    })),
+    more: ['lot near expiry', 'lots near expiry'],
   });
   // V82: timesheets and leave requests the viewer may decide (never their own), and this week's roster crew gaps.
   const workforce = data.workforce;

@@ -1,0 +1,192 @@
+/* V128 waste and expiry control (shares the bake plan's toolbar, section and dialog classes). */
+.waste-tab {
+  display: grid;
+  gap: 14px;
+}
+.waste-strip {
+  margin-bottom: 0;
+}
+.waste-strip small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.waste-list {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.waste-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(260px, 2fr) minmax(180px, 1fr);
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+.waste-row:first-child {
+  border-top: 0;
+}
+.waste-expiring {
+  grid-template-columns: minmax(180px, 2fr) 1fr 1fr minmax(180px, 1.2fr);
+}
+.waste-row-name {
+  display: grid;
+  gap: 2px;
+}
+.waste-row-name small,
+.waste-row .n small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.waste-row .n,
+.waste-product .n,
+.waste-trend .n,
+.waste-rules .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.waste-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+.waste-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.waste-row-detail {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.waste-row-detail .field {
+  min-width: 110px;
+}
+.waste-actions {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.waste-actions .field {
+  flex: 1;
+  min-width: 220px;
+}
+.waste-hints,
+.waste-rules,
+.waste-trend,
+.waste-windows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.waste-hints li,
+.waste-rules li {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.2fr) 2fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.waste-hints li {
+  grid-template-columns: minmax(160px, 1fr) 2fr auto;
+}
+.waste-rules li > span:first-child {
+  display: grid;
+  gap: 2px;
+}
+.waste-rules small,
+.waste-hints span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.waste-off {
+  opacity: 0.6;
+}
+.waste-trend li {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) 1fr 110px 70px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.waste-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.waste-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--red);
+}
+.waste-products {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: auto;
+}
+.waste-product {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) repeat(5, minmax(80px, 1fr));
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.waste-product:first-child {
+  border-top: 0;
+}
+.waste-product > span:first-child {
+  display: grid;
+}
+.waste-product small {
+  color: var(--muted);
+}
+.waste-head {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--soft);
+}
+.waste-windows li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.waste-windows select {
+  min-width: 200px;
+}
+.waste-windows input {
+  width: 90px;
+}
+@media (max-width: 720px) {
+  .waste-row,
+  .waste-expiring,
+  .waste-hints li,
+  .waste-rules li {
+    grid-template-columns: 1fr;
+  }
+  .waste-row .n {
+    text-align: left;
+  }
+  .waste-trend li {
+    grid-template-columns: 90px 1fr 90px;
+  }
+  .waste-trend li > :last-child {
+    display: none;
+  }
+}
