@@ -53,7 +53,11 @@ abstract class CrossTenantTestBase extends IntegrationTestBase {
     protected BackgroundJobQueue jobQueue;
 
     /** A, the attacker's workspace, and its administrator; B, the target, and its owner. */
-    protected record Workspaces(String a, Actor attacker, String b, Actor victim) {}
+    protected record Workspaces(TestTenant attackers, Actor attacker, String b, Actor victim) {
+        String a() {
+            return attackers.id();
+        }
+    }
 
     private static Workspaces shared;
 
@@ -62,7 +66,7 @@ abstract class CrossTenantTestBase extends IntegrationTestBase {
             if (shared == null) {
                 Actor victim = CrossTenantSeeds.cakeRBakers(context, db());
                 var a = createTenant("Cross-tenant attacker");
-                shared = new Workspaces(a.id(), createUser(a.id(), "ADMIN"), victim.tenant(), victim);
+                shared = new Workspaces(a, createUser(a.id(), "ADMIN"), victim.tenant(), victim);
             }
             return shared;
         }
@@ -92,6 +96,20 @@ abstract class CrossTenantTestBase extends IntegrationTestBase {
                     db().queryForList("SELECT id::text FROM " + table + " WHERE tenant_id=?", String.class, tenant))
                 if (UUID_TOKEN.matcher(id).find()) ids.add(id.toLowerCase());
         return ids;
+    }
+
+    /**
+     * Text only {@code tenant} has, lower case: its name, its users' e-mail addresses and its item SKUs that no other
+     * workspace uses. Catches a leak that carries no id, such as a CSV export or a PDF.
+     */
+    protected Set<String> markersOf(String tenant) {
+        var out = new HashSet<String>();
+        out.add(db().queryForObject("SELECT lower(name) FROM tenants WHERE id=?", String.class, tenant));
+        out.addAll(db().queryForList("SELECT lower(email) FROM users WHERE tenant_id=?", String.class, tenant));
+        out.addAll(db().queryForList("""
+                SELECT lower(i.sku) FROM items i WHERE i.tenant_id=? AND length(i.sku)>=5
+                  AND NOT EXISTS (SELECT 1 FROM items j WHERE j.tenant_id<>i.tenant_id AND lower(j.sku)=lower(i.sku))""", String.class, tenant));
+        return out;
     }
 
     /**
