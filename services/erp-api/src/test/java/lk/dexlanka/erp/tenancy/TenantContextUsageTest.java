@@ -26,6 +26,8 @@ class TenantContextUsageTest {
     /** Files with {@code TenantContext.call}/{@code run}, and why each may open a workspace context. */
     static final Map<String, String> EXPLICIT_SCOPES = Map.ofEntries(
             Map.entry("platform/Persons.java", "MB-2a: a person's memberships, each in its own workspace"),
+            Map.entry("platform/PasswordRecovery.java", "MB-2b: reset links, through the person's memberships"),
+            Map.entry("platform/Invitations.java", "MB-2b: an invitation link's workspace"),
             Map.entry("platform/SecurityEvents.java", "sign-in events: the account's workspace"),
             Map.entry("platform/AccountActivation.java", "activation links: the link's workspace; operator issue"),
             Map.entry("platform/TenantSetup.java", "a new workspace's own rows"),

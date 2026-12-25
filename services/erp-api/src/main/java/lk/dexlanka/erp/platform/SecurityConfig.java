@@ -109,6 +109,13 @@ class SecurityConfig {
                                 "/api/auth/demo",
                                 "/api/auth/activation",
                                 "/api/auth/activation/check",
+                                // MB-2b (V129): one-time links, used before (or instead of) signing in.
+                                "/api/auth/password-reset/request",
+                                "/api/auth/password-reset/check",
+                                "/api/auth/password-reset",
+                                "/api/auth/email-verification",
+                                "/api/auth/invitation/check",
+                                "/api/auth/invitation/accept",
                                 "/api/health",
                                 "/api/health/live",
                                 "/api/health/ready")

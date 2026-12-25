@@ -153,6 +153,22 @@
       }
     }
   },
+  "EMAIL_VERIFICATION": {
+    "EMAIL": {
+      "en": {
+        "subject": "Confirm your e-mail address for {{workspace}}",
+        "body": "Hello {{name}},\n\nPlease confirm that this is your e-mail address for your {{workspace}} account on DexLanka ERP. Open this link:\n\n{{link}}\n\nThe link works once and expires on {{expires}}. If you did not ask for this, ignore this e-mail."
+      },
+      "si": {
+        "subject": "{{workspace}} සඳහා ඔබගේ විද්‍යුත් තැපැල් ලිපිනය තහවුරු කරන්න",
+        "body": "ආයුබෝවන් {{name}},\n\nDexLanka ERP හි ඔබගේ {{workspace}} ගිණුම සඳහා මෙය ඔබගේ විද්‍යුත් තැපැල් ලිපිනය බව තහවුරු කරන්න. මෙම සබැඳිය විවෘත කරන්න:\n\n{{link}}\n\nසබැඳිය එක් වරක් පමණක් ක්‍රියා කරන අතර {{expires}} දින කල් ඉකුත් වේ. ඔබ මෙය ඉල්ලා නොසිටියේ නම්, මෙම විද්‍යුත් තැපෑල නොසලකා හරින්න."
+      },
+      "ta": {
+        "subject": "{{workspace}} க்கான உங்கள் மின்னஞ்சல் முகவரியை உறுதிப்படுத்தவும்",
+        "body": "வணக்கம் {{name}},\n\nDexLanka ERP இல் உங்கள் {{workspace}} கணக்கிற்கு இது உங்கள் மின்னஞ்சல் முகவரி என்பதை உறுதிப்படுத்தவும். இந்த இணைப்பைத் திறக்கவும்:\n\n{{link}}\n\nஇந்த இணைப்பு ஒரு முறை மட்டுமே செயல்படும், {{expires}} அன்று காலாவதியாகும். நீங்கள் இதைக் கோரவில்லை என்றால், இந்த மின்னஞ்சலைப் புறக்கணிக்கவும்."
+      }
+    }
+  },
   "TEST_MESSAGE": {
     "TEXT": {
       "en": { "body": "{{shop}}: test message from DexLanka ERP ({{channel}}). If you received this, {{channel}} notifications work." },

@@ -261,6 +261,8 @@ CREATE TABLE user_invitations (
     role text NOT NULL,
     company_id text NOT NULL,
     token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    -- EMAIL: the link went to the address (accepting proves the mailbox); LINK: the administrator handed it over.
+    delivery text NOT NULL CHECK (delivery IN ('EMAIL', 'LINK')),
     invited_by text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL,
@@ -299,7 +301,8 @@ BEGIN
      OR NEW.email IS DISTINCT FROM OLD.email OR NEW.role IS DISTINCT FROM OLD.role
      OR NEW.company_id IS DISTINCT FROM OLD.company_id OR NEW.token_hash IS DISTINCT FROM OLD.token_hash
      OR NEW.invited_by IS DISTINCT FROM OLD.invited_by OR NEW.created_at IS DISTINCT FROM OLD.created_at
-     OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+     OR NEW.expires_at IS DISTINCT FROM OLD.expires_at OR NEW.delivery IS DISTINCT FROM OLD.delivery
+     OR NEW.name IS DISTINCT FROM OLD.name
      OR (OLD.accepted_at IS NOT NULL AND (NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
                                           OR NEW.accepted_user_id IS DISTINCT FROM OLD.accepted_user_id))
      OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at) THEN
