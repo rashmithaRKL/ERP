@@ -81,6 +81,7 @@ If you find that the work you intended is already reserved, choose something els
 | V126 | Claude lead (Phase A3 hybrid shop server, `shop-server`) | reserved 25 December 2026 | in-shop edge server syncing with the cloud, reuses the V123 offline contract; state 12800–12899, demo seed ORDER + 1260 |
 | V127 | Claude lead (Phase B4 payments, `payments`) | reserved 25 December 2026 | LankaQR, PayHere (sandbox), card-terminal approvals, deposit links; state 12900–12999, demo seed ORDER + 1270 |
 | V128 | Claude lead (Phase C9 waste and expiry, `waste`) | reserved 25 December 2026 | end-of-day leftovers, markdowns, waste with reasons and cost, expiry alerts; state 13000–13099, demo seed ORDER + 1280 |
+| V129 | Claude lead (MB-2a/2b/2c/2g sign-in, `signin`) | reserved 25 December 2026 | persons, invitations/recovery, DB session store and devices, MFA policy; state 13100–13199, demo seed ORDER + 1290 |
 | — (MB-1b, no slot) | Claude Code lead (carrying Codex's queue) | delivered 21 December 2026 (merged `eeb98ea`; 1,070 API tests, 0 failures, 2 skips; independent security review, findings fixed; real Docker run still to prove) | runtime/migration database role split: `compose.yaml`, `compose.hosted.yaml`, `infrastructure/docker/postgres/`, the `migrate` deploy step (`lk.dexlanka.erp.deploy.SchemaMigrate`, `db/callback/`), integration tests under the runtime role; branch `phase1-mb1b` |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)
