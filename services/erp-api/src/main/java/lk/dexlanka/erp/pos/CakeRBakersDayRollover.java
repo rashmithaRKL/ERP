@@ -18,7 +18,7 @@ import lk.dexlanka.erp.inventory.InventoryCommands;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.Store;
-import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import lk.dexlanka.erp.platform.WorkspaceLookup;
 import lk.dexlanka.erp.traceability.RecallHolds;
 import org.slf4j.Logger;
@@ -180,7 +180,8 @@ public class CakeRBakersDayRollover implements ApplicationRunner {
         var demoTenant = s.list("SELECT 1 FROM tenants WHERE id=? AND demo AND name=?", tenant, DemoAccounts.CLIENT);
         if (demoTenant.isEmpty()) return null;
         try {
-            Outcome outcome = TenantContext.call(tenant, () -> tx.execute(status -> day(tenant, Store.today())));
+            Outcome outcome = TenantScope.call(
+                    tenant, "Demo day rollover", () -> tx.execute(status -> day(tenant, Store.today())));
             if (outcome == Outcome.ROLLED) log.info("CakeRBakers demo rolled over to {}", Store.today());
             return outcome;
         } catch (RuntimeException e) {

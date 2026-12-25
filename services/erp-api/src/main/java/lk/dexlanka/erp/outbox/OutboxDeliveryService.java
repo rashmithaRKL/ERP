@@ -7,7 +7,7 @@ import java.time.OffsetDateTime;
 import java.util.Map;
 import lk.dexlanka.erp.jobs.BackgroundJob;
 import lk.dexlanka.erp.jobs.BackgroundJobQueue;
-import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,7 +41,7 @@ public class OutboxDeliveryService {
     /**
      * Registers the consumer, then enqueues a bounded batch. MB-1c: the workspaces with deliveries waiting come from
      * V120's {@code platform_outbox_workspaces} (the oldest first); each workspace's part of the batch is one transaction
-     * under its row-level security context.
+     * under its row-level security context (MB-1e: a {@link TenantScope}).
      */
     int relay(OutboxConsumer consumer) {
         register(consumer);
@@ -50,7 +50,8 @@ public class OutboxDeliveryService {
                 "SELECT * FROM platform_outbox_workspaces(?, ?)", String.class, consumer.key(), RELAY_BATCH_SIZE)) {
             int limit = RELAY_BATCH_SIZE - relayed;
             if (limit <= 0) break;
-            Integer batch = TenantContext.call(workspace, () -> tx.execute(status -> relayIn(consumer, limit)));
+            Integer batch = TenantScope.call(
+                    workspace, "OUTBOX " + consumer.key(), () -> tx.execute(status -> relayIn(consumer, limit)));
             relayed += batch == null ? 0 : batch;
         }
         return relayed;
@@ -103,10 +104,11 @@ public class OutboxDeliveryService {
     /**
      * A replay sees the receipt. Local effects, receipt and job success commit together. MB-1c: under the job's
      * workspace context (the queue already runs the job in it), so a job naming another workspace finds no delivery.
+     * MB-1e: the consumer runs bound to the event's workspace ({@link TenantScope}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void deliver(OutboxConsumer consumer, BackgroundJob job) {
-        TenantContext.run(job.tenantId(), () -> deliverIn(consumer, job));
+        TenantScope.run(job.tenantId(), "OUTBOX " + consumer.key(), () -> deliverIn(consumer, job));
     }
 
     private void deliverIn(OutboxConsumer consumer, BackgroundJob job) {

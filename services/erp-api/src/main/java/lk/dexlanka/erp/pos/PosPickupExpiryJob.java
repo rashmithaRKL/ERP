@@ -3,7 +3,7 @@ package lk.dexlanka.erp.pos;
 import static lk.dexlanka.erp.platform.Store.str;
 
 import lk.dexlanka.erp.platform.Store;
-import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,16 +25,18 @@ class PosPickupExpiryJob {
 
     /**
      * MB-1c: the workspaces with overdue pickups come from V120's {@code platform_pickup_workspaces}; each workspace's
-     * pickups are listed and expired under its row-level security context.
+     * pickups are listed and expired under its row-level security context. MB-1e: one {@link TenantScope} per
+     * workspace; a workspace whose listing fails is logged and the next one still runs.
      */
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "${app.pos.pickup-expiry-interval:PT1M}")
     void expireDue() {
-        int left = MAX_PER_RUN;
-        for (String tenant : s.db().queryForList("SELECT * FROM platform_pickup_workspaces(?)", String.class, left)) {
-            if (left <= 0) return;
-            int limit = left;
-            left -= TenantContext.call(tenant, () -> expireIn(tenant, limit));
-        }
+        int[] left = {MAX_PER_RUN};
+        TenantScope.forEachTenant(
+                s.db().queryForList("SELECT * FROM platform_pickup_workspaces(?)", String.class, MAX_PER_RUN),
+                "POS pickup expiry",
+                tenant -> {
+                    if (left[0] > 0) left[0] -= expireIn(tenant, left[0]);
+                });
     }
 
     private int expireIn(String tenant, int limit) {
