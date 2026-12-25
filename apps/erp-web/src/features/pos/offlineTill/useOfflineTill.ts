@@ -29,7 +29,6 @@ import {
   queuedSales,
   syncMessage,
   syncQueue,
-  unreachable,
   withTimeout,
 } from './sync';
 import type { Connectivity, ImportResult } from './sync';
@@ -270,7 +269,8 @@ export function useOfflineTill({
         (l.serials ?? []).map((serial) => ({ itemId: l.itemId, serial })),
       );
       // V126: through a shop server, its unit codes are claimed for this sale first, so no other till of the shop can
-      // sell the same unit. A refusal (another till has it) stops the sale; no answer falls back to this device alone.
+      // sell the same unit. Only that refusal (409, another till has it) stops the sale; anything else falls back to
+      // this device alone, as without a shop server.
       if (units.length && netRef.current.shop) {
         try {
           await withTimeout(
@@ -278,7 +278,7 @@ export function useOfflineTill({
             TIMEOUT_MS,
           );
         } catch (error) {
-          if (!unreachable(error)) throw error;
+          if ((error as { status?: number } | null)?.status === 409) throw error;
         }
       }
       const sale: QueuedSale = {
