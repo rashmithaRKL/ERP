@@ -22,7 +22,9 @@ CREATE TABLE persons (
     mfa_enabled_at timestamptz,
     mfa_last_step bigint,
     email_verified_at timestamptz,
-    last_workspace_id text REFERENCES tenants(id),
+    -- No foreign key to tenants on the sign-in tables: its key-share lock would queue every sign-in behind the
+    -- workspace write lock (Store.lock, SELECT ... FROM tenants FOR UPDATE). Workspaces are never deleted.
+    last_workspace_id text,
     last_sign_in_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz,
@@ -220,7 +222,7 @@ CREATE TABLE person_tokens (
     purpose text NOT NULL CHECK (purpose IN ('PASSWORD_RESET', 'EMAIL_VERIFICATION')),
     token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
     email text NOT NULL,
-    workspace_id text REFERENCES tenants(id),
+    workspace_id text,
     requested_ip text CHECK (requested_ip IS NULL OR length(requested_ip) <= 64),
     created_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL,
@@ -328,12 +330,12 @@ END $$;
 -- The sign-in session register: one row per signed-in browser of a person (the device list). The HTTP session holds a
 -- random key whose SHA-256 is key_hash; the API ends a session whose row is ended, idle past idle_seconds or past
 -- absolute_expires_at. workspace_id and user_id name the membership the session works in now (no foreign key to the
--- tenant-owned users: the register is the person's, across workspaces).
+-- tenant-owned users: the register is the person's, across workspaces; none to tenants, see persons).
 CREATE TABLE person_sessions (
     id text PRIMARY KEY,
     key_hash text NOT NULL UNIQUE CHECK (key_hash ~ '^[0-9a-f]{64}$'),
     person_id text NOT NULL REFERENCES persons(id),
-    workspace_id text NOT NULL REFERENCES tenants(id),
+    workspace_id text NOT NULL,
     user_id text NOT NULL,
     method text NOT NULL CHECK (method IN ('PASSWORD', 'DEMO', 'INVITATION', 'CONTINUED')),
     created_at timestamptz NOT NULL DEFAULT now(),

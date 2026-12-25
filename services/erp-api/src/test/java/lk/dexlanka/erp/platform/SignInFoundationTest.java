@@ -222,6 +222,33 @@ class SignInFoundationTest extends IntegrationTestBase {
     }
 
     @Test
+    void acceptingAsANewPersonEndsAnotherSignInOfTheBrowser() throws Exception {
+        var tenant = createTenant("Invite shared browser");
+        var admin = createUser(tenant.id(), "ADMIN", PASSWORD);
+        var colleague = createUser(tenant.id(), "PLANNER", PASSWORD);
+        String email = "fresh-" + id().substring(0, 8) + "@example.test";
+        command(admin, "/api/admin/invitations", Map.of("email", email, "role", "VIEWER"))
+                .andExpect(status().isOk());
+        String token = mailed(tenant.id(), "USER_INVITATION");
+        var browser = signIn(colleague.email(), PASSWORD, MAC_BRAVE, null);
+        var accepted = mvc.perform(post("/api/auth/invitation/accept")
+                        .with(csrf())
+                        .session(browser)
+                        .contentType("application/json")
+                        .content(toJson(Map.of("token", token, "name", "Fresh", "password", NEW_PASSWORD))))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(browser.isInvalid()).isTrue();
+        var session = (MockHttpSession) accepted.getRequest().getSession(false);
+        assertThat(session).isNotSameAs(browser);
+        read(session, "/api/auth/me").andExpect(jsonPath("$.email").value(email));
+        assertThat(count(
+                        "SELECT count(*) FROM person_sessions WHERE person_id=? AND end_reason='SIGNED_OUT'",
+                        personOf(colleague)))
+                .isEqualTo(1);
+    }
+
+    @Test
     void expiredRevokedAndUnknownInvitationsAreRefusedAlike() throws Exception {
         var tenant = createTenant("Invite refused");
         var admin = createUser(tenant.id(), "ADMIN", PASSWORD);

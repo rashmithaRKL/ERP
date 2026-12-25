@@ -311,7 +311,12 @@ public class Invitations {
                 CompanyContext.set(company);
             }
         } else {
-            sessions.end(req.getSession(false), "SIGNED_OUT");
+            var previous = req.getSession(false);
+            if (previous != null) {
+                // Another sign-in of this browser ends here; none of its session carries into the new person's.
+                sessions.end(previous, "SIGNED_OUT");
+                previous.invalidate();
+            }
             AuthController.signIn(principal, req, res);
             var session = req.getSession();
             session.removeAttribute(MfaService.PENDING);

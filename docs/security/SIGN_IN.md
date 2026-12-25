@@ -210,6 +210,9 @@ Known limits for the reviewer:
 - The `CONTINUED` register method marks sessions that existed before V129 (and test sessions); they get the same
   lifetimes from first sight.
 - The demo profile still runs as the embedded superuser (V120 note), so RLS is bypassed there.
+- `persons.last_workspace_id`, `person_tokens.workspace_id` and `person_sessions.workspace_id` have no foreign key to
+  `tenants`. Its key-share lock would make every sign-in wait behind the workspace write lock (`Store`,
+  `SELECT ... FROM tenants FOR UPDATE`). Workspaces are never deleted.
 
 ## Operator fallback (replaces the MB-0g interim hand-over where e-mail works)
 
