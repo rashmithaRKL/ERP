@@ -170,6 +170,15 @@ public enum NotificationEvent {
             "workspace",
             "link",
             "expires"),
+    EMAIL_VERIFICATION(
+            "E-mail verification",
+            "Link to confirm a person's e-mail address (MB-2b).",
+            Audience.ACCOUNT,
+            true,
+            "name",
+            "workspace",
+            "link",
+            "expires"),
     TEST_MESSAGE("Test message", "Sent from Administration → Notifications.", Audience.TEST, false, "shop", "channel");
 
     /** Who receives an event's messages. */

@@ -68,6 +68,10 @@ app:
       global-failures-per-hour: ${OPERATOR_SIGN_IN_GLOBAL_FAILURES_PER_HOUR:30}
     # Break-glass recovery (scripts/operator-recovery.sh) passes app.operator.recovery.* on its own command line only.
     # Never set them in this file or the environment of the running API.
+  # MB-2b (V129): the address people open the web app at, for links in e-mails (invitations, password reset, e-mail
+  # verification), e.g. https://erp.example.lk. Links are never built from the request's Host header. Empty: no such
+  # e-mail is sent; an administrator's invitation then shows its link to hand over (docs/security/SIGN_IN.md).
+  public-url: ${APP_PUBLIC_URL:}
   mfa:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}
@@ -110,13 +114,19 @@ app:
     # X-Forwarded-For is believed only from these addresses or CIDR ranges (empty = never; the connection address is
     # then the client). Loopback covers a reverse proxy on the same computer; compose.yaml adds the Docker networks.
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1}
-    # Security review 22 December 2026 (lk.dexlanka.erp.platform.SessionLimits): sessions live in this process's memory.
-    # Only GET /api/auth/csrf starts a signed-out session, which expires after anonymous-timeout without a request; a
-    # sign-in raises it to server.servlet.session.timeout. Beyond max-active sessions a new visitor gets 503 until
-    # sessions expire; signed-in users keep working.
+    # Security review 22 December 2026 (lk.dexlanka.erp.platform.SessionLimits). Only GET /api/auth/csrf starts a
+    # signed-out session, which expires after anonymous-timeout without a request; a sign-in raises it to
+    # server.servlet.session.timeout. Beyond max-active sessions a new visitor gets 503 until sessions expire; signed-in
+    # users keep working. MB-2c (V129): store `database` (default) keeps sessions in http_sessions so several API
+    # instances share them (DatabaseSessions); `memory` keeps them in this process. Every signed-in session is in the
+    # sign-in register (SignInSessions): it ends after idle-timeout without a request or absolute-timeout after the
+    # sign-in, whichever comes first, on every instance.
     sessions:
       anonymous-timeout: ${SESSION_ANONYMOUS_TIMEOUT:10m}
       max-active: ${SESSION_MAX_ACTIVE:10000}
+      store: ${SESSION_STORE:database}
+      idle-timeout: ${SESSION_IDLE_TIMEOUT:30m}
+      absolute-timeout: ${SESSION_ABSOLUTE_TIMEOUT:12h}
     sign-in:
       # Per sign-in name, from any address, stored in the database: this many wrong passwords within the window lock
       # the name for lock-minutes. The per-address limit (10 attempts a minute) applies on top.

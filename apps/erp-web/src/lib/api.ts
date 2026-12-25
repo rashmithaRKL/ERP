@@ -461,6 +461,8 @@ type Account = {
   mfaEnabledAt?: string | null;
   mfaRequired?: boolean;
   recoveryCodesLeft?: number;
+  /** V129 (MB-2b): the person confirmed their e-mail address (a verification, reset or e-mailed invitation link). */
+  emailVerified?: boolean;
 };
 export type SubscriptionEntitlements = {
   plan: { code: string; name: string };
@@ -514,6 +516,8 @@ export type User = Account & {
   /** V37: this account uses the warehouse-scoped inventory workspace. */
   warehouseScoped?: boolean;
   entitlements?: SubscriptionEntitlements;
+  /** V129 (MB-2a): every active workspace of the person behind this sign-in, the current one marked. */
+  workspaces?: { id: string; name: string; role: string; current: boolean }[];
 };
 
 export type OperatorUser = Account & {

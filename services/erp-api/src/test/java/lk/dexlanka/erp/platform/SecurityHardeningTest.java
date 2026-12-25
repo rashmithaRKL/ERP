@@ -50,6 +50,9 @@ class SecurityHardeningTest extends IntegrationTestBase {
     OperatorSessions operatorSessions;
 
     @Autowired
+    SignInSessions signInSessions;
+
+    @Autowired
     OperatorAccess operatorAccess;
 
     @AfterEach
@@ -240,7 +243,7 @@ class SecurityHardeningTest extends IntegrationTestBase {
         var response = new MockHttpServletResponse();
         var chain = new MockFilterChain();
 
-        new SessionGuard(db(), mfaPolicy, false, operatorSessions)
+        new SessionGuard(db(), mfaPolicy, false, operatorSessions, signInSessions)
                 .doFilter(request("GET", "/api/%6Fperator/workspaces"), response, chain);
 
         assertThat(chain.getRequest()).isNull();

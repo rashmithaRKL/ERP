@@ -85,7 +85,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 
 **From** — the migration that creates the table (`Flyway` for its own history table).
 
-## Platform-owned (20)
+## Platform-owned (25)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -98,7 +98,12 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `edge_sync_runs` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: each forwarding run, for the health page. |
 | `edge_unit_claims` | platform-owned | operational | — | no | — | no | transient | V126 | Shop-server mode only: unit codes claimed by one till so no other till of the shop sells them; unbound claims lapse. |
 | `flyway_schema_history` | platform-owned | platform | — | no | — | no | platform | Flyway | Created by Flyway itself; owned by the migration role (MB-1b). |
+| `http_sessions` | platform-owned | security | — | no | — | yes | transient | V129 | MB-2c shared HTTP session store (`app.security.sessions.store=database`): SHA-256 of the session id (never the id), the serialized session attributes (signed-in principal, CSRF token) and its expiry, so several API instances share sessions. Expired rows are deleted by the store. Personal: the principal's e-mail and name inside `data`. |
 | `licence_installation` | platform-owned | platform | — | no | guarded | no | platform | V36 | One row per installation (singleton). |
+| `person_recovery_codes` | platform-owned | security | — | no | — | yes | secret | V129 | MB-2a/2g. Personal: two-step recovery-code hashes of a person (SHA-256 only). Replaces the per-membership `mfa_recovery_codes` (copied by the V129 backfill). |
+| `person_sessions` | platform-owned | security | — | no | — | yes | audit | V129 | MB-2c sign-in register and device list. Personal: person, membership user id (no foreign key: a platform row never references a tenant-owned one), IP address, user agent, browser time zone; SHA-256 of the session's register key. Kept as sign-in history; ended rows say why (`end_reason`). |
+| `person_tokens` | platform-owned | security | — | no | guarded | yes | secret | V129 | MB-2b password reset and e-mail verification links. Personal: e-mail, requesting IP address; SHA-256 of the token only, single use, short-lived, never deleted; only `used_at` or `revoked_at` may be set, once (`guard_person_token()`). |
+| `persons` | platform-owned | security | — | no | — | yes | platform | V129 | MB-2a: the human who signs in. Personal: e-mail (globally unique, case-insensitive), name, password hash, sealed MFA secret, e-mail verification and last sign-in time. A `users` row is the person's membership in one workspace (`users.person_id`); memberships are listed only through `person_memberships` (V129). |
 | `platform_audit_events` | platform-owned | history | — | no | truncate, immutable | yes | audit | V42 | Personal: operator name and e-mail, workspace administrator e-mails in `reference`/`detail`, client IP address (V114). Hash-chained since V114 (`chain_platform_audit_event()`). `workspace_id` names a workspace but this is the operator log, never shown to workspaces. |
 | `platform_idempotency_keys` | platform-owned | operational | — | no | — | yes | transient | V42 | Personal: cached operator responses (workspace administrator e-mail). No purge yet. |
 | `platform_operator_activation_tokens` | platform-owned | security | — | no | guarded | yes | secret | V114 | Personal: activation-token hash of the operator. Break-glass links: SHA-256 only, single use, never deleted; only `used_at` or `revoked_at` may be set, once. |
@@ -116,7 +121,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (274)
+## Tenant-owned tables (275)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -229,7 +234,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `manufacturing_orders` | tenant-owned | business | `tenant_id` | enforced | guarded | no | financial | V1 |  |
 | `margin_alerts` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V125 | A product whose recipe margin fell below its threshold: at most one open alert per product, resolved when the margin recovers. |
 | `markdown_rules` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V128 | The owner's markdown rules per product or category: EVENING (a time window of the day) and DAY_OLD (leftovers carried over sell 1–3 more days at the percentage); workspace-level like the price book. One active rule of a kind per product or category. |
-| `mfa_recovery_codes` | tenant-owned | security | `tenant_id` | enforced | — | yes | secret | V17 | Personal: recovery-code hashes of a user. |
+| `mfa_recovery_codes` | tenant-owned | security | `tenant_id` | enforced | — | yes | secret | V17 | Personal: recovery-code hashes of a user. Deprecated since V129 (copied to `person_recovery_codes`; no longer read); dropped by the MB-2 contract step. |
 | `mo_operation_reports` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V10 |  |
 | `mo_operation_time_logs` | tenant-owned | business | `tenant_id` | enforced | guarded | yes | workspace | V10 | Personal: shop-floor working time of a user. |
 | `mo_operations` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V10 |  |
@@ -378,10 +383,11 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `telemetry_observations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V33 |  |
 | `timesheets` | tenant-owned | business | `tenant_id` | enforced | guarded | yes | hr | V82 | Personal: worked and overtime minutes of an employee. |
 | `units` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V4 |  |
+| `user_invitations` | tenant-owned | security | `tenant_id` | enforced | guarded | yes | secret | V129 | MB-2b. Personal: invited e-mail and name; SHA-256 of the link token only. Single use, expiring, never deleted; only acceptance or revocation may be recorded, once (`guard_user_invitation()`). Looked up by token hash before sign-in: `workspace_of_invitation_token` (V129), then read in that workspace. |
 | `user_site_grants` | tenant-owned | security | `tenant_id` | enforced | — | no | audit | V37 |  |
 | `user_skills` | tenant-owned | reference | `tenant_id` | enforced | — | yes | hr | V10 | Personal: skill levels and certification dates of a user. |
 | `user_warehouse_grants` | tenant-owned | security | `tenant_id` | enforced | — | no | audit | V37 |  |
-| `users` | tenant-owned | security | `tenant_id` | enforced | — | yes | audit | V1 | Personal: e-mail, name, password hash, MFA secret. Sign-in finds the account's workspace with `workspace_of_account` (V120), then reads in that workspace. Never deleted (213 FKs); deactivated instead. |
+| `users` | tenant-owned | security | `tenant_id` | enforced | — | yes | audit | V1 | A person's membership in one workspace (V129 `person_id`, unique per workspace): name, role, home company, session version. Personal: e-mail and name; the credential columns (`password_hash`, `must_change_password`, `password_changed_at`, `mfa_*`) are deprecated copies of the person's since V129 (expand-and-contract, `docs/security/SIGN_IN.md`). E-mail unique per workspace since V129 (globally on `persons`). Sign-in finds the person, then reads each membership in its own workspace. Never deleted (213 FKs); deactivated instead. |
 | `warehouses` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V1 |  |
 | `warranty_registrations` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | yes | financial | V112 | Personal: customer name and phone (walk-in buyers without a `partners` row). |
 | `waste_expiry_days` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V128 | The expiry alert window of a product category (its sub-categories inherit it unless they have their own). |

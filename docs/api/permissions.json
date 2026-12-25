@@ -4,10 +4,10 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 858,
-    "permissions": 635,
+    "endpoints": 875,
+    "permissions": 649,
     "read": 67,
-    "action": 447,
+    "action": 461,
     "state": 51,
     "page": 29,
     "field": 4,
@@ -43,6 +43,20 @@
       "access": "workspace",
       "warehouseScoped": true,
       "roleLogic": [ "AuthController#me", "MfaService#status" ]
+    }, {
+      "method": "GET",
+      "path": "/api/auth/sessions",
+      "handler": "WorkspaceSwitch#sessions",
+      "module": "CORE",
+      "access": "workspace",
+      "warehouseScoped": true
+    }, {
+      "method": "GET",
+      "path": "/api/auth/workspaces",
+      "handler": "WorkspaceSwitch#workspaces",
+      "module": "CORE",
+      "access": "workspace",
+      "warehouseScoped": true
     }, {
       "method": "GET",
       "path": "/api/health",
@@ -1013,6 +1027,17 @@
       "checks": [ {
         "kind": "admin-only",
         "at": "ImportService#templateWorkbook",
+        "detail": "allow()"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/admin/invitations",
+      "handler": "AdminController#list",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "Invitations#list",
         "detail": "allow()"
       } ]
     }, {
@@ -5147,6 +5172,66 @@
       } ]
     } ]
   }, {
+    "id": "admin.invitations.create",
+    "kind": "action",
+    "description": "POST /api/admin/invitations",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/invitations",
+      "handler": "AdminController#invite",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "Invitations#invite",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.invitations.resend.create",
+    "kind": "action",
+    "description": "POST /api/admin/invitations/{id}/resend",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/invitations/{id}/resend",
+      "handler": "AdminController#resend",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "Invitations#resend",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.invitations.revoke.create",
+    "kind": "action",
+    "description": "POST /api/admin/invitations/{id}/revoke",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/invitations/{id}/revoke",
+      "handler": "AdminController#revoke",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "Invitations#revoke",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
     "id": "admin.notifications.events.update",
     "kind": "action",
     "description": "POST /api/admin/notifications/events/{event}",
@@ -5489,6 +5574,26 @@
       } ]
     } ]
   }, {
+    "id": "admin.users.revoke_sessions.create",
+    "kind": "action",
+    "description": "POST /api/admin/users/{id}/revoke-sessions",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/users/{id}/revoke-sessions",
+      "handler": "AdminController#revokeSessions",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "UserAdminService#revokeSessions",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
     "id": "admin.users.update",
     "kind": "action",
     "description": "POST /api/admin/users/{id}",
@@ -5636,6 +5741,70 @@
       "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
     } ]
   }, {
+    "id": "auth.email_verification.create",
+    "kind": "action",
+    "description": "POST /api/auth/email-verification",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/email-verification",
+      "handler": "Controller#verify",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "auth.email_verification.send.create",
+    "kind": "action",
+    "description": "POST /api/auth/email-verification/send",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/email-verification/send",
+      "handler": "Controller#send",
+      "module": "CORE",
+      "access": "workspace",
+      "warehouseScoped": true,
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "auth.invitation.accept.create",
+    "kind": "action",
+    "description": "POST /api/auth/invitation/accept",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/invitation/accept",
+      "handler": "InviteeController#accept",
+      "module": "CORE",
+      "access": "public",
+      "warehouseScoped": true,
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+      "roleLogic": [ "Invitations#accept" ]
+    } ]
+  }, {
+    "id": "auth.invitation.check",
+    "kind": "action",
+    "description": "POST /api/auth/invitation/check",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/invitation/check",
+      "handler": "InviteeController#check",
+      "module": "CORE",
+      "access": "public",
+      "warehouseScoped": true,
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
     "id": "auth.mfa.disable",
     "kind": "action",
     "description": "POST /api/auth/mfa/disable",
@@ -5650,7 +5819,7 @@
       "access": "workspace",
       "warehouseScoped": true,
       "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
-      "roleLogic": [ "MfaService#disable" ]
+      "roleLogic": [ "Persons#reload", "MfaPolicy#requiredForPerson" ]
     } ]
   }, {
     "id": "auth.mfa.enable",
@@ -5666,7 +5835,8 @@
       "module": "CORE",
       "access": "workspace",
       "warehouseScoped": true,
-      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+      "roleLogic": [ "Persons#reload" ]
     } ]
   }, {
     "id": "auth.mfa.recovery_codes.create",
@@ -5731,7 +5901,101 @@
       "access": "workspace",
       "warehouseScoped": true,
       "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
-      "roleLogic": [ "AuthController#changePassword" ]
+      "roleLogic": [ "Persons#reload" ]
+    } ]
+  }, {
+    "id": "auth.password_reset.check",
+    "kind": "action",
+    "description": "POST /api/auth/password-reset/check",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/password-reset/check",
+      "handler": "Controller#check",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "auth.password_reset.create",
+    "kind": "action",
+    "description": "POST /api/auth/password-reset",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/password-reset",
+      "handler": "Controller#reset",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "auth.password_reset.request.create",
+    "kind": "action",
+    "description": "POST /api/auth/password-reset/request",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/password-reset/request",
+      "handler": "Controller#request",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "auth.sessions.revoke.create",
+    "kind": "action",
+    "description": "POST /api/auth/sessions/{id}/revoke",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/sessions/{id}/revoke",
+      "handler": "WorkspaceSwitch#revoke",
+      "module": "CORE",
+      "access": "workspace",
+      "warehouseScoped": true,
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "auth.sessions.revoke_others.create",
+    "kind": "action",
+    "description": "POST /api/auth/sessions/revoke-others",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/sessions/revoke-others",
+      "handler": "WorkspaceSwitch#revokeOthers",
+      "module": "CORE",
+      "access": "workspace",
+      "warehouseScoped": true,
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "auth.workspace.create",
+    "kind": "action",
+    "description": "POST /api/auth/workspace",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/auth/workspace",
+      "handler": "WorkspaceSwitch#switchWorkspace",
+      "module": "CORE",
+      "access": "workspace",
+      "warehouseScoped": true,
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+      "roleLogic": [ "WorkspaceSwitch#switchWorkspace" ]
     } ]
   }, {
     "id": "backdating.requests.approve",
@@ -14988,14 +15252,20 @@
       "reason": "Own session: switches to another company the caller is an active member of (404 otherwise); the role of that membership then applies (MB-28a CompanySwitch)"
     }, {
       "method": "POST",
+      "path": "/api/auth/email-verification/send",
+      "handler": "Controller#send",
+      "reason": "Own account: e-mails the caller's own address a confirmation link (3 an hour, V129)"
+    }, {
+      "method": "POST",
       "path": "/api/auth/mfa/disable",
       "handler": "MfaController#disable",
-      "roleLogic": [ "MfaService#disable" ],
+      "roleLogic": [ "Persons#reload", "MfaPolicy#requiredForPerson" ],
       "reason": "Own account: turns off the caller's own two-step sign-in; refused when the MFA policy requires it for the caller's role"
     }, {
       "method": "POST",
       "path": "/api/auth/mfa/enable",
       "handler": "MfaController#enable",
+      "roleLogic": [ "Persons#reload" ],
       "reason": "Own account: the caller's own two-step sign-in"
     }, {
       "method": "POST",
@@ -15016,8 +15286,24 @@
       "method": "POST",
       "path": "/api/auth/password",
       "handler": "AuthController#changePassword",
-      "roleLogic": [ "AuthController#changePassword" ],
+      "roleLogic": [ "Persons#reload" ],
       "reason": "Own account: the caller's own password"
+    }, {
+      "method": "POST",
+      "path": "/api/auth/sessions/revoke-others",
+      "handler": "WorkspaceSwitch#revokeOthers",
+      "reason": "Own account: signs out the caller's own other browsers, across their workspaces (V129)"
+    }, {
+      "method": "POST",
+      "path": "/api/auth/sessions/{id}/revoke",
+      "handler": "WorkspaceSwitch#revoke",
+      "reason": "Own account: signs out one of the caller's own browsers; another person's id answers 404 (V129)"
+    }, {
+      "method": "POST",
+      "path": "/api/auth/workspace",
+      "handler": "WorkspaceSwitch#switchWorkspace",
+      "roleLogic": [ "WorkspaceSwitch#switchWorkspace" ],
+      "reason": "Own session: switches to another workspace the caller's person is an active member of (404 otherwise); that membership's role then applies (V129 WorkspaceSwitch)"
     }, {
       "method": "POST",
       "path": "/api/tax/calculate",

@@ -43,6 +43,22 @@ public class SecurityEvents {
     public static final String POS_PIN_FAILED = "POS_PIN_FAILED";
     /** V99: an approver reached the wrong-PIN limit; recorded once, when the limit is reached. */
     public static final String POS_PIN_LOCKED = "POS_PIN_LOCKED";
+    /** V129: a password reset link was sent to a person (unknown addresses are not recorded: nothing to own them). */
+    public static final String PASSWORD_RESET_REQUESTED = "PASSWORD_RESET_REQUESTED";
+    /** V129: a person set a new password with a reset link; every session of the person ended. */
+    public static final String PASSWORD_RESET_SUCCEEDED = "PASSWORD_RESET_SUCCEEDED";
+    /** V129: an unknown, expired, used or revoked password reset link. */
+    public static final String PASSWORD_RESET_FAILED = "PASSWORD_RESET_FAILED";
+    /** V129: an invitation was accepted (a new person, or an existing one who joined the workspace). */
+    public static final String INVITATION_ACCEPTED = "INVITATION_ACCEPTED";
+    /** V129: an unknown, expired, used or revoked invitation, or one for another address. */
+    public static final String INVITATION_FAILED = "INVITATION_FAILED";
+    /** V129: a person confirmed their e-mail address with a verification link. */
+    public static final String EMAIL_VERIFIED = "EMAIL_VERIFIED";
+    /** V129: a person signed one or all other sessions out from their device list. */
+    public static final String SESSION_REVOKED = "SESSION_REVOKED";
+    /** V129: a person switched the session to another workspace (recorded in the workspace entered). */
+    public static final String WORKSPACE_SWITCHED = "WORKSPACE_SWITCHED";
 
     static final int ACCOUNT_MAX = 320;
     private static final Logger log = LoggerFactory.getLogger(SecurityEvents.class);

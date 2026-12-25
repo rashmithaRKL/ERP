@@ -49,6 +49,8 @@ class AuthController {
     private final OperatorSessions operatorSessions;
     private final OperatorStepUp stepUp;
     private final ObjectProvider<DemoAccounts> demoAccounts;
+    private final Persons persons;
+    private final SignInSessions signInSessions;
     private final boolean demo;
     private final boolean hostedDemo;
     private final boolean showSampleAccounts;
@@ -71,6 +73,8 @@ class AuthController {
             OperatorSessions operatorSessions,
             OperatorStepUp stepUp,
             ObjectProvider<DemoAccounts> demoAccounts,
+            Persons persons,
+            SignInSessions signInSessions,
             @Value("${app.demo:false}") boolean demo,
             @Value("${app.hosted-demo:false}") boolean hostedDemo,
             @Value("${app.demo.show-sample-accounts:false}") boolean showSampleAccounts) {
@@ -88,6 +92,8 @@ class AuthController {
         this.operatorSessions = operatorSessions;
         this.stepUp = stepUp;
         this.demoAccounts = demoAccounts;
+        this.persons = persons;
+        this.signInSessions = signInSessions;
         this.demo = demo;
         this.hostedDemo = hostedDemo;
         this.showSampleAccounts = showSampleAccounts;
@@ -157,10 +163,11 @@ class AuthController {
     Map<String, Object> me(Authentication auth, HttpServletRequest req) {
         if (auth != null && auth.getPrincipal() instanceof OperatorUser) return operator(Operator.of(auth), req);
         var a = Actor.of(auth);
-        var account = s.one(
-                "SELECT must_change_password,last_login_at,password_changed_at,warehouse_scoped FROM users WHERE tenant_id=? AND id=?",
-                a.tenant(),
-                a.id());
+        // MB-2a: the password state is the person's (V129), the rest the membership's.
+        var account = s.one("""
+                SELECT p.id AS person_id,p.must_change_password,u.last_login_at,p.password_changed_at,u.warehouse_scoped,
+                       p.email_verified_at
+                FROM users u JOIN persons p ON p.id=u.person_id WHERE u.tenant_id=? AND u.id=?""", a.tenant(), a.id());
         var result = new LinkedHashMap<String, Object>();
         result.put("id", a.id());
         result.put("name", a.name());
@@ -185,6 +192,9 @@ class AuthController {
         result.put("warehouseScoped", Boolean.TRUE.equals(account.get("warehouse_scoped")));
         result.put("lastLoginAt", account.get("last_login_at"));
         result.put("passwordChangedAt", account.get("password_changed_at"));
+        result.put("emailVerified", account.get("email_verified_at") != null);
+        // MB-2a: the workspaces the person can switch to (the current one included).
+        result.put("workspaces", persons.workspaces(account.get("person_id").toString(), a.tenant()));
         var status = mfa.status(a);
         result.putAll(status);
         var session = req.getSession(false);
@@ -266,12 +276,9 @@ class AuthController {
             return result;
         }
         var actor = Actor.of(auth);
-        var result = passwords.change(actor, c, k);
-        var fresh = users.loadUserByUsername(actor.email());
-        // MB-28a: the session stays in its company.
-        if (fresh instanceof ErpUser u && actor.company() != null)
-            fresh = new ErpUser(u.actor().inCompany(actor.company(), actor.role()), u.hash(), u.sessionVersion());
-        signIn(fresh, req, res);
+        var result = passwords.change(actor, c, k, req.getSession(false));
+        // MB-28a: the session stays in its company; MB-2a: and in its workspace.
+        signIn(persons.reload(actor), req, res);
         return result;
     }
 
@@ -321,6 +328,7 @@ class AuthController {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "This demo persona's workspace is suspended. Reactivate it in the operator console");
+        signInSessions.end(req.getSession(false), "SIGNED_OUT");
         signIn(u, req, res);
         var session = req.getSession();
         session.removeAttribute(MfaService.PENDING);
@@ -337,10 +345,14 @@ class AuthController {
             audit.log(operator.operator(), "OPERATOR_SIGNED_IN", null, email, "Demo persona sign-in");
             events.record(SecurityEvents.SIGN_IN_SUCCEEDED, operator.operator(), "Demo persona", req);
         } else {
+            var user = (ErpUser) u;
             s.db().update(
                             "UPDATE users SET last_login_at=now() WHERE id=?",
-                            ((ErpUser) u).actor().id());
-            events.record(SecurityEvents.SIGN_IN_SUCCEEDED, ((ErpUser) u).actor(), "Demo persona", req);
+                            user.actor().id());
+            // MB-2c: a persona session is registered like a password one (device list, lifetimes, revocation).
+            signInSessions.begin(req, user, "DEMO", null);
+            persons.used(persons.personOf(user.actor()), user.actor().tenant(), true);
+            events.record(SecurityEvents.SIGN_IN_SUCCEEDED, user.actor(), "Demo persona", req);
         }
         return Map.of("authenticated", true);
     }

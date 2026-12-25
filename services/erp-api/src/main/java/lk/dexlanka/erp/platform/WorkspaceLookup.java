@@ -22,6 +22,11 @@ public class WorkspaceLookup {
         return db.queryForObject("SELECT workspace_of_account(?)", String.class, account);
     }
 
+    /** V129: the workspace of an invitation link, by the SHA-256 of its token, or {@code null}. */
+    public String ofInvitationToken(String tokenHash) {
+        return db.queryForObject("SELECT workspace_of_invitation_token(?)", String.class, tokenHash);
+    }
+
     /** The workspace of an administrator activation link, by the SHA-256 of its token, or {@code null}. */
     public String ofActivationToken(String tokenHash) {
         return db.queryForObject("SELECT workspace_of_activation_token(?)", String.class, tokenHash);

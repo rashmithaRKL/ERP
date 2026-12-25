@@ -2,6 +2,7 @@ package lk.dexlanka.erp.platform;
 
 import static lk.dexlanka.erp.platform.Store.require;
 
+import jakarta.servlet.http.HttpSession;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -21,6 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
  * it off. Session state lives in {@link SessionGuard}'s session attributes ({@link #PENDING}, {@link #PASSWORD_SESSION},
  * {@link #ENROLLING}); the database holds the encrypted secret ({@link MfaSecrets}), the last accepted time step and the
  * hashed recovery codes. An administrator's reset is {@code admin.UserAdminService#resetMfa}.
+ *
+ * <p>MB-2a/2g (V129): the authenticator, its recovery codes and the attempt limits are the person's ({@code persons},
+ * {@code person_recovery_codes}), so one set-up serves every workspace of the person. A secret set up from V129 on is
+ * sealed with the person's id; one carried over by the backfill keeps the V17 user id it was sealed with ({@code
+ * persons.mfa_secret_bound_to}). Turning it off is refused while {@link MfaPolicy} requires it in any membership.
  */
 @Service
 public class MfaService {
@@ -45,6 +51,8 @@ public class MfaService {
     private final PasswordEncoder passwords;
     private final PasswordAttemptLimit passwordAttempts;
     private final MfaAttemptLimit attempts;
+    private final Persons persons;
+    private final SignInSessions sessions;
     private LongSupplier clock = System::currentTimeMillis;
 
     MfaService(
@@ -53,23 +61,26 @@ public class MfaService {
             MfaPolicy policy,
             PasswordEncoder passwords,
             PasswordAttemptLimit passwordAttempts,
-            MfaAttemptLimit attempts) {
+            MfaAttemptLimit attempts,
+            Persons persons,
+            SignInSessions sessions) {
         this.s = s;
         this.secrets = secrets;
         this.policy = policy;
         this.passwords = passwords;
         this.passwordAttempts = passwordAttempts;
         this.attempts = attempts;
+        this.persons = persons;
+        this.sessions = sessions;
     }
 
     private record Fingerprint(String user, String password, String code) {}
 
     /** The signed-in user's two-step sign-in state for {@code /api/auth/me}. */
     public Map<String, Object> status(Actor a) {
-        var u = s.one(
-                "SELECT u.mfa_enabled_at,t.demo FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.tenant_id=? AND u.id=?",
-                a.tenant(),
-                a.id());
+        var u = s.one("""
+                SELECT p.id AS person_id,p.mfa_enabled_at,t.demo FROM users u JOIN tenants t ON t.id=u.tenant_id
+                JOIN persons p ON p.id=u.person_id WHERE u.tenant_id=? AND u.id=?""", a.tenant(), a.id());
         var result = new LinkedHashMap<String, Object>();
         result.put("mfaEnabled", u.get("mfa_enabled_at") != null);
         result.put("mfaEnabledAt", u.get("mfa_enabled_at"));
@@ -78,18 +89,17 @@ public class MfaService {
                 "recoveryCodesLeft",
                 u.get("mfa_enabled_at") == null
                         ? 0
-                        : s.db().queryForObject(
-                                        "SELECT COUNT(*) FROM mfa_recovery_codes WHERE tenant_id=? AND user_id=? AND used_at IS NULL",
-                                        Long.class,
-                                        a.tenant(),
-                                        a.id()));
+                        : codesLeft(u.get("person_id").toString()));
         return result;
     }
 
-    /** Whether {@code userId} has two-step sign-in on (the password sign-in then asks for a code). */
-    public boolean enabled(String userId) {
+    /** Whether the person of {@code a} has two-step sign-in on (the password sign-in then asks for a code). */
+    public boolean enabled(Actor a) {
         return Boolean.TRUE.equals(s.db().queryForObject(
-                        "SELECT mfa_enabled_at IS NOT NULL FROM users WHERE id=?", Boolean.class, userId));
+                        "SELECT p.mfa_enabled_at IS NOT NULL FROM users u JOIN persons p ON p.id=u.person_id WHERE u.tenant_id=? AND u.id=?",
+                        Boolean.class,
+                        a.tenant(),
+                        a.id()));
     }
 
     /**
@@ -97,7 +107,7 @@ public class MfaService {
      * a code. Nothing is stored in the database yet.
      */
     public Map<String, Object> setup(Actor a) {
-        require(!enabled(a.id()), "Two-step sign-in is already on; turn it off first to move it to another phone");
+        require(!enabled(a), "Two-step sign-in is already on; turn it off first to move it to another phone");
         String secret = Totp.newSecret();
         var result = new LinkedHashMap<String, Object>();
         result.put("secret", secret);
@@ -116,27 +126,31 @@ public class MfaService {
      * {@code recoveryCodes: null}) and signs the user's other sessions out.
      */
     @Transactional
-    public Map<String, Object> enable(Actor a, AccountCommands.MfaConfirm c, String key, String enrolling) {
+    public Map<String, Object> enable(
+            Actor a, AccountCommands.MfaConfirm c, String key, String enrolling, HttpSession keep) {
         require(enrolling != null, "Start the set-up again: scan a new code with your authenticator app");
         var issued = new ArrayList<String>();
         var stored = s.once(a, key, "mfa-enable", fingerprint(a, key, c), () -> {
-            var u = lockUser(a);
-            require(u.get("mfa_enabled_at") == null, "Two-step sign-in is already on");
-            checkPassword(a, u, c.currentPassword());
-            attempts.check(a.id());
+            var p = lockPerson(a);
+            String person = p.get("id").toString();
+            require(p.get("mfa_enabled_at") == null, "Two-step sign-in is already on");
+            checkPassword(person, p, c.currentPassword());
+            attempts.check(person);
             var step = Totp.match(enrolling, c.code().strip(), clock.getAsLong() / 1000);
             if (step.isEmpty()) {
-                attempts.failed(a.id());
+                attempts.failed(person);
                 require(false, "That code is not correct. Check that your phone's clock is set automatically");
             }
-            attempts.succeeded(a.id());
+            attempts.succeeded(person);
             s.db().update(
-                            "UPDATE users SET mfa_secret=?,mfa_enabled_at=now(),mfa_last_step=?,session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
-                            secrets.encrypt(a.id(), enrolling),
+                            "UPDATE persons SET mfa_secret=?,mfa_secret_bound_to=?,mfa_enabled_at=now(),mfa_last_step=?,updated_at=now() WHERE id=?",
+                            secrets.encrypt(person, enrolling),
+                            person,
                             step.getAsLong(),
-                            a.tenant(),
-                            a.id());
-            issued.addAll(newRecoveryCodes(a));
+                            person);
+            persons.sync(person);
+            endOtherSessions(a, person, keep);
+            issued.addAll(newRecoveryCodes(person));
             s.audit(
                     a,
                     "MFA_ENABLED",
@@ -154,12 +168,12 @@ public class MfaService {
      */
     @Transactional
     public Map<String, Object> verify(Actor a, String code) {
-        var u = lockUser(a);
-        require(u.get("mfa_enabled_at") != null, "Two-step sign-in is not on for this account");
-        String method = checkCode(a, u, code);
+        var p = lockPerson(a);
+        require(p.get("mfa_enabled_at") != null, "Two-step sign-in is not on for this account");
+        String method = checkCode(a, p, code);
         var result = new LinkedHashMap<String, Object>();
         result.put("method", method);
-        result.put("recoveryCodesLeft", codesLeft(a));
+        result.put("recoveryCodesLeft", codesLeft(p.get("id").toString()));
         return result;
     }
 
@@ -168,12 +182,13 @@ public class MfaService {
     public Map<String, Object> regenerate(Actor a, AccountCommands.MfaConfirm c, String key) {
         var issued = new ArrayList<String>();
         var stored = s.once(a, key, "mfa-recovery-codes", fingerprint(a, key, c), () -> {
-            var u = lockUser(a);
-            require(u.get("mfa_enabled_at") != null, "Turn on two-step sign-in first");
-            checkPassword(a, u, c.currentPassword());
-            checkCode(a, u, c.code());
-            s.db().update("DELETE FROM mfa_recovery_codes WHERE tenant_id=? AND user_id=?", a.tenant(), a.id());
-            issued.addAll(newRecoveryCodes(a));
+            var p = lockPerson(a);
+            String person = p.get("id").toString();
+            require(p.get("mfa_enabled_at") != null, "Turn on two-step sign-in first");
+            checkPassword(person, p, c.currentPassword());
+            checkCode(a, p, c.code());
+            s.db().update("DELETE FROM person_recovery_codes WHERE person_id=?", person);
+            issued.addAll(newRecoveryCodes(person));
             s.audit(
                     a,
                     "MFA_RECOVERY_CODES_REGENERATED",
@@ -184,22 +199,27 @@ public class MfaService {
         return withCodes(stored, issued);
     }
 
-    /** Turns two-step sign-in off (not allowed while the policy requires it); signs the other sessions out. */
+    /**
+     * Turns two-step sign-in off (not allowed while the policy requires it in any of the person's memberships); signs
+     * the other sessions out.
+     */
     @Transactional
-    public Map<String, Object> disable(Actor a, AccountCommands.MfaConfirm c, String key) {
+    public Map<String, Object> disable(Actor a, AccountCommands.MfaConfirm c, String key, HttpSession keep) {
         return s.once(a, key, "mfa-disable", fingerprint(a, key, c), () -> {
-            var u = lockUser(a);
-            require(u.get("mfa_enabled_at") != null, "Two-step sign-in is already off");
+            var p = lockPerson(a);
+            String person = p.get("id").toString();
+            require(p.get("mfa_enabled_at") != null, "Two-step sign-in is already off");
             require(
-                    !policy.required(a.role(), Boolean.TRUE.equals(u.get("demo"))),
+                    !policy.requiredForPerson(persons.roles(person)),
                     "Administrators must keep two-step sign-in on. Ask another administrator to reset it if you changed phones");
-            checkPassword(a, u, c.currentPassword());
-            checkCode(a, u, c.code());
+            checkPassword(person, p, c.currentPassword());
+            checkCode(a, p, c.code());
             s.db().update(
-                            "UPDATE users SET mfa_secret=NULL,mfa_enabled_at=NULL,mfa_last_step=NULL,session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
-                            a.tenant(),
-                            a.id());
-            s.db().update("DELETE FROM mfa_recovery_codes WHERE tenant_id=? AND user_id=?", a.tenant(), a.id());
+                            "UPDATE persons SET mfa_secret=NULL,mfa_secret_bound_to=NULL,mfa_enabled_at=NULL,mfa_last_step=NULL,updated_at=now() WHERE id=?",
+                            person);
+            s.db().update("DELETE FROM person_recovery_codes WHERE person_id=?", person);
+            persons.sync(person);
+            endOtherSessions(a, person, keep);
             s.audit(a, "MFA_DISABLED", a.email(), "Turned off by the account holder; other sessions signed out");
             return Map.of("status", "DISABLED");
         });
@@ -207,71 +227,84 @@ public class MfaService {
 
     // ------------------------------------------------------------------ helpers
 
-    private Map<String, Object> lockUser(Actor a) {
-        return s.one(
-                "SELECT u.*,t.demo FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.tenant_id=? AND u.id=? FOR UPDATE OF u",
+    /** The person of {@code a}, locked, with the workspace's demo flag. */
+    private Map<String, Object> lockPerson(Actor a) {
+        var u = s.one(
+                "SELECT u.person_id,t.demo FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.tenant_id=? AND u.id=?",
                 a.tenant(),
                 a.id());
+        var p = new LinkedHashMap<>(s.one("SELECT * FROM persons WHERE id=? FOR UPDATE", u.get("person_id")));
+        p.put("demo", u.get("demo"));
+        return p;
     }
 
-    private void checkPassword(Actor a, Map<String, Object> u, String password) {
-        passwordAttempts.check(a.id());
-        if (!passwords.matches(password, u.get("password_hash").toString())) {
-            passwordAttempts.failed(a.id());
+    /** The membership's version moves on and the person's other registered sessions end (this one stays). */
+    private void endOtherSessions(Actor a, String person, HttpSession keep) {
+        s.db().update(
+                        "UPDATE users SET session_version=session_version+1,updated_at=now() WHERE tenant_id=? AND id=?",
+                        a.tenant(),
+                        a.id());
+        sessions.revokeOthers(person, keep, "REVOKED_OTHERS");
+    }
+
+    private void checkPassword(String person, Map<String, Object> p, String password) {
+        passwordAttempts.check(person);
+        if (!passwords.matches(password, p.get("password_hash").toString())) {
+            passwordAttempts.failed(person);
             require(false, "Your current password is incorrect");
         }
-        passwordAttempts.succeeded(a.id());
+        passwordAttempts.succeeded(person);
     }
 
     /** {@code TOTP} or {@code RECOVERY_CODE}; a 409 (and a counted failure) when the code is wrong or already used. */
-    private String checkCode(Actor a, Map<String, Object> u, String raw) {
-        attempts.check(a.id());
+    private String checkCode(Actor a, Map<String, Object> p, String raw) {
+        String person = p.get("id").toString();
+        attempts.check(person);
         String code = raw == null ? "" : raw.strip().replace(" ", "");
         if (code.matches("\\d{" + Totp.DIGITS + "}")) {
-            String secret = secrets.decrypt(a.id(), u.get("mfa_secret").toString());
+            String secret = secrets.decrypt(
+                    p.get("mfa_secret_bound_to").toString(), p.get("mfa_secret").toString());
             var step = Totp.match(secret, code, clock.getAsLong() / 1000);
-            Object last = u.get("mfa_last_step");
+            Object last = p.get("mfa_last_step");
             if (step.isPresent() && last != null && step.getAsLong() <= ((Number) last).longValue()) {
-                attempts.failed(a.id());
+                attempts.failed(person);
                 require(false, "This code was already used. Wait for the next code in your authenticator app");
             }
             if (step.isPresent()) {
-                s.db().update(
-                                "UPDATE users SET mfa_last_step=? WHERE tenant_id=? AND id=?",
-                                step.getAsLong(),
-                                a.tenant(),
-                                a.id());
-                attempts.succeeded(a.id());
+                s.db().update("UPDATE persons SET mfa_last_step=? WHERE id=?", step.getAsLong(), person);
+                attempts.succeeded(person);
                 return "TOTP";
             }
         } else {
             String normalized = code.replace("-", "").toLowerCase(Locale.ROOT);
             if (normalized.length() == 10
                     && s.db().update(
-                                            "UPDATE mfa_recovery_codes SET used_at=now() WHERE tenant_id=? AND user_id=? AND code_hash=? AND used_at IS NULL",
-                                            a.tenant(),
-                                            a.id(),
+                                            "UPDATE person_recovery_codes SET used_at=now() WHERE person_id=? AND code_hash=? AND used_at IS NULL",
+                                            person,
                                             sha256(normalized))
                             == 1) {
-                attempts.succeeded(a.id());
-                s.audit(a, "MFA_RECOVERY_CODE_USED", a.email(), "A recovery code was used; " + codesLeft(a) + " left");
+                attempts.succeeded(person);
+                s.audit(
+                        a,
+                        "MFA_RECOVERY_CODE_USED",
+                        a.email(),
+                        "A recovery code was used; " + codesLeft(person) + " left");
                 return "RECOVERY_CODE";
             }
         }
-        attempts.failed(a.id());
+        attempts.failed(person);
         require(false, "That code is not correct");
         return null;
     }
 
-    private long codesLeft(Actor a) {
+    private long codesLeft(String person) {
         return s.db().queryForObject(
-                        "SELECT COUNT(*) FROM mfa_recovery_codes WHERE tenant_id=? AND user_id=? AND used_at IS NULL",
+                        "SELECT COUNT(*) FROM person_recovery_codes WHERE person_id=? AND used_at IS NULL",
                         Long.class,
-                        a.tenant(),
-                        a.id());
+                        person);
     }
 
-    private List<String> newRecoveryCodes(Actor a) {
+    private List<String> newRecoveryCodes(String person) {
         var codes = new ArrayList<String>();
         while (codes.size() < RECOVERY_CODES) {
             var c = new StringBuilder();
@@ -283,10 +316,9 @@ public class MfaService {
             if (codes.contains(code)) continue;
             codes.add(code);
             s.db().update(
-                            "INSERT INTO mfa_recovery_codes(id,tenant_id,user_id,code_hash) VALUES(?,?,?,?)",
+                            "INSERT INTO person_recovery_codes(id,person_id,code_hash) VALUES(?,?,?)",
                             Store.id(),
-                            a.tenant(),
-                            a.id(),
+                            person,
                             sha256(code.replace("-", "")));
         }
         return codes;

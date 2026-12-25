@@ -56,6 +56,7 @@ class TableClassificationTest extends IntegrationTestBase {
     static final Map<String, String> PLATFORM_ACCESS = Map.ofEntries(
             Map.entry("users", "r"),
             Map.entry("account_activation_tokens", "r"),
+            Map.entry("user_invitations", "r"),
             Map.entry("audit_events", "r"),
             Map.entry("workspace_modules", "r"),
             Map.entry("workspace_subscriptions", "r"),

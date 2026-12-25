@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * MB-1c: the row-level security context is opened in reviewed places only ({@code docs/security/RLS.md}). Beyond the
  * signed-in workspace user and the methods that take an {@code Actor}, these are the explicit scopes; a new one needs a
  * review and an entry here. Nothing but {@code TenantContextDataSource} writes {@code app.tenant_id}, and nothing
- * outside V120's functions opens {@code app.platform_access}.
+ * outside V120's functions (and V129's person functions) opens {@code app.platform_access}.
  */
 class TenantContextUsageTest {
     private static final Path MAIN = Path.of("src/main/java/lk/dexlanka/erp");
@@ -25,7 +25,10 @@ class TenantContextUsageTest {
 
     /** Files with {@code TenantContext.call}/{@code run}, and why each may open a workspace context. */
     static final Map<String, String> EXPLICIT_SCOPES = Map.ofEntries(
-            Map.entry("platform/SecurityConfig.java", "sign-in: the account's workspace from workspace_of_account"),
+            Map.entry("platform/Persons.java", "MB-2a: a person's memberships, each in its own workspace"),
+            Map.entry("platform/PasswordRecovery.java", "MB-2b: reset links, through the person's memberships"),
+            Map.entry("platform/Invitations.java", "MB-2b: an invitation link's workspace"),
+            Map.entry("platform/InvitationDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
             Map.entry("platform/SecurityEvents.java", "sign-in events: the account's workspace"),
             Map.entry("platform/AccountActivation.java", "activation links: the link's workspace; operator issue"),
             Map.entry("platform/TenantSetup.java", "a new workspace's own rows"),
@@ -109,8 +112,9 @@ class TenantContextUsageTest {
                     migrations.put(file.getFileName().toString(), text);
             }
         }
-        // V127 adds two reviewed lookups of the same shape (RLS.md, definer functions).
-        assertThat(migrations.keySet()).containsExactly("V120__row_level_security.sql", "V127__payments.sql");
+        // V127 and V129 add reviewed lookups of the same shape (RLS.md, definer functions).
+        assertThat(migrations.keySet())
+                .containsExactly("V120__row_level_security.sql", "V127__payments.sql", "V129__persons_sign_in.sql");
         for (String text : migrations.values()) {
             // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
             assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")
@@ -122,6 +126,8 @@ class TenantContextUsageTest {
                             .find())
                     .isFalse();
         }
+        // V129 opens only the platform gate, never another workspace's context.
+        assertThat(migrations.get("V129__persons_sign_in.sql")).doesNotContain("app.tenant_id");
     }
 
     private static TreeSet<String> filesMatching(Pattern pattern) throws IOException {

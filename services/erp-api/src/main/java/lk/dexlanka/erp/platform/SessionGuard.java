@@ -78,6 +78,12 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            // MB-2b: one-time links work for their holder whatever this browser's own sign-in is waiting for.
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/password");
 
     static final Set<String> OPEN_DURING_MFA = Set.of(
@@ -91,6 +97,11 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/mfa/verify");
 
     static final Set<String> OPEN_DURING_MFA_SETUP = Set.of(
@@ -104,6 +115,11 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/password",
             "/api/auth/mfa/setup",
             "/api/auth/mfa/enable");
@@ -124,6 +140,11 @@ class SessionGuard extends OncePerRequestFilter {
             "/api/auth/logout",
             "/api/auth/activation",
             "/api/auth/activation/check",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/check",
+            "/api/auth/password-reset",
+            "/api/auth/email-verification",
+            "/api/auth/invitation/check",
             "/api/auth/password",
             "/api/auth/mfa",
             "/api/auth/mfa/setup",
@@ -138,13 +159,20 @@ class SessionGuard extends OncePerRequestFilter {
     private final MfaPolicy mfa;
     private final boolean demo;
     private final OperatorSessions operatorSessions;
+    private final SignInSessions signInSessions;
     private final HttpSessionSecurityContextRepository sessions = new HttpSessionSecurityContextRepository();
 
-    SessionGuard(JdbcTemplate db, MfaPolicy mfa, boolean demo, OperatorSessions operatorSessions) {
+    SessionGuard(
+            JdbcTemplate db,
+            MfaPolicy mfa,
+            boolean demo,
+            OperatorSessions operatorSessions,
+            SignInSessions signInSessions) {
         this.db = db;
         this.mfa = mfa;
         this.demo = demo;
         this.operatorSessions = operatorSessions;
+        this.signInSessions = signInSessions;
     }
 
     @Override
@@ -157,11 +185,12 @@ class SessionGuard extends OncePerRequestFilter {
         }
         if (auth != null && auth.getPrincipal() instanceof ErpUser user) {
             // MB-28a: the membership of the session's company (the home company when the session names none).
+            // MB-2a: the password and two-step state are the person's (V129 persons), the rest the membership's.
             var rows = db.queryForList("""
-                    SELECT u.tenant_id,u.email,u.name,u.role,u.active,u.session_version,u.must_change_password,
-                           u.mfa_enabled_at,u.warehouse_scoped,t.demo,t.status,
+                    SELECT u.tenant_id,p.email,u.name,u.role,u.active,u.session_version,p.must_change_password,
+                           p.mfa_enabled_at,u.warehouse_scoped,t.demo,t.status,
                            m.company_id AS member_company,m.role AS member_role,c.active AS company_active
-                    FROM users u JOIN tenants t ON t.id=u.tenant_id
+                    FROM users u JOIN tenants t ON t.id=u.tenant_id JOIN persons p ON p.id=u.person_id
                     LEFT JOIN company_memberships m ON m.tenant_id=u.tenant_id AND m.user_id=u.id
                          AND m.company_id=COALESCE(?,u.default_company_id)
                     LEFT JOIN companies c ON c.tenant_id=m.tenant_id AND c.id=m.company_id
@@ -174,7 +203,8 @@ class SessionGuard extends OncePerRequestFilter {
                     || !user.actor().tenant().equals(row.get("tenant_id"))
                     || row.get("member_company") == null
                     || !Boolean.TRUE.equals(row.get("company_active"))
-                    || ((Number) row.get("session_version")).intValue() != user.sessionVersion()) {
+                    || ((Number) row.get("session_version")).intValue() != user.sessionVersion()
+                    || !registered(req, user)) {
                 var session = req.getSession(false);
                 if (session != null) session.invalidate();
                 SecurityContextHolder.clearContext();
@@ -321,6 +351,31 @@ class SessionGuard extends OncePerRequestFilter {
             return false;
         }
         return true;
+    }
+
+    /**
+     * MB-2c: a session that stores a workspace user's sign-in must be open in the sign-in register ({@link
+     * SignInSessions#check}: not ended, revoked, idle or past its absolute lifetime). A session that carries no register
+     * key yet (one that began before V129, or a sign-in path that does not register) is registered now, as {@code
+     * CONTINUED}, so every signed-in session is listed and revocable; a key whose row is missing or ended ends it.
+     */
+    private boolean registered(HttpServletRequest req, ErpUser user) {
+        var session = req.getSession(false);
+        if (session == null) return true;
+        Object stored;
+        try {
+            stored = session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        } catch (IllegalStateException invalidated) {
+            return false;
+        }
+        if (!(stored instanceof org.springframework.security.core.context.SecurityContext context)
+                || context.getAuthentication() == null
+                || !(context.getAuthentication().getPrincipal() instanceof ErpUser)) return true;
+        if (session.getAttribute(SignInSessions.KEY) == null) {
+            signInSessions.begin(req, user, "CONTINUED", null);
+            return true;
+        }
+        return signInSessions.check(session, user) == null;
     }
 
     private static void end(HttpServletRequest req) {

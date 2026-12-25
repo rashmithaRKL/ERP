@@ -1,8 +1,6 @@
 package lk.dexlanka.erp.platform;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
 import lk.dexlanka.erp.operations.WorkspaceRateLimit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -61,44 +59,28 @@ class SecurityConfig {
      * triggers {@code users_email_not_operator} and {@code platform_operators_email_not_user}.
      */
     @Bean
-    UserDetailsService users(Store s, WorkspaceLookup workspaces) {
+    UserDetailsService users(Store s, Persons persons) {
         return entered -> {
             // M1 (security review 22 December 2026): the entered name is folded once, in Java, and the same value is
             // what the lockout, the operator delay and the operator gate use (SecurityEvents.account).
             String email = SecurityEvents.account(entered);
             if (email == null) throw new UsernameNotFoundException("Invalid credentials");
-            // MB-1c: the user's row is read under its own workspace's row-level security context.
-            String workspace = workspaces.ofAccount(email);
-            List<Map<String, Object>> rows = workspace == null
-                    ? List.of()
-                    : TenantContext.call(
-                            workspace, () -> s.list("SELECT * FROM users WHERE lower(email)=? AND active=true", email));
-            if (rows.isEmpty()) {
-                var operators = s.list(
-                        "SELECT * FROM platform_operators WHERE lower(email)=? AND active=true AND retired_at IS NULL",
-                        email);
-                if (operators.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
-                var o = operators.getFirst();
-                return new OperatorUser(
-                        new Operator(
-                                o.get("id").toString(),
-                                o.get("email").toString(),
-                                o.get("name").toString()),
-                        o.get("password_hash").toString(),
-                        ((Number) o.get("session_version")).intValue());
-            }
-            var u = rows.getFirst();
-            return new ErpUser(
-                    new Actor(
-                            u.get("id").toString(),
-                            u.get("tenant_id").toString(),
-                            u.get("email").toString(),
-                            u.get("name").toString(),
-                            u.get("role").toString(),
-                            // MB-28a: a sign-in starts in the user's home company (its membership carries users.role).
-                            u.get("default_company_id").toString()),
-                    u.get("password_hash").toString(),
-                    ((Number) u.get("session_version")).intValue());
+            // MB-2a (V129): the name is a person's; the session works in one of the person's memberships, read under
+            // its own workspace's row-level security context (Persons).
+            var person = persons.byEmail(email);
+            if (person != null) return persons.signInPrincipal(person);
+            var operators = s.list(
+                    "SELECT * FROM platform_operators WHERE lower(email)=? AND active=true AND retired_at IS NULL",
+                    email);
+            if (operators.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
+            var o = operators.getFirst();
+            return new OperatorUser(
+                    new Operator(
+                            o.get("id").toString(),
+                            o.get("email").toString(),
+                            o.get("name").toString()),
+                    o.get("password_hash").toString(),
+                    ((Number) o.get("session_version")).intValue());
         };
     }
 
@@ -106,7 +88,8 @@ class SecurityConfig {
     SecurityFilterChain chain(
             HttpSecurity http,
             Store store,
-            WorkspaceLookup workspaces,
+            Persons persons,
+            SignInSessions signInSessions,
             MfaService mfa,
             OperatorMfaService operatorMfa,
             MfaPolicy policy,
@@ -128,6 +111,13 @@ class SecurityConfig {
                                 "/api/auth/demo",
                                 "/api/auth/activation",
                                 "/api/auth/activation/check",
+                                // MB-2b, V129: one-time links, used before or instead of signing in.
+                                "/api/auth/password-reset/request",
+                                "/api/auth/password-reset/check",
+                                "/api/auth/password-reset",
+                                "/api/auth/email-verification",
+                                "/api/auth/invitation/check",
+                                "/api/auth/invitation/accept",
                                 "/api/health",
                                 "/api/health/live",
                                 "/api/health/ready",
@@ -139,8 +129,8 @@ class SecurityConfig {
                         .permitAll()
                         .anyRequest()
                         .authenticated())
-                .authenticationManager(new ProviderManager(new LockAwareAuthentication(
-                        users(store, workspaces), passwordEncoder(), signIns, operatorAccess)))
+                .authenticationManager(new ProviderManager(
+                        new LockAwareAuthentication(users(store, persons), passwordEncoder(), signIns, operatorAccess)))
                 .csrf(c -> c.csrfTokenRepository(new SessionLimits.CsrfTokens(anonymousTimeout))
                         // V127: PayHere posts server to server without a session; its md5sig is the check.
                         .ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults()
@@ -158,6 +148,8 @@ class SecurityConfig {
                             session.removeAttribute(MfaService.PASSWORD_SESSION);
                             session.removeAttribute(MfaService.PENDING);
                             session.removeAttribute(MfaService.ENROLLING);
+                            // MB-2c: an earlier workspace sign-in of this browser session leaves the register.
+                            signInSessions.end(session, "SIGNED_OUT");
                             res.setContentType("application/json");
                             if (auth.getPrincipal() instanceof OperatorUser operator
                                     && demo
@@ -209,12 +201,15 @@ class SecurityConfig {
                                                 + ",\"mustChangePassword\":false}");
                                 return;
                             }
-                            var actor = ((ErpUser) auth.getPrincipal()).actor();
+                            var principal = (ErpUser) auth.getPrincipal();
+                            var actor = principal.actor();
                             String id = actor.id();
+                            // MB-2a: the forced change belongs to the person's password, the status to the workspace.
                             var account = store.db()
                                     .queryForMap(
-                                            "SELECT u.must_change_password,t.status FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=?",
-                                            id);
+                                            "SELECT p.must_change_password,t.status,p.id AS person FROM persons p,tenants t WHERE p.id=? AND t.id=?",
+                                            persons.personOf(actor),
+                                            actor.tenant());
                             signIns.succeeded(actor.email());
                             if (!"ACTIVE".equals(account.get("status"))) {
                                 // V42: a suspended workspace cannot sign in (said only after a correct password).
@@ -228,7 +223,10 @@ class SecurityConfig {
                                 return;
                             }
                             boolean change = Boolean.TRUE.equals(account.get("must_change_password"));
-                            boolean second = mfa.enabled(id);
+                            boolean second = mfa.enabled(actor);
+                            // MB-2c: the session enters the sign-in register (device list, lifetimes, revocation).
+                            signInSessions.begin(req, principal, "PASSWORD", req.getParameter("timeZone"));
+                            persons.used(account.get("person").toString(), actor.tenant(), !second);
                             if (second) session.setAttribute(MfaService.PENDING, System.currentTimeMillis());
                             else {
                                 session.setAttribute(MfaService.PASSWORD_SESSION, true);
@@ -241,17 +239,20 @@ class SecurityConfig {
                         })
                         .failureHandler(signInFailed(signIns))
                         .permitAll())
-                .logout(l -> l.logoutUrl("/api/auth/logout").logoutSuccessHandler((req, res, auth) -> {
-                    if (auth != null && auth.getPrincipal() instanceof OperatorUser operator) {
-                        audit.log(
-                                operator.operator(),
-                                "OPERATOR_SIGNED_OUT",
-                                null,
-                                operator.operator().email(),
-                                "Signed out");
-                    }
-                    res.setStatus(204);
-                }))
+                .logout(l -> l.logoutUrl("/api/auth/logout")
+                        // MB-2c: the register row ends before the session is invalidated.
+                        .addLogoutHandler((req, res, auth) -> signInSessions.end(req.getSession(false), "SIGNED_OUT"))
+                        .logoutSuccessHandler((req, res, auth) -> {
+                            if (auth != null && auth.getPrincipal() instanceof OperatorUser operator) {
+                                audit.log(
+                                        operator.operator(),
+                                        "OPERATOR_SIGNED_OUT",
+                                        null,
+                                        operator.operator().email(),
+                                        "Signed out");
+                            }
+                            res.setStatus(204);
+                        }))
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, err) -> {
                             res.setStatus(401);
                             res.setContentType("application/json");
@@ -286,7 +287,9 @@ class SecurityConfig {
         // Filters of equal order keep the order they were added in: the request limit, SessionGuard, then the logging
         // context's identity.
         http.addFilterBefore(new RequestRateLimit(workspaceRateLimit), AuthorizationFilter.class);
-        http.addFilterBefore(new SessionGuard(store.db(), policy, demo, operatorSessions), AuthorizationFilter.class);
+        http.addFilterBefore(
+                new SessionGuard(store.db(), policy, demo, operatorSessions, signInSessions),
+                AuthorizationFilter.class);
         http.addFilterBefore(new WorkspaceRequestContext(), AuthorizationFilter.class);
         return http.build();
     }

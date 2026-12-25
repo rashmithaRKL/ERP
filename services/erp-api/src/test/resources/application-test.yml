@@ -4,6 +4,11 @@ spring:
     # database as the migration role (SchemaMigrate) and gives the application the runtime role's connection.
     enabled: false
 app:
+  # MB-2b: links in the tests' e-mails (development inbox).
+  public-url: http://localhost:5173
+  security:
+    recovery:
+      response-floor: 150ms
   mfa:
     # Isolated test database only.
     encryption-key: wvsQ/FZxy1sI83sLd8ZoPkhndb/a3U6Wr15qBCdKCrk=

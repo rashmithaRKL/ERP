@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Factory, LoaderCircle } from 'lucide-react';
 import { request, token } from '../lib/api';
+import { browserTimeZone, FORGOT_PASSWORD_PATH } from '../features/account/account';
 import { platformBrand } from '../features/branding/brand';
 import { SignInBrand, SignInFoot } from '../features/branding/WorkspaceBrand';
 import { DemoAccounts } from './DemoAccounts';
@@ -40,6 +41,9 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
     setError('');
     try {
       const values = new FormData(e.currentTarget);
+      // V129: the device list says where a sign-in was ("Colombo") from the browser's time zone.
+      const zone = browserTimeZone();
+      if (zone) values.set('timeZone', zone);
       const c = await fetch('/api/auth/csrf').then((r) => r.json());
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -97,7 +101,10 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
             <ArrowRight size={16} />
           </button>
         </form>
-        <small>Contact your company administrator for account assistance.</small>
+        <small>
+          <a href={FORGOT_PASSWORD_PATH}>Forgot password?</a> Otherwise contact your company administrator for
+          account assistance.
+        </small>
         {config.data?.demo && (accounts.length > 0 || personas) && (
           <DemoAccounts accounts={accounts} personas={personas} onUse={use} />
         )}

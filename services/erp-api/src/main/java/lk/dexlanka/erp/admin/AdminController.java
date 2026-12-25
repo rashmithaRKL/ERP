@@ -92,6 +92,13 @@ class AdminController {
         return users.resetMfa(Actor.of(a), id, k);
     }
 
+    /** MB-2c: ends the user's sessions in this workspace. */
+    @PostMapping("/users/{id}/revoke-sessions")
+    Map<String, Object> revokeSessions(
+            Authentication a, @PathVariable String id, @RequestHeader("Idempotency-Key") String k) {
+        return users.revokeSessions(Actor.of(a), id, k);
+    }
+
     // ------------------------------------------------------------------ approval policies
 
     @GetMapping("/approval-policies")

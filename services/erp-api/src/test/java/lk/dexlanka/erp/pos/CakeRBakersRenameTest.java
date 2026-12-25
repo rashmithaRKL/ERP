@@ -108,6 +108,10 @@ class CakeRBakersRenameTest extends IntegrationTestBase {
                     tenant);
             assertThat(workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL)).isNull();
             assertThat(workspaces.ofAccount("owner@cakerbakers.demo")).isEqualTo(tenant);
+            // V129: the sign-ins are the persons' addresses; an e-mail written on users moves its person too.
+            assertThat(personEmails(tenant))
+                    .contains("owner@cakerbakers.demo")
+                    .isEqualTo(names(tenant).get("emails"));
             long sent = count("SELECT count(*) FROM notification_messages WHERE tenant_id=?", tenant);
             long journals = count("SELECT count(*) FROM journal_entries WHERE tenant_id=?", tenant);
 
@@ -133,6 +137,9 @@ class CakeRBakersRenameTest extends IntegrationTestBase {
             assertThat(workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL)).isEqualTo(tenant);
             assertThat(workspaces.ofAccount(DemoAccounts.CLIENT_CASHIER_EMAIL)).isEqualTo(tenant);
             assertThat(workspaces.ofAccount("owner@cakerbakers.demo")).isNull();
+            assertThat(personEmails(tenant)).isEqualTo(fresh.get("emails"));
+            assertThat(count("SELECT count(*) FROM persons WHERE lower(email) LIKE '%@cakerbakers.demo'"))
+                    .isZero();
             assertThat(count(
                             "SELECT count(*) FROM audit_events WHERE tenant_id=? AND action='DEMO_CLIENT_RENAMED'",
                             tenant))
@@ -157,6 +164,13 @@ class CakeRBakersRenameTest extends IntegrationTestBase {
 
     private Map<String, Object> names(String t) {
         return db().queryForMap(NAMES, t, t, t, t, t, t, t, t, t, t, t, t, t, t);
+    }
+
+    private String personEmails(String t) {
+        return db().queryForObject(
+                        "SELECT string_agg(p.email, ',' ORDER BY p.email) FROM users u JOIN persons p ON p.id=u.person_id WHERE u.tenant_id=?",
+                        String.class,
+                        t);
     }
 
     private void forget() {
