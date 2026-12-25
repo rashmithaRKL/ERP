@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useTabParam } from '../app/urlState';
 import { useWorkspace } from '../app/workspace';
 import { Empty, Panel } from '../components';
@@ -14,6 +15,14 @@ import { PosBankTransfers } from '../features/pos/BankTransferQueue';
 import { PosCakeCalendar } from '../features/pos/PosCakeCalendar';
 import TillView from '../features/pos/TillView';
 import '../features/pos/pos.css';
+
+// V127: the payments views load on demand.
+const OnlinePayments = lazy(() =>
+  import('../features/payments/OnlinePayments').then((m) => ({ default: m.OnlinePayments })),
+);
+const CardSettlementsView = lazy(() =>
+  import('../features/payments/CardSettlementsView').then((m) => ({ default: m.CardSettlementsView })),
+);
 
 // V123: the offline start opens the till from this chunk, so it carries the till's styles in their usual order.
 export { default as OfflineTillApp } from '../features/pos/offlineTill/OfflineTillApp';
@@ -50,6 +59,11 @@ export default function PosPage() {
       {view === 'deliveries' && <PosDeliveries />}
       {view === 'cod-outstanding' && <PosCodOutstanding />}
       {view === 'bank-transfers' && <PosBankTransfers />}
+      {(view === 'online-payments' || view === 'card-settlements') && (
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          {view === 'online-payments' ? <OnlinePayments /> : <CardSettlementsView />}
+        </Suspense>
+      )}
       {view === 'prices' && <PosPriceBook />}
       {view === 'setup' && <PosRegisters />}
       {view === 'reports' && <PosReports />}

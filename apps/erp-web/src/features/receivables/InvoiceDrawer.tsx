@@ -30,6 +30,7 @@ import { printHtml } from './statement';
 import { Amount, CreditKindBadge, InvoiceBadge, JournalLines, Stats, TaxTable } from './shared';
 import { WriteOffDialog } from './WriteOffDialog';
 import { WriteOffBadge } from './WriteOffsTab';
+import { PaymentLinkButton } from '../payments/shared';
 
 const CUSTOMER_KEYS = {
   name: 'customer',
@@ -387,6 +388,8 @@ export function InvoiceDrawer({
                     Write off
                   </button>
                 )}
+                {/* V127: a PayHere link the customer pays the open amount with. */}
+                {open && d && <PaymentLinkButton kind="invoice" id={text(d.invoice.id)} disabled={busy} />}
                 {open && poster && (
                   <button className="button secondary" disabled={busy} onClick={() => setCrediting(true)}>
                     <FileMinus size={15} />

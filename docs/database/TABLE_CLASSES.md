@@ -116,7 +116,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (261)
+## Tenant-owned tables (267)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -248,13 +248,18 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `partner_withholding` | tenant-owned | reference | `tenant_id` | enforced | — | no | financial | V41 |  |
 | `partners` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V1 | Personal: contact e-mail, phone, addresses, tax id (sole traders and walk-in customers are people). |
 | `payable_allocations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V27 |  |
+| `payment_intent_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V127 | Every state change and provider notification of a payment (MB-27d); a provider event key is recorded once. |
+| `payment_intents` | tenant-owned | business | `tenant_id` | enforced | truncate, guarded | no | financial | V127 | Online (PayHere) and LankaQR payments (MB-27d); never card data; the link token is stored as its SHA-256 only. Looked up before sign-in by token hash or order id (`workspace_of_payment_link`, `workspace_of_payment_order`, V127), then read in that workspace. Company-owned. |
+| `payment_payouts` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V127 | Provider payouts received in a bank account. Company-owned. |
 | `payment_runs` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V27 |  |
+| `payment_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate | no | workspace | V127 | One row per workspace: LankaQR merchant data, deposit percentage, link validity. No secrets (PayHere credentials are environment only). |
 | `period_close_overrides` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V69 |  |
 | `period_close_signoffs` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V28 |  |
 | `period_close_tasks` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | workspace | V28 |  |
 | `period_closings` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V28 |  |
 | `pos_bank_transfers` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V118 | Bank transfers taken at the till awaiting or after verification; decided rows are final. |
 | `pos_cash_movements` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V84 |  |
+| `pos_card_settlements` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V127 | Card terminal end-of-day batches per register and business date; a recount supersedes, never deletes. |
 | `pos_cod_collection_reversals` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | Cash on delivery: one reversal per unremitted collection. |
 | `pos_cod_collections` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V116 | Cash on delivery: cash a courier collected (Dr courier custody / Cr COD receivable). |
 | `pos_cod_couriers` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V116 | Delivery companies or riders by business name. |
@@ -280,6 +285,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `pos_price_entries` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V84 |  |
 | `pos_quick_keys` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V84 |  |
 | `pos_refunds` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V84 |  |
+| `pos_register_methods` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V127 | The payment methods a register takes (none = all). |
 | `pos_register_cashiers` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V84 |  |
 | `pos_registers` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | workspace | V84 |  |
 | `pos_return_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V84 |  |

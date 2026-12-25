@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import lk.dexlanka.erp.IntegrationTestBase;
@@ -203,6 +204,30 @@ class EdgeGatewayTest extends IntegrationTestBase {
                 .hasToString("https://erp.example.com");
         assertThat(new EdgeSettings(URI.create("http://localhost:8080"), null, data, "1").origin())
                 .isEqualTo("http://localhost:8080");
+    }
+
+    @Test
+    void aPaymentNotificationIsNeverTakenOrRelayedByTheShopServer() throws Exception {
+        // V127: the customer's payment page calls are forwarded like any other request...
+        var view = call("POST", "/api/public/payments/view", "{\"token\":\"t\"}", null, null);
+        assertThat(view.getStatus()).isEqualTo(200);
+        assertThat(seen).containsKey("/api/public/payments/view");
+
+        // ...but a PayHere notification is the cloud's alone, online or not.
+        String notify = "{\"merchant_id\":\"1211149\",\"order_id\":\"PAY-000001\",\"status_code\":\"2\"}";
+        for (String path : List.of(
+                "/api/public/payments/payhere/notify",
+                "/api/public/payments/payhere/notify/",
+                "/API/Public/Payments/PayHere/notify")) {
+            var refused = call("POST", path, notify, null, null);
+            assertThat(refused.getStatus()).isEqualTo(404);
+            assertThat(refused.getContentAsString()).contains("CLOUD_ONLY");
+        }
+        edge.markOffline();
+        var offline = call("POST", "/api/public/payments/payhere/notify", notify, null, null);
+        assertThat(offline.getStatus()).isEqualTo(404);
+        assertThat(offline.getContentAsString()).contains("CLOUD_ONLY");
+        assertThat(seen.keySet()).noneMatch(p -> p.toLowerCase(Locale.ROOT).contains("payhere"));
     }
 
     @Test

@@ -61,6 +61,8 @@ export function posNavItems(views: readonly PosView[], cod = false): PosNavItem[
   if (views.includes('deliveries')) items.push(pageSection('deliveries', 'Deliveries'));
   if (views.includes('cod-outstanding')) items.push(pageSection('cod-outstanding', 'COD outstanding'));
   if (views.includes('bank-transfers')) items.push(pageSection('bank-transfers', 'Bank transfers'));
+  if (views.includes('online-payments')) items.push(pageSection('online-payments', 'Online payments'));
+  if (views.includes('card-settlements')) items.push(pageSection('card-settlements', 'Card settlements'));
   if (views.includes('prices')) items.push(pageSection('prices', 'Price book'));
   if (views.includes('setup')) items.push(pageSection('setup', 'Registers & payments'));
   if (views.includes('reports')) items.push(pageSection('reports', 'Reports'));

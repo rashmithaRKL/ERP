@@ -281,6 +281,24 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           after the last refresh and locks after five wrong codes. When a new version is ready the app asks
           before it reloads.
         </p>
+        <h3>Online payments, LankaQR and card batches</h3>
+        <p>
+          Payment links: a cake order without a deposit gets &quot;Pay deposit online&quot; (Point of sale →
+          Pickups), and a posted invoice gets &quot;Payment link&quot;. Send the link; the customer pays by
+          card or online banking on PayHere&apos;s page, and the deposit or invoice payment is recorded when
+          PayHere confirms it, never before. Point of sale → Online payments lists every payment with its
+          history, the link to send again, refunds (made in the PayHere portal, then recorded here) and
+          payouts received in the bank. Administration → Payments turns links on and sets the deposit
+          percentage; the PayHere merchant ID and secret are set on the server and never shown.
+        </p>
+        <p>
+          LankaQR: with the merchant data from your bank, a bank method shows a QR code for the amount at
+          checkout. When the customer&apos;s banking app shows success, tick Paid with the transfer reference;
+          the payment is then verified against the bank statement like any bank transfer. Card terminal: type
+          the brand and terminal ID with the approval code if you like, and at day end record the
+          terminal&apos;s batch in Point of sale → Card settlements; a difference with the till needs a note
+          and shows in the daily reconciliation.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,

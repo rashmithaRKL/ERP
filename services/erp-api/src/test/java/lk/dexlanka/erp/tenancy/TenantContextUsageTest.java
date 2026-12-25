@@ -46,7 +46,12 @@ class TenantContextUsageTest {
             Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the CakeRBakers workspace"),
             Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the CakeRBakers bake plan and recipes"),
             Map.entry("pos/ShopServerEdgeService.java", "V126 shop server: the workspace its credential or code names"),
-            Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the CakeRBakers workspace"));
+            Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the CakeRBakers workspace"),
+            Map.entry("pos/CakeRBakersPaymentsDemoSeed.java", "demo seed: the CakeRBakers workspace"),
+            Map.entry(
+                    "payments/PaymentNotifications.java",
+                    "PayHere notify: the order's workspace (after its signature)"),
+            Map.entry("payments/PublicPayments.java", "payment page: the link's workspace"));
 
     /** Files whose methods take a {@code @WorkspaceId} parameter: platform operator commands on one workspace. */
     static final Set<String> OPERATOR_WORKSPACE_METHODS = Set.of(
@@ -102,17 +107,19 @@ class TenantContextUsageTest {
                     migrations.put(file.getFileName().toString(), text);
             }
         }
-        assertThat(migrations.keySet()).containsExactly("V120__row_level_security.sql");
-        String v120 = migrations.get("V120__row_level_security.sql");
-        // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
-        assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")
-                        .matcher(v120)
-                        .find())
-                .isFalse();
-        assertThat(Pattern.compile("(?i)\\b(SET|ALTER\\s+(ROLE|DATABASE)[^;]*SET)\\s+app\\.")
-                        .matcher(v120)
-                        .find())
-                .isFalse();
+        // V127 adds two reviewed lookups of the same shape (RLS.md, definer functions).
+        assertThat(migrations.keySet()).containsExactly("V120__row_level_security.sql", "V127__payments.sql");
+        for (String text : migrations.values()) {
+            // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
+            assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")
+                            .matcher(text)
+                            .find())
+                    .isFalse();
+            assertThat(Pattern.compile("(?i)\\b(SET|ALTER\\s+(ROLE|DATABASE)[^;]*SET)\\s+app\\.")
+                            .matcher(text)
+                            .find())
+                    .isFalse();
+        }
     }
 
     private static TreeSet<String> filesMatching(Pattern pattern) throws IOException {

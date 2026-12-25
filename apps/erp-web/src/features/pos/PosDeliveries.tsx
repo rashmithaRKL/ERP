@@ -33,6 +33,8 @@ import {
 import type { DeliveryAction, DeliveryDetail, Outstanding, ReturnResult } from './cod';
 import { posCents } from './money';
 import { Money, PosDialog, ReasonDialog, str } from './shared';
+import { useOnlineLinks } from '../payments/api';
+import { PaymentLinkButton } from '../payments/shared';
 import './pos-cod.css';
 
 const pageSize = 30;
@@ -315,6 +317,7 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
   const userName = (userId: string) =>
     text(registers.data?.users.find((u) => u.id === userId)?.name) || userId;
   const manager = can(...MANAGERS);
+  const payLinks = useOnlineLinks(manager);
 
   if (action && detail.data)
     return (
@@ -492,6 +495,10 @@ export function DeliveryPanel({ id, onClose }: { id: string; onClose: () => void
         )}
       </div>
       <div className="dialog-footer cod-actions">
+        {/* V127: the whole order paid online before dispatch (the courier then collects nothing). */}
+        {delivery && manager && payLinks && text(delivery.status) === 'PLANNED' && (
+          <PaymentLinkButton kind="deposit" id={text(delivery.pickup_id)} label="Pay online" />
+        )}
         {delivery &&
           manager &&
           deliveryActions(delivery.status, balances?.customer_due).map((next) => (
