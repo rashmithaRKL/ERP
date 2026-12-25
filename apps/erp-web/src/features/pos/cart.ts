@@ -296,7 +296,23 @@ export type TenderDraft = {
   reference: string;
   cardLast4: string;
   approvalCode: string;
+  /** V127: what the card terminal printed (card tenders only, optional). */
+  cardBrand?: string;
+  terminalId?: string;
 };
+
+/** V127 card brands a terminal slip names. */
+export const CARD_BRANDS = [
+  'VISA',
+  'MASTERCARD',
+  'AMEX',
+  'UNIONPAY',
+  'JCB',
+  'DISCOVER',
+  'DINERS',
+  'LANKAPAY',
+  'OTHER',
+];
 
 export type TenderCheck = {
   /** Sum of card, bank, account and store-credit payments. */
@@ -341,6 +357,8 @@ export function checkTenders(
     if (t.cardLast4 && !/^\d{4}$/.test(t.cardLast4)) fail('Card digits are the last four numbers.');
     if (t.approvalCode && !/^[A-Za-z0-9]{1,12}$/.test(t.approvalCode))
       fail('The approval code is letters and digits.');
+    if (t.terminalId?.trim() && !/^[A-Za-z0-9_-]{1,20}$/.test(t.terminalId.trim()))
+      fail('The terminal ID is letters, digits, dashes (up to 20).');
     if ((t.type === 'ON_ACCOUNT' || t.type === 'STORE_CREDIT') && !named)
       fail(`${t.name} needs a named customer.`);
     if (t.type === 'CASH') {
@@ -389,5 +407,7 @@ export function tenderBody(tenders: TenderDraft[]) {
     reference: t.reference.trim() || null,
     cardLast4: t.cardLast4.trim() || null,
     approvalCode: t.approvalCode.trim() || null,
+    ...(t.type === 'CARD' && t.cardBrand ? { cardBrand: t.cardBrand } : {}),
+    ...(t.type === 'CARD' && t.terminalId?.trim() ? { terminalId: t.terminalId.trim() } : {}),
   }));
 }

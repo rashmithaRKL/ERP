@@ -20,6 +20,8 @@ describe('point-of-sale tabs per role (V84)', () => {
       'pickup-monitor',
       'cake-calendar',
       'bank-transfers',
+      'online-payments',
+      'card-settlements',
       'receipts',
       'prices',
       'setup',
@@ -33,6 +35,8 @@ describe('point-of-sale tabs per role (V84)', () => {
     expect(posViews(as('FINANCE'))).toEqual([
       'sessions',
       'bank-transfers',
+      'online-payments',
+      'card-settlements',
       'receipts',
       'prices',
       'setup',

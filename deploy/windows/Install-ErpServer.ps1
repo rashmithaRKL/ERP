@@ -7,6 +7,11 @@
     Single-PC setup listens on loopback. LAN setup uses an explicit IPv4 address, CIDR, and trusted PKCS#12
     certificate. PostgreSQL stays on loopback. The initial password is generated into the protected config tree.
     An owner's public backup key enables encrypted backups and the daily task.
+
+    -ShopServer (V126) installs a shop server instead: the same release, paired with a cloud workspace
+    (-CloudUrl, HTTPS) by the one-time code an administrator created there (Point of sale, Setup, Shop servers),
+    read from -PairingTokenFile. The code goes to the API's protected config tree, never to the command line or the
+    log. The tills of the shop open this computer's address; see docs/deployment/SHOP_SERVER.md.
 #>
 [CmdletBinding()]
 param(
@@ -21,6 +26,9 @@ param(
     [string]$LanSubnet = '',
     [string]$LanHost = '',
     [string]$TlsKeyStoreFile = '',
+    [switch]$ShopServer,
+    [string]$CloudUrl = '',
+    [string]$PairingTokenFile = '',
     [ValidateRange(15, 600)][int]$HealthTimeoutSeconds = 120
 )
 Set-StrictMode -Version 3.0
@@ -82,6 +90,44 @@ function Assert-StagedBundle {
 function Set-PackagedWeb($Document) {
     $Document.app | Add-Member -NotePropertyName web -NotePropertyValue @{ enabled = $true } -Force
     $Document.spring | Add-Member -NotePropertyName flyway -NotePropertyValue @{ enabled = $false } -Force
+}
+
+# V126: a shop server's own sign-in is never used (the tills sign in to the cloud through it); the layout still needs
+# an administrator address for its local database.
+$ShopServerAdmin = 'shop-server@localhost.invalid'
+
+function Read-ShopServerSettings {
+    if (-not $ShopServer) {
+        if ($CloudUrl -or $PairingTokenFile) { throw 'Use -CloudUrl and -PairingTokenFile with -ShopServer.' }
+        return $null
+    }
+    $uri = $null
+    if (-not [Uri]::TryCreate($CloudUrl.Trim(), [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https' -or
+        $uri.UserInfo -or $uri.Query -or $uri.Fragment -or $uri.AbsolutePath -ne '/') {
+        throw 'Give the cloud workspace address as https://host (no path), with -CloudUrl.'
+    }
+    if (-not $PairingTokenFile -or -not (Test-Path -LiteralPath $PairingTokenFile -PathType Leaf)) {
+        throw 'Give the file holding the pairing code from the cloud with -PairingTokenFile.'
+    }
+    $code = ([IO.File]::ReadAllText((Resolve-Path -LiteralPath $PairingTokenFile).ProviderPath)).Trim()
+    if ($code -notmatch '^dlsp1_[A-Za-z0-9_-]{4,200}\.[A-Za-z0-9_-]{40,60}$') {
+        throw 'The pairing code file does not hold a shop-server pairing code (it starts with dlsp1_).'
+    }
+    return @{ Cloud = $uri.GetLeftPart([UriPartial]::Authority); Code = $code }
+}
+
+function Set-ShopServer($Document, $Settings) {
+    $edgeDir = Join-Path $DataRoot 'edge'
+    if (-not (Test-Path -LiteralPath $edgeDir)) { New-Item -ItemType Directory -Path $edgeDir | Out-Null }
+    # The device credential and the queue backups live here: the API service writes, nobody else reads.
+    Set-ErpAcl -Path $edgeDir -Modify @('NT SERVICE\dexlanka-api')
+    $Document.app | Add-Member -NotePropertyName edge -NotePropertyValue @{
+        enabled = $true
+        'cloud-url' = $Settings.Cloud
+        'data-dir' = $edgeDir.Replace('\', '/')
+    } -Force
+    [void](Write-ErpSecretFile -Path (Join-Path $DataRoot 'keys\api\app.edge.pairing-token') -Value $Settings.Code -Overwrite)
+    Write-ErpLog "Shop server: pairs with $($Settings.Cloud) when the service starts." 'STEP'
 }
 
 function Save-Config($Document) {
@@ -238,6 +284,8 @@ $specifiedPgPort = $PSBoundParameters.ContainsKey('PgPort')
 
 function Install-ManagedServer {
     $pending = Test-Path -LiteralPath $installMarker -PathType Leaf
+    $shop = Read-ShopServerSettings
+    if ($shop -and -not $BootstrapEmail) { $script:BootstrapEmail = $ShopServerAdmin }
     $lan = [bool]($LanAddress -or $LanSubnet -or $LanHost -or $TlsKeyStoreFile)
 
     if ((Test-Path -LiteralPath $configFile -PathType Leaf) -and -not $pending) {
@@ -246,6 +294,7 @@ function Install-ManagedServer {
             (Resolve-InstallRoot (Get-ErpPath $config 'installation.dataRoot')) -ne $DataRoot) {
             throw 'Choose the program and data folders from the existing configuration.'
         }
+        if ($shop) { throw 'This computer already has an installation. Use Set-ErpShopServer.ps1 to pair it again.' }
         if ($lan -or ($specifiedApiPort -and $ApiPort -ne (Get-ErpValue $config 'api.port')) -or
             ($specifiedPgPort -and $PgPort -ne (Get-ErpValue $config 'postgres.port'))) {
             throw 'Use the existing network settings for an application upgrade.'
@@ -329,6 +378,7 @@ function Install-ManagedServer {
         throw 'Resume setup with the original API and PostgreSQL ports and administrator email.'
     }
     Set-PackagedWeb $document
+    if ($shop) { Set-ShopServer $document $shop }
     $document.server | Add-Member -NotePropertyName servlet -NotePropertyValue @{
         session = @{ cookie = @{ secure = $lan } }
     } -Force
@@ -383,7 +433,11 @@ function Install-ManagedServer {
     Invoke-StageScript 'Set-ErpLanFirewall.ps1' @('-ConfigFile', $configFile)
     Set-Service -Name 'dexlanka-api' -StartupType Automatic
     Remove-Item -LiteralPath $installMarker, $payloadMarker
-    Write-ErpLog "Setup complete. The initial password file is $bootstrapPath (administrator access)." 'STEP'
+    if ($shop) {
+        Write-ErpLog 'Shop server setup complete. Check pairing and the cloud link on /edge/status.' 'STEP'
+    } else {
+        Write-ErpLog "Setup complete. The initial password file is $bootstrapPath (administrator access)." 'STEP'
+    }
     Write-ErpLog ("Open {0}" -f ([Uri]$config.api.healthUrl).GetLeftPart([UriPartial]::Authority))
 }
 

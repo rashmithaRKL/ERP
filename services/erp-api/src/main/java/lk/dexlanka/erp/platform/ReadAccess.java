@@ -127,7 +127,9 @@ public final class ReadAccess {
                     "/api/pos/insights/*",
                     "/api/pos/bank-transfer-methods",
                     // V123: the till's offline pack (its own shift, the device's receipt block).
-                    "/api/pos/offline/pack"),
+                    "/api/pos/offline/pack",
+                    // V127: the LankaQR code of a payment (cashier: own shift).
+                    "/api/pos/lankaqr"),
             rule(
                     POS_PAGE,
                     "Point of sale → Sessions, Receipts (cashier: own)",
@@ -148,6 +150,15 @@ public final class ReadAccess {
                     "/api/pos/bank-transfers",
                     "/api/pos/bank-transfers/*"),
             rule(roles("SALES", "FINANCE"), "Point of sale → setup and reports", "/api/pos/**"),
+            // V127 payments: settings (Administration; FINANCE reads them), the payments log for the roles that send
+            // payment links and reconcile them, and payouts for FINANCE.
+            rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Administration → Payments (V127)", "/api/payments/settings"),
+            rule(ACCOUNTING_PAGE, "Point of sale → Online payments → Payouts (V127)", "/api/payments/payouts"),
+            rule(
+                    roles("SALES", "FINANCE"),
+                    "Point of sale → Online payments (V127)",
+                    "/api/payments/intents",
+                    "/api/payments/intents/*"),
             // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
             rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
             rule(ADMINISTRATION, "Administration → Industry packages (V83)", "/api/admin/industry-packages/**"),
@@ -362,6 +373,7 @@ public final class ReadAccess {
             Map.entry("industry_packages", roles("PLANNER")),
             Map.entry("pos", roles("SALES", "FINANCE")),
             Map.entry("pos_transfers", roles("SALES", "FINANCE")), // V118: transfers awaiting verification
+            Map.entry("shop_servers", roles("SALES", "FINANCE")), // V126: shop server status for the owner
             Map.entry("backdating", roles("FINANCE", "SALES")),
             // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
             Map.entry("replenishment", PURCHASING_PAGE),

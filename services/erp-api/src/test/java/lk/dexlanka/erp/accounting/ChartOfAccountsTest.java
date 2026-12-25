@@ -68,6 +68,9 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         expectedAccounts.put("COURIER_FEES", "EXPENSE");
         // V118: bank transfers taken at the till until they are verified.
         expectedAccounts.put("POS_TRANSFER_CLEARING", "ASSET");
+        // V127: online payments until the provider's payout, and the provider's fees.
+        expectedAccounts.put("ONLINE_PAYMENT_CLEARING", "ASSET");
+        expectedAccounts.put("PAYMENT_PROVIDER_FEES", "EXPENSE");
         // V128: leftovers wasted at their lot cost.
         expectedAccounts.put("WASTE_EXPENSE", "EXPENSE");
         for (var e : expectedAccounts.entrySet()) {

@@ -23,6 +23,9 @@ const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
 const OperatorPage = lazy(() => import('../pages/OperatorPage'));
 const ActivationPage = lazy(() => import('../pages/ActivationPage'));
+// V127: a customer's payment link (`/pay#<token>`), with or without a session.
+const PayPage = lazy(() => import('../pages/PayPage'));
+const PAY_PATH = '/pay';
 const OfflineTillApp = lazy(() =>
   import('../pages/PosPage').then((page) => ({ default: page.OfflineTillApp })),
 );
@@ -46,7 +49,9 @@ export default function App() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   // V97: the public activation link works with or without a session, and opening it must not start one.
-  const activating = useLocation().pathname === ACTIVATE_PATH;
+  const pathname = useLocation().pathname;
+  const activating = pathname === ACTIVATE_PATH;
+  const paying = pathname === PAY_PATH;
   const [dark, setDark] = useState(() => readDevice('theme') === 'dark');
   const [switching, setSwitching] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -77,7 +82,7 @@ export default function App() {
     },
     retry: false,
     refetchOnWindowFocus: true,
-    enabled: !activating,
+    enabled: !activating && !paying,
   });
   const user = userQuery.data;
   const accent = user && user.kind !== 'OPERATOR' ? user.branding?.accentColor : null;
@@ -141,6 +146,14 @@ export default function App() {
     }
   }
 
+  if (paying)
+    return (
+      <PageErrorBoundary>
+        <Suspense fallback={<OpeningWorkspace />}>
+          <PayPage />
+        </Suspense>
+      </PageErrorBoundary>
+    );
   if (activating)
     return (
       <PageErrorBoundary>

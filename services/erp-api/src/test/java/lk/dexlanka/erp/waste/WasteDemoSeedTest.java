@@ -18,10 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * V128 demo: on the CakeRBakers sample (after its seed and the V125 bake plan), the waste seed adds the shop's waste
- * settings, an evening and a day-old markdown, four weeks of the paper waste book (bread a few per cent, cakes less, one
- * bad Poya day), a chilled delivery expiring this week with its alerts, and this morning's dropped tray through the
- * leftovers screen; today's leftovers wait for the evening, the books balance and a rerun adds nothing.
+ * V128 demo: on the Choice Of Collection sample (after its seed and the V125 bake plan), the waste seed adds the shop's
+ * waste settings, an evening and a day-old markdown, four weeks of the paper waste book (bread a few per cent, cakes
+ * less, one bad Poya day), a chilled delivery expiring this week with its alerts, and this morning's dropped tray
+ * through the leftovers screen; today's leftovers wait for the evening, the books balance and a rerun adds nothing.
  */
 class WasteDemoSeedTest extends IntegrationTestBase {
     @Autowired

@@ -647,9 +647,18 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     <>
       {!online && sellingOffline && (
         <p className="pos-sale-notice offline" role="status">
-          <strong>Offline · selling from this device</strong> ({offlineTill.age}). Cash and card only;
-          receipts are numbered from this till&apos;s offline block ({offlineTill.remaining} left)
-          {offlineTill.queued ? ` · ${offlineTill.queued} waiting to sync` : ''}.
+          <strong>
+            {offlineTill.shopServer
+              ? `Cloud offline · selling through ${offlineTill.shopServer.name}`
+              : 'Offline · selling from this device'}
+          </strong>{' '}
+          ({offlineTill.age}). Cash and card only; receipts are numbered from this till&apos;s offline block (
+          {offlineTill.remaining} left)
+          {offlineTill.queued ? ` · ${offlineTill.queued} waiting to sync` : ''}
+          {offlineTill.shopServer?.queued
+            ? ` · ${offlineTill.shopServer.queued} held by the shop server for the cloud`
+            : ''}
+          .
         </p>
       )}
       {!online && !sellingOffline && (
@@ -1133,6 +1142,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           pending={busy}
           error={error}
           transferMethods={transferMethods.data?.items}
+          lankaqrSession={maySell ? sessionId : undefined}
           onClose={() => {
             setPaying(false);
             if (collecting) {

@@ -1258,6 +1258,37 @@ page lists its three accounts under the heading *CakeRBakers (sample client work
    verified against the imported credit and one is pending; the daily reconciliation for today flags nothing.
 6. The demo workspace and its personas still sign in as before.
 
+## Payments acceptance (V127, Phase B4)
+
+On the CakeRBakers demo (after the API restart that applies V127). PayHere runs its **simulated sandbox** (no
+credentials in the demo; no call leaves the machine). Every amount below is fictional.
+
+1. Sign in as `owner@cakerbakers.demo`. Administration → **Payments**: the provider card reads PayHere, *Demo sandbox
+   (simulated)*, merchant `****DBOX`; no secret field exists. Payment links are on with a 50% deposit and 72 hours;
+   LankaQR is on with the *LankaQR* method and the merchant data *CakeRBakers Nugegoda*, *Nugegoda*, 5462. Clear the
+   merchant ID: *Save* is refused with the reason. Each register lists its payment methods (none ticked = all).
+2. Point of sale → **Online payments**: the custom cake's deposit (`Order deposit PU-…`, *Paid*, VISA) with its
+   history (*Link sent* by the owner, then *Paid* from PayHere's notification) and the LankaQR sale (*Pending*).
+   Filter *Needs attention*: empty. Point of sale → **Pickups**: that cake shows its advance; the other open orders
+   without an advance show **Pay deposit online**.
+3. Press **Pay deposit online** on another open order: a link `/pay#…` and *Copy link* appear. Open it in a private
+   window (no sign-in): the page shows CakeRBakers, the order, the amount and *Test payment*; press **Simulate a
+   successful payment**. Back in Online payments the new payment is *Paid*; the order now has its advance. Open the link
+   again: *This payment has been received*. Change one character of the token: *not valid*.
+4. Accounting → **Reconciliation** for today: `ONLINE_PAYMENTS_UNSETTLED` lists the paid deposits against
+   `ONLINE_PAYMENT_CLEARING` and is not flagged. As `accounts@cakerbakers.demo` (FINANCE), Online payments → **Record
+   payout** for the deposits with a net a little below their total: the fees appear in `PAYMENT_PROVIDER_FEES` and the
+   line clears.
+5. Sign in as `cashier@cakerbakers.demo` on *Front counter*: sell with **LankaQR**. The checkout shows the QR code for
+   the amount; *Complete sale* stays off until the reference is typed and **Paid** is ticked. Scan the code with a
+   phone's QR reader: the text begins `000201010212` and ends with `6304` and four hex digits (a banking app refuses
+   the fictional merchant). Pay by card choosing *Visa* and terminal `TID1`: the receipt keeps both.
+6. As FINANCE, verify the LankaQR transfer against the statement (V118): the payment turns *Paid* in Online payments.
+7. Point of sale → **Card settlements**: yesterday's batch for *Front counter* reads *Matched*. Record today's batch with
+   a total one rupee off: a note is required; Reconciliation flags `POS_CARD_SETTLEMENT`. Record a recount with the
+   right total: the earlier record shows *Recounted* and the flag clears.
+8. Check the dark theme and a phone-width frame of the pay page, Online payments and Administration → Payments.
+
 ## Companies and memberships browser acceptance (MB-28a)
 
 On the factory demo (after the API restart that applies V121), the demo workspace has the primary company `MAIN` with all
@@ -1324,9 +1355,9 @@ Rs. 2,000/kg, so the fish bun is below its 25% target.
 8. Check the dark theme and a phone-width frame: the plan lines fold into cards with the reason under the product and
    the quantity box still reachable.
 
-## Waste and expiry browser acceptance (V128, CakeRBakers)
+## Waste and expiry browser acceptance (V128, Choice Of Collection)
 
-After the API restart that applies V128, the CakeRBakers demo has four weeks of waste history (bread and short eats
+After the API restart that applies V128, the Choice Of Collection demo has four weeks of waste history (bread and short eats
 3–8% of what was made, cakes 1–3%, a bad Poya day at about a quarter), an evening markdown on bread and short eats
 (30% from 18:00 to 21:30), a day-old rule on cakes (40%, one more day), a chilled delivery expiring this week (milk,
 cream and cream cheese, Rs. 8,880 at cost; eggs outside the window) and this morning's dropped tray already wasted.

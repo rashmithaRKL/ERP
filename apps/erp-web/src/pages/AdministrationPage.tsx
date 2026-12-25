@@ -43,6 +43,9 @@ const LicenceTab = lazy(() =>
 const SubscriptionTab = lazy(() =>
   import('../features/subscription/SubscriptionTab').then((m) => ({ default: m.SubscriptionTab })),
 );
+const PaymentsSettingsTab = lazy(() =>
+  import('../features/payments/PaymentsSettingsTab').then((m) => ({ default: m.PaymentsSettingsTab })),
+);
 const IndustryPackagesTab = lazy(() =>
   import('../features/industry/IndustryPackagesTab').then((m) => ({ default: m.IndustryPackagesTab })),
 );
@@ -62,6 +65,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'notifications', label: 'Notifications' },
   { value: 'periods', label: 'Accounting periods', module: 'FINANCE' },
   { value: 'taxes', label: 'Taxes' },
+  { value: 'payments', label: 'Payments' },
   { value: 'telemetry', label: 'Telemetry imports', module: 'TELEMETRY' },
   { value: 'subscription', label: 'Subscription' },
   { value: 'licence', label: 'Licence' },
@@ -112,6 +116,7 @@ export default function AdministrationPage() {
             {tab === 'notifications' && <NotificationsTab />}
             {tab === 'periods' && <PeriodsTab />}
             {tab === 'taxes' && <TaxesTab />}
+            {tab === 'payments' && <PaymentsSettingsTab />}
             {tab === 'telemetry' && <TelemetryTab />}
             {tab === 'subscription' && <SubscriptionTab />}
             {tab === 'licence' && <LicenceTab />}

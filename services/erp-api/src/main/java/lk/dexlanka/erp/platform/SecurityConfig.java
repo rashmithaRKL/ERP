@@ -7,6 +7,7 @@ import lk.dexlanka.erp.operations.WorkspaceRateLimit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,6 +21,7 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
  * Session authentication (form login at {@code /api/auth/login}), CSRF on every unsafe method, JSON error bodies, the
@@ -128,13 +130,21 @@ class SecurityConfig {
                                 "/api/auth/activation/check",
                                 "/api/health",
                                 "/api/health/live",
-                                "/api/health/ready")
+                                "/api/health/ready",
+                                // V127: the customer's payment page, the demo's simulated payment and PayHere's
+                                // notify URL, see docs/security/PAYMENTS.md.
+                                "/api/public/payments/view",
+                                "/api/public/payments/simulate",
+                                "/api/public/payments/payhere/notify")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
                 .authenticationManager(new ProviderManager(new LockAwareAuthentication(
                         users(store, workspaces), passwordEncoder(), signIns, operatorAccess)))
-                .csrf(c -> c.csrfTokenRepository(new SessionLimits.CsrfTokens(anonymousTimeout)))
+                .csrf(c -> c.csrfTokenRepository(new SessionLimits.CsrfTokens(anonymousTimeout))
+                        // V127: PayHere posts server to server without a session; its md5sig is the check.
+                        .ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults()
+                                .matcher(HttpMethod.POST, "/api/public/payments/payhere/notify")))
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .formLogin(f -> f.loginProcessingUrl("/api/auth/login")

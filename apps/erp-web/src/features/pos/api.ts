@@ -39,6 +39,8 @@ export const POS_VIEWS = {
   deliveries: 'Deliveries',
   'cod-outstanding': 'COD outstanding',
   'bank-transfers': 'Bank transfers',
+  'online-payments': 'Online payments',
+  'card-settlements': 'Card settlements',
   receipts: 'Receipts',
   prices: 'Price book & quick keys',
   setup: 'Registers & payment methods',
@@ -50,7 +52,7 @@ export type PosView = keyof typeof POS_VIEWS;
  * The tabs a role opens: CASHIER the till and their own receipts; SALES and ADMIN the full POS; FINANCE the reports,
  * receipts, sessions and register configuration reads. V116: with cash on delivery switched on (`cod`), SALES and
  * ADMIN also run the Deliveries board, and SALES, FINANCE and ADMIN read the outstanding COD report. V118: bank
- * transfers for every reader.
+ * transfers for every reader. V127: online payments and card settlements for SALES, FINANCE and ADMIN.
  */
 export function posViews(can: (...roles: string[]) => boolean, cod = false): PosView[] {
   const views: PosView[] = [];
@@ -61,6 +63,8 @@ export function posViews(can: (...roles: string[]) => boolean, cod = false): Pos
   if (cod && can(...BACK_OFFICE)) views.push('cod-outstanding');
   // V118: Finance verifies bank transfers; sales managers follow them; a cashier sees their own.
   if (can(...READERS)) views.push('bank-transfers');
+  // V127: PayHere and LankaQR payments, and card terminal batches, for sales managers and Finance.
+  if (can(...BACK_OFFICE)) views.push('online-payments', 'card-settlements');
   if (can(...READERS)) views.push('receipts');
   if (can(...BACK_OFFICE)) views.push('prices', 'setup', 'reports');
   return views;

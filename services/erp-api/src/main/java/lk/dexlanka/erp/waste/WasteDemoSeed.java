@@ -34,15 +34,15 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V128 demo data of the CakeRBakers sample client (demo profile only, after its seed, day rollover and the V125 bake
- * plan): the shop as the waste settings' shop, an evening markdown on bread and short eats (−30 % from 18:00) and a
- * day-old markdown on cakes (−40 %, one more day), four weeks of the paper waste book (bread and short eats 3–8 % of
- * what sold, cakes less, one bad Poya day), a chilled delivery in the store room that expires this week (with the
+ * V128 demo data of the Choice Of Collection sample client (demo profile only, after its seed, day rollover and the
+ * V125 bake plan): the shop as the waste settings' shop, an evening markdown on bread and short eats (−30 % from 18:00)
+ * and a day-old markdown on cakes (−40 %, one more day), four weeks of the paper waste book (bread and short eats 3–8 %
+ * of what sold, cakes less, one bad Poya day), a chilled delivery in the store room that expires this week (with the
  * morning expiry scan's alerts), and this morning's dropped tray of fish buns recorded through the leftovers screen.
  * Today's leftovers are left for the evening.
  *
- * <p>Everything goes through the real commands with {@code demo-v128-} keys; skipped once one exists in the workspace or
- * today's period is closed. One transaction, rolled back and logged on failure.
+ * <p>Everything goes through the real commands with {@code demo-v128-} keys; skipped once one exists in the workspace
+ * or today's period is closed. One transaction, rolled back and logged on failure.
  */
 @Component
 @Profile("!hosted-demo")
@@ -98,7 +98,10 @@ public class WasteDemoSeed implements ApplicationRunner {
         if (demo) seed();
     }
 
-    /** Seeds the CakeRBakers workspace once; false when it is missing, already seeded, or the run failed (logged). */
+    /**
+     * Seeds the Choice Of Collection workspace once; false when it is missing, already seeded, or the run failed
+     * (logged).
+     */
     public boolean seed() {
         String tenant = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
         if (tenant == null) return false;
@@ -108,7 +111,7 @@ public class WasteDemoSeed implements ApplicationRunner {
         try {
             return Boolean.TRUE.equals(TenantContext.call(tenant, () -> tx.execute(status -> data(tenant))));
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers waste and expiry demo data was not added: {}", e.getMessage());
+            log.warn("Choice Of Collection waste and expiry demo data was not added: {}", e.getMessage());
             return false;
         }
     }

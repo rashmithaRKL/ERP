@@ -187,11 +187,13 @@ public class PosQuery {
         }
         out.put("unprinted_receipt", unprinted);
         out.put("unprinted_receipts", unprintedCount);
-        out.put(
-                "methods",
-                s.list(
-                        "SELECT id,code,name,type,reference_required FROM pos_payment_methods WHERE tenant_id=? AND active AND type<>'COD' ORDER BY sort_order,code",
-                        a.tenant()));
+        out.put("methods", s.list("""
+                        SELECT m.id,m.code,m.name,m.type,m.reference_required FROM pos_payment_methods m
+                        WHERE m.tenant_id=? AND m.active AND m.type<>'COD'
+                          AND (NOT EXISTS (SELECT 1 FROM pos_register_methods r WHERE r.tenant_id=m.tenant_id AND r.register_id=?)
+                               OR EXISTS (SELECT 1 FROM pos_register_methods r
+                                          WHERE r.tenant_id=m.tenant_id AND r.register_id=? AND r.method_id=m.id))
+                        ORDER BY m.sort_order,m.code""", a.tenant(), rid, rid));
         LocalDate date = session == null ? Store.today() : LocalDate.parse(str(session, "business_date"));
         var keys = new ArrayList<Map<String, Object>>();
         for (var k : s.list("""

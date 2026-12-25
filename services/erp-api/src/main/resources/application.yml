@@ -72,11 +72,33 @@ app:
     # V17: base64 of 32 random bytes (openssl rand -base64 32); the API refuses to start without it.
     encryption-key: ${MFA_ENCRYPTION_KEY:}
     required-for-admins: ${MFA_REQUIRED_FOR_ADMINS:true}
+  # V127 payments (docs/security/PAYMENTS.md). Secrets only from the environment; never logged or returned. Without a
+  # merchant id and secret PayHere stays "not configured" (the local demo then simulates its sandbox).
+  payments:
+    payhere:
+      merchant-id: ${PAYHERE_MERCHANT_ID:}
+      merchant-secret: ${PAYHERE_MERCHANT_SECRET:}
+      # sandbox or live; anything else is "not configured".
+      mode: ${PAYHERE_MODE:sandbox}
+    # The web app's public address for payment links and the notify URL (https://erp.example.lk); blank = the address
+    # of the request that issued the link.
+    public-url: ${PUBLIC_URL:}
+    # base64 of 32 random bytes for payment link tokens; blank = derived from MFA_ENCRYPTION_KEY.
+    link-key: ${PAYMENT_LINK_KEY:}
   # V36 licensing, secure defaults (lk.dexlanka.erp.licensing.LicensingSettings; docs/deployment/OPERATIONS.md).
   licensing:
     enforce: true
     trust-dev-keys: false
     evaluation-days: 14
+  # V126 hybrid shop server (docs/deployment/SHOP_SERVER.md). The cloud reports min-version to its shop servers; an
+  # older one keeps selling and shows "Update shop server". edge.* turns a packaged install into a shop server (the
+  # installer's "Install as shop server" writes them; the pairing code comes from keys/api/app.edge.pairing-token).
+  shop-server:
+    min-version: ${SHOP_SERVER_MIN_VERSION:0.1.0}
+  edge:
+    enabled: false
+    cloud-url: ""
+    data-dir: ""
   backup:
     # V35: the status record written by the Windows backup/drill scripts (deploy/windows), read for Administration →
     # Backups and the attention center. No status file = "no successful backup recorded".

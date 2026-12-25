@@ -24,11 +24,11 @@ import { deviceTillStore, tillKeys } from './store';
 import type { OfflineOwner, OfflineTillStore } from './store';
 import {
   connected,
+  failureEvent,
   nextConnectivity,
   queuedSales,
   syncMessage,
   syncQueue,
-  unreachable,
   withTimeout,
 } from './sync';
 import type { Connectivity, ImportResult } from './sync';
@@ -89,6 +89,8 @@ export function useOfflineTill({
   const [unlockSet, setUnlockSet] = useState(false);
   const busy = useRef(false);
   const device = useRef('');
+  const netRef = useRef(net);
+  netRef.current = net;
   const message = useRef(onMessage);
   message.current = onMessage;
   const tenantId = owner.tenantId;
@@ -109,9 +111,12 @@ export function useOfflineTill({
     return { savedPack, waiting };
   }, [store, tenantId, userId, registerId]);
 
-  /** A request failed: unreachable when it got no answer, reachable again when the server answered (even a 4xx). */
+  /**
+   * A request failed: unreachable when it got no answer, reachable again when the server answered (even a 4xx); a
+   * shop server answering for its unreachable cloud (V126) keeps the till selling offline through it.
+   */
   const fail = useCallback((error: unknown) => {
-    setNet((s) => nextConnectivity(s, unreachable(error) ? 'fail' : 'reached'));
+    setNet((s) => nextConnectivity(s, failureEvent(error)));
   }, []);
 
   /** Downloads the pack (reserving a block first when needed) and reports the queue. */
@@ -129,7 +134,9 @@ export function useOfflineTill({
           TIMEOUT_MS,
         );
       let fresh = await get();
-      setNet((s) => nextConnectivity(s, 'reached'));
+      // V126: a shop server answered for its unreachable cloud: sell offline, through it.
+      const viaShop = !!fresh.shop_server && fresh.shop_server.cloud !== 'ONLINE';
+      setNet((s) => nextConnectivity(s, viaShop ? 'shop' : 'reached'));
       const savedCounter = await store.get<{ blockId: string; lastUsed: number }>(
         tillKeys.counter(who, registerId),
       );
@@ -184,7 +191,9 @@ export function useOfflineTill({
         const summary = await syncQueue(store, who, registerId, (sale) =>
           withTimeout(request<ImportResult>('/pos/offline/sales', sale.body, sale.key), 30_000),
         );
-        setNet((s) => nextConnectivity(s, summary.stopped ? 'fail' : 'reached'));
+        // Sales a shop server took (V126) say nothing about its cloud: the pack refresh below decides.
+        if (summary.stopped || !summary.handed)
+          setNet((s) => nextConnectivity(s, summary.stopped ? 'fail' : 'reached'));
         const text = syncMessage(summary);
         if (text) message.current?.(text);
       } finally {
@@ -223,6 +232,8 @@ export function useOfflineTill({
     if (!net.browserOnline || standalone) return;
     const tick = () => {
       if (isConnected) void sync();
+      // V126: the shop server answers: hand it the waiting sales (the sync refreshes the pack after).
+      else if (net.shop && hasWaiting) void sync();
       else if (enabled) void refresh();
       else if (hasWaiting) void sync();
       else setNet((s) => nextConnectivity(s, 'reached'));
@@ -230,7 +241,7 @@ export function useOfflineTill({
     tick();
     const timer = window.setInterval(tick, isConnected ? PACK_REFRESH_MS : PROBE_MS);
     return () => window.clearInterval(timer);
-  }, [enabled, isConnected, net.browserOnline, sessionId, hasWaiting, standalone, refresh, sync]);
+  }, [enabled, isConnected, net.browserOnline, net.shop, sessionId, hasWaiting, standalone, refresh, sync]);
 
   const problem =
     enabled || standalone
@@ -253,8 +264,25 @@ export function useOfflineTill({
       if (!next) throw new Error('This till has used all its offline receipt numbers. Reconnect to sync.');
       const soldAt = new Date().toISOString();
       device.current ||= await deviceId(store);
+      const key = newRequestKey();
+      const units = cart.lines.flatMap((l) =>
+        (l.serials ?? []).map((serial) => ({ itemId: l.itemId, serial })),
+      );
+      // V126: through a shop server, its unit codes are claimed for this sale first, so no other till of the shop can
+      // sell the same unit. Only that refusal (409, another till has it) stops the sale; anything else falls back to
+      // this device alone, as without a shop server.
+      if (units.length && netRef.current.shop) {
+        try {
+          await withTimeout(
+            request('/pos/offline/claims', { key, registerId, deviceId: device.current, units }),
+            TIMEOUT_MS,
+          );
+        } catch (error) {
+          if ((error as { status?: number } | null)?.status === 409) throw error;
+        }
+      }
       const sale: QueuedSale = {
-        key: newRequestKey(),
+        key,
         offlineNo: next.no,
         number: next.number,
         total: centsToDecimal(quote.total),
@@ -280,16 +308,17 @@ export function useOfflineTill({
       // The counter moves first: a crash after it leaves a gap the block explains, never a reused number.
       await store.put(tillKeys.counter(who, registerId), { blockId: current.block.id, lastUsed: next.no });
       await store.put(tillKeys.sale(who, registerId, next.no), sale);
-      const units = cart.lines.flatMap((l) => l.serials ?? []);
       if (units.length) {
         const sold = (await store.get<string[]>(tillKeys.soldUnits(who, registerId))) ?? [];
-        await store.put(tillKeys.soldUnits(who, registerId), [...sold, ...units]);
+        await store.put(tillKeys.soldUnits(who, registerId), [...sold, ...units.map((u) => u.serial)]);
       }
       setCounter(next.no);
       setQueue(await queuedSales(store, who, registerId));
+      // V126: hand the sale to the shop server at once (it keeps it safe if this device is lost).
+      if (netRef.current.shop) void sync();
       return { receipt: sale.receipt, number: next.number };
     },
-    [store, tenantId, userId, registerId, sessionId],
+    [store, tenantId, userId, registerId, sessionId, sync],
   );
 
   /** Keeps a salted hash of the cashier's offline unlock code on this device (the server never sees it). */
@@ -322,6 +351,8 @@ export function useOfflineTill({
   return {
     /** The server answers: sell online as usual. */
     connected: isConnected,
+    /** V126: selling offline through a shop server (its name and queue, from its pack), or null. */
+    shopServer: !isConnected && net.shop ? (pack?.shop_server ?? null) : null,
     /** Offline, and this device can sell from its pack. */
     ready: !isConnected && (enabled || standalone) && !problem,
     problem,
