@@ -192,6 +192,9 @@ class CrossTenantBoundaryTest extends CrossTenantTestBase {
         // Every export, template, statement and PDF without a path variable, as A: nothing that only B has.
         var markers = markersOf(w.b());
         Set<String> bIds = idsOf(w.b());
+        // A's own audit trail records A's refused attempts (the HTTP sweep sends B's ids): those ids are A's own data.
+        String ownTrail = String.join(
+                " ", db().queryForList("SELECT x::text FROM audit_events x WHERE tenant_id=?", String.class, w.a()));
         var failures = new ArrayList<String>();
         int files = 0;
         for (var info : mappings.getHandlerMethods().keySet()) {
@@ -207,7 +210,7 @@ class CrossTenantBoundaryTest extends CrossTenantTestBase {
                 if (r.getStatus() >= 500) failures.add(pattern + " -> " + r.getStatus());
                 String text = body(r).toLowerCase(Locale.ROOT);
                 for (String marker : markers) if (text.contains(marker)) failures.add(pattern + " carries " + marker);
-                var leaked = leaked(text, bIds, null);
+                var leaked = leaked(text, bIds, ownTrail);
                 if (!leaked.isEmpty()) failures.add(pattern + " leaks " + leaked);
             }
         }
