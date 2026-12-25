@@ -90,6 +90,14 @@ public class EdgeService {
             this.status = status;
             this.code = code;
         }
+
+        public int status() {
+            return status;
+        }
+
+        public String code() {
+            return code;
+        }
     }
 
     /** A till user the shop server recognised from the session the cloud opened for them. */

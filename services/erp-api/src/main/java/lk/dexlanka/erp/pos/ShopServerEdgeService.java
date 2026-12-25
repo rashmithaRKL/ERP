@@ -355,7 +355,7 @@ public class ShopServerEdgeService {
                         me.actor(),
                         "SHOP_SERVER_SYNCED",
                         me.name(),
-                        summary(synced, flagged + held, c.refused()),
+                        summary(synced, flagged + held, c.refused(), Math.max(0, c.sent() - synced - c.refused())),
                         "SHOP_SERVER",
                         me.id());
             sync = s.one("SELECT * FROM shop_server_syncs WHERE tenant_id=? AND id=?", me.tenant(), run);
@@ -364,18 +364,26 @@ public class ShopServerEdgeService {
                 + ((Number) sync.get("flagged")).intValue()
                 + ((Number) sync.get("held")).intValue();
         var out = new LinkedHashMap<String, Object>(sync);
+        int refused = ((Number) sync.get("refused")).intValue();
         out.put(
                 "message",
                 summary(
                         synced,
                         ((Number) sync.get("flagged")).intValue() + ((Number) sync.get("held")).intValue(),
-                        ((Number) sync.get("refused")).intValue()));
+                        refused,
+                        Math.max(0, ((Number) sync.get("sent")).intValue() - synced - refused)));
         return out;
     }
 
-    /** "37 offline sales synced, 2 need review" (", 1 refused"). */
-    static String summary(int synced, int review, int refused) {
-        String text = synced + " offline " + (synced == 1 ? "sale" : "sales") + " synced";
+    /**
+     * "37 offline sales synced, 2 need review" (", 1 refused"); sales the cloud already had (a repeat after a lost
+     * answer) are "already synced".
+     */
+    static String summary(int synced, int review, int refused, int already) {
+        String text = synced == 0 && already > 0
+                ? already + " offline " + (already == 1 ? "sale" : "sales") + " already synced"
+                : synced + " offline " + (synced == 1 ? "sale" : "sales") + " synced"
+                        + (already > 0 ? ", " + already + " already synced" : "");
         if (review > 0) text += ", " + review + (review == 1 ? " needs" : " need") + " review";
         if (refused > 0) text += ", " + refused + " refused";
         return text;
