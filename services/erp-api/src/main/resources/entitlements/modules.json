@@ -365,7 +365,8 @@
       "except": [],
       "state": [
         "pos",
-        "pos_transfers"
+        "pos_transfers",
+        "shop_servers"
       ]
     }
   ]

@@ -71,6 +71,8 @@ export type State = {
   pos?: PosSummary;
   /** V118: bank transfers taken at the till awaiting Finance verification (ADMIN, SALES, FINANCE; POS module). */
   pos_transfers?: PosTransferSummary;
+  /** V126: the workspace's shop servers that are not revoked (ADMIN, SALES, FINANCE; POS module). */
+  shop_servers?: import('../features/pos/shopServers').ShopServer[];
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
   payables?: PayablesSummary;
   /** V46 write-offs awaiting approval and refundable customer advances (ADMIN and FINANCE only). */

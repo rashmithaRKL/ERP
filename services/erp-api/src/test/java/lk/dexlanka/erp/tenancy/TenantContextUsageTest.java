@@ -44,7 +44,9 @@ class TenantContextUsageTest {
             Map.entry("pos/CakeRBakersImageSeed.java", "demo seed: the CakeRBakers workspace"),
             Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the CakeRBakers workspace"),
             Map.entry("pos/CakeRBakersDayRollover.java", "demo start and midnight: the CakeRBakers workspace"),
-            Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the CakeRBakers bake plan and recipes"));
+            Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the CakeRBakers bake plan and recipes"),
+            Map.entry("pos/ShopServerEdgeService.java", "V126 shop server: the workspace its credential or code names"),
+            Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the CakeRBakers workspace"));
 
     /** Files whose methods take a {@code @WorkspaceId} parameter: platform operator commands on one workspace. */
     static final Set<String> OPERATOR_WORKSPACE_METHODS = Set.of(

@@ -5,8 +5,10 @@ import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -20,7 +22,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The customer messages of existing events (V115 cake orders, V116 cash-on-delivery, V118 bank transfers), read from
+ * The customer messages of existing events (V115 cake orders, V116 cash-on-delivery, V118 bank transfers) and the
+ * owner's shop-server alert (V126, through {@link NotificationShopServerConsumer}), read from
  * the outbox in the event's workspace context. The events' own logic is unchanged: a hook only reads the record the
  * event names and queues messages on the channels its workspace switched on. Each occurrence sends once per channel
  * and recipient however often the event is delivered.
@@ -37,6 +40,7 @@ class NotificationHooks {
     private static final Pattern READY = Pattern.compile("^(\\S+) → READY\\b");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter MOMENT = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
 
     private final JdbcTemplate db;
     private final NotificationSettings settings;
@@ -71,6 +75,7 @@ class NotificationHooks {
             }
             case "POS_TRANSFER_VERIFIED" -> transfer(event, NotificationEvent.TRANSFER_VERIFIED);
             case "POS_TRANSFER_REJECTED" -> transfer(event, NotificationEvent.TRANSFER_REJECTED);
+            case "SHOP_SERVER_OFFLINE" -> shopServerOffline(event);
             default -> {}
         }
     }
@@ -194,6 +199,42 @@ class NotificationHooks {
                             Store.str(t, "id"),
                             Store.str(t, "number"),
                             "transfer:" + t.get("id") + ":" + kind.name(),
+                            null));
+    }
+
+    /** The owner's alert for a shop server the V126 watch marked offline; none once it is back or revoked. */
+    private void shopServerOffline(OutboxEvent e) {
+        String tenant = e.tenantId();
+        var channels = settings.enabled(tenant, NotificationEvent.OWNER_SHOP_SERVER_OFFLINE);
+        if (channels.isEmpty()) return;
+        var rows = db.queryForList("""
+                SELECT id,name,offline_since,queue_length FROM shop_servers
+                WHERE tenant_id=? AND lower(btrim(name))=lower(btrim(?)) AND status='PAIRED' AND connectivity='OFFLINE'
+                """, tenant, e.reference());
+        if (rows.isEmpty()) return;
+        var r = rows.getFirst();
+        Instant since = r.get("offline_since") instanceof Timestamp t
+                ? t.toInstant()
+                : r.get("offline_since") instanceof OffsetDateTime o ? o.toInstant() : e.recordedAt();
+        var values = new LinkedHashMap<String, String>();
+        values.put("server", Store.str(r, "name"));
+        values.put("since", MOMENT.format(since.atZone(Store.BUSINESS_ZONE)));
+        values.put("waiting", String.valueOf(((Number) r.get("queue_length")).intValue()));
+        var st = settings.settings(tenant);
+        for (Channel channel : channels)
+            queue.enqueue(
+                    tenant,
+                    new NotificationQueue.Request(
+                            NotificationEvent.OWNER_SHOP_SERVER_OFFLINE,
+                            channel,
+                            channel == Channel.EMAIL ? st.ownerEmail() : st.ownerPhone(),
+                            null,
+                            null,
+                            values,
+                            "SHOP_SERVER",
+                            Store.str(r, "id"),
+                            Store.str(r, "name"),
+                            "shop-server:" + r.get("id") + ":offline:" + since.getEpochSecond(),
                             null));
     }
 

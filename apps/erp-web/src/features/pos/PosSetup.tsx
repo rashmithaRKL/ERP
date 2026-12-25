@@ -8,6 +8,7 @@ import { text } from '../../lib/format';
 import { useTaxCodes } from '../tax/api';
 import { printHtml } from '../receivables/statement';
 import { BankPaymentSettings } from './BankPaymentSettings';
+import { ShopServersCard } from './ShopServerCard';
 import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh, useRegisters } from './api';
 import type { Register, Registers } from './api';
 import { noSaleNeedsApproval, registerControls, voidLimit } from './controls';
@@ -151,6 +152,7 @@ export function PosRegisters() {
         )}
       </div>
       <BankPaymentSettings />
+      <ShopServersCard />
       {action && manage && (
         <SetupDialog
           action={action}

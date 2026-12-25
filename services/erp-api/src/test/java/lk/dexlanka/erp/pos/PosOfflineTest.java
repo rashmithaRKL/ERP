@@ -135,14 +135,15 @@ class PosOfflineTest extends PosTestSupport {
         var online = row("SELECT * FROM pos_sales WHERE tenant_id=? AND id=?", t.id(), receipt.get("id"));
         String block = str(reserve(cashier, DEVICE), "id");
 
-        var result = receive(bottles(block, 1), "offline-sale-0001");
+        var first = bottles(block, 1);
+        var result = receive(first, "offline-sale-0001");
         assertThat(result)
                 .containsEntry("status", "POSTED")
                 .containsEntry("review_status", "NONE")
                 .containsEntry("sale_number", "FC-O-000001");
         assertThat(conflicts(result)).isEmpty();
-        // The same key replays the stored answer: one sale, one stock issue.
-        assertThat(receive(bottles(block, 1), "offline-sale-0001")).isEqualTo(result);
+        // The same key replays the stored answer: one sale, one stock issue (the same body: soldAt is read once).
+        assertThat(receive(first, "offline-sale-0001")).isEqualTo(result);
         assertThat(count("SELECT COUNT(*) FROM pos_offline_sales WHERE tenant_id=?", t.id()))
                 .isEqualTo(1);
 

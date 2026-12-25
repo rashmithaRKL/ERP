@@ -84,6 +84,27 @@
       }
     }
   },
+  "OWNER_SHOP_SERVER_OFFLINE": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: {{server}} has not reached the cloud since {{since}}. Sales continue through it and sync when the connection returns. Sales waiting: {{waiting}}. Check the shop's internet." },
+      "si": { "body": "{{shop}}: {{server}} {{since}} සිට ක්ලවුඩ් පද්ධතියට සම්බන්ධ වී නැත. විකිණීම එය හරහා දිගටම සිදු වන අතර සම්බන්ධතාවය ලැබුණු විට සමමුහුර්ත වේ. රැඳී ඇති විකුණුම්: {{waiting}}. සාප්පුවේ අන්තර්ජාලය පරීක්ෂා කරන්න." },
+      "ta": { "body": "{{shop}}: {{server}} {{since}} முதல் கிளவுடுடன் இணைக்கப்படவில்லை. விற்பனை அதன் வழியாகத் தொடர்கிறது; இணைப்பு திரும்பியதும் ஒத்திசைக்கப்படும். காத்திருக்கும் விற்பனைகள்: {{waiting}}. கடையின் இணையத்தைச் சரிபார்க்கவும்." }
+    },
+    "EMAIL": {
+      "en": {
+        "subject": "{{shop}}: {{server}} is offline",
+        "body": "{{server}} has not reached the cloud since {{since}}.\n\nThe tills keep selling through the shop server, and it sends their sales to the cloud when the connection returns. Sales waiting to sync at its last contact: {{waiting}}.\n\nCheck the shop's internet connection and that the shop server PC is switched on. Point of sale -> Setup -> Shop servers shows its status.\n\n{{shop}} - sent by DexLanka ERP"
+      },
+      "si": {
+        "subject": "{{shop}}: {{server}} නොබැඳි ය",
+        "body": "{{server}} {{since}} සිට ක්ලවුඩ් පද්ධතියට සම්බන්ධ වී නැත.\n\nවිකිණීම සාප්පු සේවාදායකය හරහා දිගටම සිදු වන අතර, සම්බන්ධතාවය නැවත ලැබුණු විට එය විකුණුම් ක්ලවුඩ් පද්ධතියට යවයි. අවසන් සම්බන්ධතාවයේදී සමමුහුර්ත වීමට රැඳී තිබූ විකුණුම්: {{waiting}}.\n\nසාප්පුවේ අන්තර්ජාල සම්බන්ධතාවය සහ සාප්පු සේවාදායක පරිගණකය ක්‍රියාත්මක දැයි පරීක්ෂා කරන්න.\n\n{{shop}} - DexLanka ERP මගින් එවන ලදී"
+      },
+      "ta": {
+        "subject": "{{shop}}: {{server}} இணைப்பில் இல்லை",
+        "body": "{{server}} {{since}} முதல் கிளவுடுடன் இணைக்கப்படவில்லை.\n\nவிற்பனை கடை சேவையகம் வழியாகத் தொடர்கிறது; இணைப்பு திரும்பியதும் அது விற்பனைகளைக் கிளவுடுக்கு அனுப்பும். கடைசித் தொடர்பின்போது ஒத்திசைக்கக் காத்திருந்த விற்பனைகள்: {{waiting}}.\n\nகடையின் இணைய இணைப்பையும் கடை சேவையகக் கணினி இயங்குகிறதா என்பதையும் சரிபார்க்கவும்.\n\n{{shop}} - DexLanka ERP மூலம் அனுப்பப்பட்டது"
+      }
+    }
+  },
   "ACCOUNT_ACTIVATION": {
     "EMAIL": {
       "en": {

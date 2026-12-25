@@ -1,6 +1,7 @@
 # Notifications: setting up SMS, WhatsApp and e-mail (V124)
 
-The notifications centre sends order updates, digital receipts, the owner's end-of-day summary and account e-mails.
+The notifications centre sends order updates, digital receipts, the owner's end-of-day summary, the owner's
+shop-server offline alert (V126) and account e-mails.
 Each channel has a provider chosen in the server's configuration. **Credentials come only from environment variables
 or config-tree files.** They are never stored in the database, never shown in Administration → Notifications and never
 logged. An administrator sees only whether a channel is ready and a non-secret detail, such as the mail host.

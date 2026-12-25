@@ -16,6 +16,7 @@ import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, Stat, Table } from '../components';
 import { useAttention } from '../features/attention/useAttention';
 import { bakeryLines, businessLinks, cakesDue, lowStock, salesTotals } from '../features/overview/business';
+import { ShopServerStat } from '../features/overview/ShopServerStat';
 import { BACK_OFFICE, MANAGERS, POS, READERS, qs } from '../features/pos/api';
 import { addDays } from '../features/pos/cakeOrders';
 import type { CalendarDay } from '../features/pos/cakeOrders';
@@ -154,6 +155,7 @@ export function BusinessOverview() {
             tone="green"
           />
         )}
+        {pos && <ShopServerStat />}
       </motion.div>
       <div className="dashboard-bottom">
         <Panel

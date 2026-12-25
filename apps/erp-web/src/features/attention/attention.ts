@@ -32,6 +32,7 @@ import { auditLabel } from '../audit/auditLabel';
 import { backupAttention } from '../backups/backupStatus';
 import { licenceBanner } from '../licensing/licence';
 import { seatsLabel, trialEndedMessage } from '../subscription/subscription';
+import { shopServerGroups } from './shopServerAttention';
 
 /**
  * The single attention model (V16). The Overview "Needs your attention" panel, the attention center and the header bell
@@ -866,6 +867,8 @@ export function buildAttention({
     rows: [],
     more: ['open session', 'open sessions'],
   });
+  // V126: shop servers offline, a recent sync with sales to review, a shop server that needs an update.
+  for (const group of shopServerGroups(data.shop_servers, now)) add(group);
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),
   // and open supplier invoices past their due date.
   const payables = data.payables;

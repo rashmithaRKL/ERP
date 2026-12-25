@@ -77,9 +77,10 @@ address the app still works online, and a till that loses the connection mid-shi
 
 The till names the reason when one of these is tried offline (`OFFLINE_BLOCKED` in `features/pos/offlineTill/core.ts`).
 
-## For the hybrid shop server (Phase A step 3)
+## The hybrid shop server (V126)
 
-The shop server can reuse the same contract: blocks per register and device, the pack, idempotent import with the
-same conflict codes, and the held-sale rule. A shop server would hold its own block per register, accept the tills'
-sales on the LAN with the same checks, and forward them to `POST /api/pos/offline/sales` in order with the tills'
-keys, so the cloud's review and reconciliation stay unchanged.
+Built on this contract: [`docs/deployment/SHOP_SERVER.md`](../deployment/SHOP_SERVER.md). A shop server holds its
+own block per register (900 numbers, reserved in the cloud), hands each till 100-number parts of it, accepts the
+tills' sales on the LAN with the same checks, claims unit codes across the shop's tills, and forwards the sales
+through its device API (`/edge-api/v1/sales`) into the same import, in order, with the tills' keys, so the cloud's
+review and reconciliation stay unchanged.

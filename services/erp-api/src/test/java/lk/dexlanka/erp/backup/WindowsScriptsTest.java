@@ -49,6 +49,7 @@ class WindowsScriptsTest {
                         "Register-ErpApiService.ps1",
                         "Set-ErpLanFirewall.ps1",
                         "ErpApiBinding.ps1",
+                        "Set-ErpShopServer.ps1",
                         "Test-ErpInstallation.ps1");
         assertThat(scripts().resolve("sql/roles.sql")).exists();
         assertThat(scripts().resolve("sql/grants.sql")).exists();
@@ -179,6 +180,37 @@ class WindowsScriptsTest {
         assertThat(module)
                 .containsPattern("(?s)function Wait-ErpHealth \\{.{0,300}?\\$Process = \\$null\\)\\s+Enable-ErpTls12")
                 .containsPattern("function Assert-ErpPackagedWeb \\{\\s+param\\([^\\n]*\\)\\s+Enable-ErpTls12");
+    }
+
+    /**
+     * V126 "Install as shop server": the pairing code reaches PowerShell through a file in Setup's private temporary
+     * folder (deleted after the run) and the API through its protected config tree, never a command line or the log;
+     * the cloud address is HTTPS only; the shop server's data folder is the API service's alone.
+     */
+    @Test
+    void theShopServerOptionKeepsThePairingCodeOffCommandLinesAndLogs() throws IOException {
+        String iss = read("installer/DexLankaERP.iss");
+        String install = read("Install-ErpServer.ps1");
+        String repair = read("Set-ErpShopServer.ps1");
+        assertThat(iss)
+                .contains("ShopPage.Add('Pairing code', True);")
+                .contains("PairingFile := ExpandConstant('{tmp}\\shop-pairing.txt');")
+                .contains("' -PairingTokenFile ' + Quoted(PairingFile)")
+                .contains("DeleteFile(PairingFile);")
+                .doesNotContain("' -PairingCode ")
+                .doesNotContain("Quoted(ShopPage.Values[1])")
+                .contains("(Copy(Value, 1, 8) <> 'https://')");
+        assertThat(install)
+                .contains("[string]$PairingTokenFile = ''")
+                .contains("$uri.Scheme -ne 'https'")
+                .contains("'keys\\api\\app.edge.pairing-token'")
+                .contains("Set-ErpAcl -Path $edgeDir -Modify @('NT SERVICE\\dexlanka-api')")
+                .doesNotContainPattern("Write-ErpLog[^\\n]*\\$code")
+                .doesNotContainPattern("Write-ErpLog[^\\n]*\\$Settings\\.Code");
+        assertThat(repair)
+                .contains("'keys\\api\\app.edge.pairing-token'")
+                .contains("$code = $null")
+                .doesNotContainPattern("Write-ErpLog[^\\n]*\\$code");
     }
 
     @Test

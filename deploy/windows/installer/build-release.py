@@ -31,6 +31,7 @@ SERVER_SCRIPTS = (
     "Register-ErpBackupTask.ps1",
     "Restore-ErpDatabase.ps1",
     "Set-ErpLanFirewall.ps1",
+    "Set-ErpShopServer.ps1",
     "Undo-ErpServerUpdate.ps1",
     "Update-ErpServer.ps1",
     "sql/grants.sql",

@@ -4,11 +4,11 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 819,
-    "permissions": 607,
+    "endpoints": 824,
+    "permissions": 611,
     "read": 63,
-    "action": 426,
-    "state": 49,
+    "action": 429,
+    "state": 50,
     "page": 28,
     "field": 4,
     "approval": 7,
@@ -631,6 +631,30 @@
       "checks": [ {
         "kind": "roles",
         "at": "PosQuery#report",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.BACK_OFFICE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/shop-servers",
+      "handler": "ShopServerController#list",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "ShopServerService#list",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(PosAccess.BACK_OFFICE)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/shop-servers/{id}",
+      "handler": "ShopServerController#detail",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "ShopServerService#detail",
         "roles": [ "FINANCE", "SALES" ],
         "detail": "allow(PosAccess.BACK_OFFICE)"
       } ]
@@ -10020,6 +10044,66 @@
       } ]
     } ]
   }, {
+    "id": "pos.shop_servers.create",
+    "kind": "action",
+    "description": "POST /api/pos/shop-servers",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/shop-servers",
+      "handler": "ShopServerController#create",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "ShopServerService#create",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "pos.shop_servers.pairing_code.create",
+    "kind": "action",
+    "description": "POST /api/pos/shop-servers/{id}/pairing-code",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/shop-servers/{id}/pairing-code",
+      "handler": "ShopServerController#pairingCode",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "ShopServerService#pairingCode",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "pos.shop_servers.revoke.create",
+    "kind": "action",
+    "description": "POST /api/pos/shop-servers/{id}/revoke",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/shop-servers/{id}/revoke",
+      "handler": "ShopServerController#revoke",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "ShopServerService#revoke",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
     "id": "pos.voids.create",
     "kind": "action",
     "description": "POST /api/pos/voids",
@@ -13392,6 +13476,14 @@
     "roles": [ "ADMIN", "WAREHOUSE", "QUALITY", "SALES" ],
     "source": "ReadAccess.STATE",
     "stateKey": "serials"
+  }, {
+    "id": "state.shop_servers.read",
+    "kind": "state",
+    "description": "/api/state section shop_servers",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "shop_servers"
   }, {
     "id": "state.site_access.read",
     "kind": "state",

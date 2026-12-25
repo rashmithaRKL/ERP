@@ -1710,3 +1710,33 @@ No ledger reasons, journal accounts or `/api/state` key (range 12600–12699 unu
 `NotificationDemoSeed` at `ORDER + 1240`. Audit `NOTIFY_SETTINGS_SAVED`, `NOTIFY_EVENT_SAVED`, `NOTIFY_TEMPLATE_SAVED`,
 `NOTIFY_TEMPLATE_RESET`, `NOTIFY_TEST_SENT`, `NOTIFY_OPT_OUT_ADDED`, `NOTIFY_OPT_OUT_REMOVED`, `NOTIFY_SUMMARY_SENT`,
 `NOTIFY_CUSTOMER_SAVED` and `POS_RECEIPT_SENT` (addresses masked).
+
+## Shop servers (`V126__shop_servers.sql`, Phase A3)
+
+A shop server is this application running on a PC in a shop (`app.edge.enabled=true`) for one site of a workspace;
+`docs/deployment/SHOP_SERVER.md` has the design. The cloud keeps four tenant-owned tables; the shop-server mode keeps
+its own `edge_*` tables in its local database (platform-owned: an installation runs for one workspace, and they stay
+empty in the cloud).
+
+| Table | Purpose and rules |
+|---|---|
+| `shop_servers` | One per site (non-revoked), named per workspace: `status` `PENDING` (a pairing code's hash and expiry), `PAIRED` (the device credential's SHA-256 only; host and time of pairing) or `REVOKED` (who, when, why; final). Last heartbeat, address, version, queue length, oldest queued sale and the cloud outage the shop server reports; `connectivity` `UNKNOWN`/`ONLINE`/`OFFLINE` with `offline_since`; the heartbeat watch's sequence and pending flag; last sync. Guard trigger: never deleted, site and creator fixed, revoked final, the credential set only by pairing and cleared only by revoking; truncate refused. |
+| `shop_server_blocks` | The V123 offline receipt blocks reserved for a shop server (block, register); the V123 import accepts a forwarded sale numbered from them. Immutable; truncate refused. |
+| `shop_server_syncs` | One per forwarding run (`run_key` unique per shop server): `RUNNING`, then `FINISHED` with sent, posted, flagged, held and refused counts and the outage it followed. A finished run is final. |
+| `shop_server_forwards` | Which offline sale (`pos_offline_sales`, unique) arrived in which run. Immutable. |
+| `edge_link` | The shop server's single pairing row: workspace, shop server, site, cloud address, cloud state `ONLINE`/`OFFLINE`/`REVOKED` and since when, last contact, heartbeat and sync (with its summary), the cloud's minimum version and `update_required`, last error. The credential itself is a file in the data folder, never in the database. |
+| `edge_registers` | The site's registers: the cloud's offline pack (`pack` jsonb, version, time), the shop block (`block_id`, first, last) and `next_no`, the next number not yet handed to a till. |
+| `edge_device_blocks` | The 100-number parts of the shop block handed to a till device and user, `ACTIVE` or `RETIRED`, the last number the till used and its reported queue. |
+| `edge_sales` | Every offline sale a till handed to the shop server, in arrival order (`seq` identity): the till's idempotency key (unique) and payload hash, number (unique per register), cashier, device, body, `QUEUED`, `FORWARDED` (with the cloud's answer) or `REFUSED` (a 4xx from the cloud, with its reason), attempts. |
+| `edge_unit_claims` | A unit code (item, serial) a till's cart took: one till at a time across the shop, released when the cart is abandoned (15 minutes) and kept once the sale is queued, until the cloud has it. |
+| `edge_sessions` | Sessions the cloud confirmed for a workspace user who sells (SHA-256 of the session cookie and of its CSRF token, user, role), so the shop server can answer the tills while the cloud is unreachable. |
+| `edge_sync_runs` | The shop server's own forwarding runs and their summary. |
+
+The four `shop_server*` tables have the V120 tenant policy (`tenant_isolation`, enabled and forced) and are
+workspace-level (no `company_id`, like `pos_*`). `/api/state` key `shop_servers` at 12800 (12801–12899 unused); demo
+seed `ShopServerDemoSeed` at `ORDER + 1260` (CakeRBakers' "Front shop server", online, two finished runs). Audit
+`SHOP_SERVER_CREATED`, `SHOP_SERVER_PAIRING_CODE_ISSUED`, `SHOP_SERVER_PAIRED`, `SHOP_SERVER_REVOKED`,
+`SHOP_SERVER_OFFLINE`, `SHOP_SERVER_ONLINE`, `SHOP_SERVER_SYNCED` (each also an `outbox_events` row of that type).
+`SHOP_SERVER_OFFLINE` is also the V124 owner event `OWNER_SHOP_SERVER_OFFLINE` (outbox consumer
+`NOTIFICATIONS_SHOP_SERVERS`; `notification_messages` with source type `SHOP_SERVER`).
+Background job kind `SHOP_SERVER_WATCH` (the heartbeat watch).

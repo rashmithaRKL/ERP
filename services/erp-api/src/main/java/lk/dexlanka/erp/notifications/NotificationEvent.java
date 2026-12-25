@@ -123,6 +123,15 @@ public enum NotificationEvent {
             "cakes_tomorrow",
             "pending_transfers",
             "pending_amount"),
+    OWNER_SHOP_SERVER_OFFLINE(
+            "Shop server offline",
+            "When a shop server (V126) has not reached the cloud for three minutes, to the owner's phone or e-mail.",
+            Audience.OWNER,
+            false,
+            "shop",
+            "server",
+            "since",
+            "waiting"),
     ACCOUNT_ACTIVATION(
             "Account activation",
             "Activation link for a new account (MB-2b).",
@@ -257,6 +266,9 @@ public enum NotificationEvent {
         m.put("cakes_tomorrow", "6");
         m.put("pending_transfers", "2");
         m.put("pending_amount", "12,400.00");
+        m.put("server", "Front shop server");
+        m.put("since", "25 Dec 2026, 2:05 PM");
+        m.put("waiting", "12");
         m.put("name", "Kasun Silva");
         m.put("inviter", "Nimali Fernando");
         m.put("workspace", "CakeRBakers");
