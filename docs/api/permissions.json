@@ -5,11 +5,11 @@
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
     "endpoints": 834,
-    "permissions": 615,
+    "permissions": 616,
     "read": 64,
     "action": 432,
     "state": 50,
-    "page": 28,
+    "page": 29,
     "field": 4,
     "approval": 7,
     "platform": 30
@@ -13948,6 +13948,14 @@
     "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
     "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
     "path": "/margins"
+  }, {
+    "id": "page.waste.open",
+    "kind": "page",
+    "description": "Open Waste & expiry (/waste)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/waste"
   }, {
     "id": "page.payables.open",
     "kind": "page",

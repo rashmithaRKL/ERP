@@ -33,11 +33,11 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 | | Count |
 |---|---:|
 | endpoints | 834 |
-| permissions | 615 |
+| permissions | 616 |
 | read | 64 |
 | action | 432 |
 | state | 50 |
-| page | 28 |
+| page | 29 |
 | field | 4 |
 | approval | 7 |
 | platform | 30 |
@@ -46,15 +46,15 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 64 | 432 | 50 | 28 | 4 | 7 | 0 |
-| PLANNER | 45 | 171 | 32 | 25 | 4 | 3 | 0 |
+| ADMIN | 64 | 432 | 50 | 29 | 4 | 7 | 0 |
+| PLANNER | 45 | 171 | 32 | 26 | 4 | 3 | 0 |
 | WAREHOUSE | 31 | 60 | 23 | 14 | 3 | 1 | 0 |
 | OPERATOR | 17 | 29 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 45 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 33 | 85 | 26 | 14 | 1 | 0 | 0 |
+| SALES | 33 | 85 | 26 | 15 | 1 | 0 | 0 |
 | VIEWER | 20 | 16 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 18 | 26 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 38 | 137 | 36 | 16 | 4 | 4 | 0 |
+| FINANCE | 38 | 137 | 36 | 17 | 4 | 4 | 0 |
 | HR | 18 | 35 | 19 | 9 | 0 | 0 | 0 |
 | CASHIER | 8 | 39 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
@@ -107,7 +107,7 @@ the rest answer the rule's roles.
 
 Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The test keeps both at zero.
 
-## Pages (web navigation) (28)
+## Pages (web navigation) (29)
 
 | Permission | Page | Roles | Page action |
 |---|---|---|---|
@@ -136,6 +136,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `page.pos.open` | `/pos` | ADMIN, SALES, FINANCE, CASHIER |  |
 | `page.bake_plan.open` | `/bake-plan` | ADMIN, PLANNER, SALES |  |
 | `page.margins.open` | `/margins` | ADMIN, PLANNER, SALES, FINANCE |  |
+| `page.waste.open` | `/waste` | ADMIN, PLANNER, SALES, FINANCE |  |
 | `page.payables.open` | `/payables` | ADMIN, PLANNER, WAREHOUSE, FINANCE |  |
 | `page.workforce.open` | `/workforce` | every role but CASHIER |  |
 | `page.settings.open` | `/settings` | every role but CASHIER |  |

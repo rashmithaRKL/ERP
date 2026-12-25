@@ -21,7 +21,7 @@ export function daysLeft(days: number) {
  * owner; bakery products with a recipe shelf life are on the Leftovers tab instead.
  */
 export function ExpiringTab() {
-  const { can } = useWorkspace();
+  const { can, notify } = useWorkspace();
   const expiry = useExpiry();
   const { run, busy } = useWasteCommand();
   const key = useRef(newRequestKey());
@@ -29,6 +29,8 @@ export function ExpiringTab() {
   async function scan() {
     try {
       await run('/waste/expiry/scan', {}, 'Expiry scan done.', key.current);
+    } catch (err) {
+      notify((err as Error).message);
     } finally {
       key.current = newRequestKey();
     }
