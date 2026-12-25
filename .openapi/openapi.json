@@ -5558,6 +5558,582 @@
         }
       }
     },
+    "/auth/workspaces": {
+      "get": {
+        "summary": "V129 (MB-2a): the signed-in person's active workspaces",
+        "responses": {
+          "200": {
+            "description": "`[{id,name,role,current}]`"
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/auth/workspace": {
+      "post": {
+        "summary": "V129 (MB-2a): switch the session to another workspace of the same person",
+        "description": "A new session id; the device entry moves with it; the person's last workspace is remembered for the next sign-in. Audited as security event WORKSPACE_SWITCHED.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "workspace"
+                ],
+                "properties": {
+                  "workspace": {
+                    "type": "string",
+                    "description": "Workspace id"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{workspace,name,role,company}`"
+          },
+          "404": {
+            "description": "Not an active membership of an active workspace"
+          },
+          "409": {
+            "description": "Already in that workspace"
+          }
+        }
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "summary": "V129 (MB-2c): the person's signed-in browsers across their workspaces",
+        "responses": {
+          "200": {
+            "description": "`{sessions:[{id,device,browser,place,address,workspace,method,signedInAt,lastActiveAt,expiresAt,current}], idleMinutes, absoluteHours}`"
+          }
+        }
+      }
+    },
+    "/auth/sessions/{id}/revoke": {
+      "post": {
+        "summary": "V129 (MB-2c): sign out one of the person's other browsers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Sign-in register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{status:REVOKED}`; audited SESSION_REVOKED"
+          },
+          "404": {
+            "description": "Not one of this person's open sessions"
+          },
+          "409": {
+            "description": "This browser (use sign-out)"
+          }
+        }
+      }
+    },
+    "/auth/sessions/revoke-others": {
+      "post": {
+        "summary": "V129 (MB-2c): sign out every other browser of the person",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{status:REVOKED, ended}`"
+          }
+        }
+      }
+    },
+    "/auth/password-reset/request": {
+      "post": {
+        "summary": "V129 (MB-2b): e-mail a password reset link (public, CSRF)",
+        "description": "Always 202 with the same body, after the same minimum time, whether or not the address has an account (no enumeration). At most 3 links an hour per person; a new link revokes the earlier ones; valid 30 minutes; only its SHA-256 is stored.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "Sign-in address"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "`{status:REQUESTED, message}`"
+          },
+          "429": {
+            "description": "Too many attempts from this address (`Retry-After`)"
+          }
+        }
+      }
+    },
+    "/auth/password-reset/check": {
+      "post": {
+        "summary": "V129 (MB-2b): look a reset link up without using it (public, CSRF)",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Token from the link fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{email, expiresAt}`"
+          },
+          "400": {
+            "description": "`LINK_INVALID`: unknown, used, revoked or expired link (one shape for all); counts against the client address"
+          },
+          "429": {
+            "description": "Too many attempts from this address (`Retry-After`)"
+          }
+        }
+      }
+    },
+    "/auth/password-reset": {
+      "post": {
+        "summary": "V129 (MB-2b): set a new password with a reset link (public, CSRF)",
+        "description": "Single use. Confirms the address, ends every session of the person in every workspace and revokes other open links. Audited PASSWORD_CHANGED and PASSWORD_RESET_SUCCEEDED. A refused password (policy) leaves the link usable.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "password"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Token from the link fragment"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "New password (16-128 characters)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{status:RESET}`"
+          },
+          "400": {
+            "description": "`LINK_INVALID`: unknown, used, revoked or expired link (one shape for all); counts against the client address"
+          },
+          "409": {
+            "description": "Password refused by the policy"
+          },
+          "429": {
+            "description": "Too many attempts from this address (`Retry-After`)"
+          }
+        }
+      }
+    },
+    "/auth/email-verification/send": {
+      "post": {
+        "summary": "V129 (MB-2b): e-mail the signed-in person a link to confirm their address",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{status}` of the queued e-mail; valid 24 hours"
+          },
+          "409": {
+            "description": "Already confirmed, or e-mail links not configured"
+          },
+          "429": {
+            "description": "More than 3 an hour"
+          }
+        }
+      }
+    },
+    "/auth/email-verification": {
+      "post": {
+        "summary": "V129 (MB-2b): confirm an address with its link (public, CSRF)",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Token from the link fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{status:VERIFIED}`"
+          },
+          "400": {
+            "description": "`LINK_INVALID`: unknown, used, revoked or expired link (one shape for all); counts against the client address"
+          },
+          "429": {
+            "description": "Too many attempts from this address (`Retry-After`)"
+          }
+        }
+      }
+    },
+    "/auth/invitation/check": {
+      "post": {
+        "summary": "V129 (MB-2b): look an invitation up without using it (public, CSRF)",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Token from the link fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{workspaceName,email,name,role,expiresAt,existingAccount,signedInAsInvitee}`"
+          },
+          "400": {
+            "description": "`LINK_INVALID`: unknown, used, revoked or expired link (one shape for all); counts against the client address"
+          },
+          "429": {
+            "description": "Too many attempts from this address (`Retry-After`)"
+          }
+        }
+      }
+    },
+    "/auth/invitation/accept": {
+      "post": {
+        "summary": "V129 (MB-2b): accept an invitation (public, CSRF)",
+        "description": "A new address: `name` and `password` create the person and the membership, and the browser is signed in (an e-mailed link also confirms the address). An address that already signs in must be fully signed in as that person (else 409 `SIGN_IN_REQUIRED`); the membership is added and the session moves to it. Audited USER_INVITATION_ACCEPTED and INVITATION_ACCEPTED.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Token from the link fragment"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "New person only"
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "New person only"
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "description": "IANA zone for the device list"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{status:ACCEPTED, workspace, role}`"
+          },
+          "400": {
+            "description": "`LINK_INVALID`: unknown, used, revoked or expired link (one shape for all); counts against the client address"
+          },
+          "409": {
+            "description": "`SIGN_IN_REQUIRED`, already a member, or password refused"
+          },
+          "429": {
+            "description": "Too many attempts from this address (`Retry-After`)"
+          }
+        }
+      }
+    },
+    "/admin/invitations": {
+      "get": {
+        "summary": "V129 (MB-2b): the workspace's invitations, newest first (ADMIN)",
+        "responses": {
+          "200": {
+            "description": "`[{id,email,name,role,company_id,company_code,company_name,delivery,created_at,expires_at,accepted_at,revoked_at,invited_by,status}]`, status OPEN/ACCEPTED/REVOKED/EXPIRED"
+          },
+          "403": {
+            "description": "Role denied"
+          }
+        }
+      },
+      "post": {
+        "summary": "V129 (MB-2b): invite an address with a role and home company (ADMIN)",
+        "description": "E-mails a single-use link valid 7 days (only its SHA-256 is stored); an earlier open invitation of the address is revoked. When the link cannot be e-mailed the answer carries `link` (a path) once, to hand over; a replay never repeats it. Audited USER_INVITED.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "role"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "Address"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Optional display name"
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Workspace role"
+                  },
+                  "company": {
+                    "type": "string",
+                    "description": "Home company id (default: the caller's)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation, plus `link` when not e-mailed"
+          },
+          "409": {
+            "description": "Already a member, a deactivated member, a platform operator address, or an inactive company"
+          },
+          "403": {
+            "description": "Role denied"
+          }
+        }
+      }
+    },
+    "/admin/invitations/{id}/resend": {
+      "post": {
+        "summary": "V129 (MB-2b): replace an unaccepted invitation with a new link (ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invitation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new invitation, plus `link` when not e-mailed"
+          },
+          "404": {
+            "description": "Not this workspace's invitation"
+          },
+          "409": {
+            "description": "Already accepted"
+          }
+        }
+      }
+    },
+    "/admin/invitations/{id}/revoke": {
+      "post": {
+        "summary": "V129 (MB-2b): withdraw an open invitation (ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invitation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invitation (`status: REVOKED`); audited USER_INVITATION_REVOKED"
+          },
+          "404": {
+            "description": "Not this workspace's invitation"
+          },
+          "409": {
+            "description": "No longer open"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/revoke-sessions": {
+      "post": {
+        "summary": "V129 (MB-2c): sign a user out of this workspace on every device (ADMIN)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "User id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The user row; audited USER_SESSIONS_REVOKED"
+          },
+          "404": {
+            "description": "Not this workspace's user"
+          },
+          "409": {
+            "description": "Your own account (use the device list)"
+          }
+        }
+      }
+    },
     "/admin/users": {
       "get": {
         "summary": "Users whose home company is the session company (all users in a single-company workspace; MB-28a), server-paged by name (ADMIN)",
