@@ -35,7 +35,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Demo day rollover of the CakeRBakers sample client ({@link CakeRBakersDemoSeed}), demo profile only: on startup and
+ * Demo day rollover of the Choice Of Collection sample client ({@link CakeRBakersDemoSeed}), demo profile only: on startup and
  * at 00:01 Asia/Colombo, so the shared demo till works on every new day.
  *
  * <p>Shifts still open (or waiting for a recovery review) from an earlier business date are recovered through the real
@@ -56,8 +56,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class CakeRBakersDayRollover implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(CakeRBakersDayRollover.class);
     static final String K = "demo-cakerbakers-day-";
-    static final String CLOSER_EMAIL = "day-close@cakerbakers.demo";
-    static final String REVIEWER_EMAIL = "day-review@cakerbakers.demo";
+    static final String CLOSER_EMAIL = "day-close@choiceofcollection.demo";
+    static final String REVIEWER_EMAIL = "day-review@choiceofcollection.demo";
 
     /** What one run did. */
     enum Outcome {
@@ -172,7 +172,7 @@ public class CakeRBakersDayRollover implements ApplicationRunner {
         if (demo) rollover();
     }
 
-    /** Rolls the CakeRBakers demo over to today; null when the workspace is missing or the run failed (logged). */
+    /** Rolls the Choice Of Collection demo over to today; null when the workspace is missing or the run failed (logged). */
     public synchronized Outcome rollover() {
         String tenant = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
         if (tenant == null) return null;
@@ -181,10 +181,10 @@ public class CakeRBakersDayRollover implements ApplicationRunner {
         if (demoTenant.isEmpty()) return null;
         try {
             Outcome outcome = TenantContext.call(tenant, () -> tx.execute(status -> day(tenant, Store.today())));
-            if (outcome == Outcome.ROLLED) log.info("CakeRBakers demo rolled over to {}", Store.today());
+            if (outcome == Outcome.ROLLED) log.info("Choice Of Collection demo rolled over to {}", Store.today());
             return outcome;
         } catch (RuntimeException e) {
-            log.warn("CakeRBakers demo day rollover did not run: {}", e.getMessage());
+            log.warn("Choice Of Collection demo day rollover did not run: {}", e.getMessage());
             return null;
         }
     }

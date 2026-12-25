@@ -58,13 +58,13 @@ describe('sign-in page', () => {
           label: 'Cashier',
           email: 'cashier@client.test',
           password: 'client-sample-password',
-          client: 'CakeRBakers',
+          client: 'Choice Of Collection',
         },
       ],
     });
-    expect(html).toContain('CakeRBakers (sample client workspace)');
+    expect(html).toContain('Choice Of Collection (sample client workspace)');
     expect(html).toContain('cashier@client.test');
-    expect(html).toContain('Copy password of Cashier (CakeRBakers)');
+    expect(html).toContain('Copy password of Cashier (Choice Of Collection)');
     expect(html).toContain('Copy password of Super admin (platform operator)');
   });
 

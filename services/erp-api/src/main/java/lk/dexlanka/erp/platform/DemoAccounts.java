@@ -59,11 +59,11 @@ public class DemoAccounts implements ApplicationRunner {
     static final String ADMIN_PASSWORD = "DexDemo-Admin-2026";
 
     /** The sample client workspace ({@code tenants.name}), also the panel's client label. */
-    public static final String CLIENT = "CakeRBakers";
+    public static final String CLIENT = "Choice Of Collection";
 
-    public static final String CLIENT_OWNER_EMAIL = "owner@cakerbakers.demo";
-    public static final String CLIENT_CASHIER_EMAIL = "cashier@cakerbakers.demo";
-    public static final String CLIENT_ACCOUNTS_EMAIL = "accounts@cakerbakers.demo";
+    public static final String CLIENT_OWNER_EMAIL = "owner@choiceofcollection.demo";
+    public static final String CLIENT_CASHIER_EMAIL = "cashier@choiceofcollection.demo";
+    public static final String CLIENT_ACCOUNTS_EMAIL = "accounts@choiceofcollection.demo";
 
     /** A sample sign-in of the client workspace: panel role key, label, email and published password. */
     record ClientAccount(String role, String label, String email, String password) {}

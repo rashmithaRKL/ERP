@@ -64,7 +64,7 @@ class ProviderAdapterTest {
     }
 
     private static Senders.Text text(String body) {
-        return new Senders.Text("m1", "t1", "077 123 4567", "CakeRBakers", body, null, "si", List.of());
+        return new Senders.Text("m1", "t1", "077 123 4567", "Choice Of Collection", body, null, "si", List.of());
     }
 
     @Test
@@ -91,7 +91,7 @@ class ProviderAdapterTest {
         assertThat(r.headers().get("Authorization")).containsExactly("Bearer s3cret-key");
         var body = new ObjectMapper().readTree(r.body());
         assertThat(body.path("to").asText()).isEqualTo("94771234567");
-        assertThat(body.path("sender").asText()).isEqualTo("CakeRBakers");
+        assertThat(body.path("sender").asText()).isEqualTo("Choice Of Collection");
         assertThat(body.path("message").asText()).isEqualTo("ඔබගේ කේක් \"ready\"\nline 2");
         assertThat(body.path("ref").asText()).isEqualTo("m1");
     }
@@ -194,7 +194,7 @@ class ProviderAdapterTest {
                 new WhatsAppCloudSender.Config(base + "/v21.0", "123456789", "EAAG-token", Duration.ofSeconds(5)));
         assertThat(wa.configured()).isTrue();
         var sent = wa.send(new Senders.Text(
-                "m1", "t1", "0771234567", null, "ignored", "cake_ready", "en", List.of("CakeRBakers", "CK-1")));
+                "m1", "t1", "0771234567", null, "ignored", "cake_ready", "en", List.of("Choice Of Collection", "CK-1")));
         assertThat(sent.providerMessageId()).isEqualTo("wamid.ABC");
         var r = requests.getFirst();
         assertThat(r.path()).isEqualTo("/v21.0/123456789/messages");
@@ -246,9 +246,9 @@ class ProviderAdapterTest {
                     "m1",
                     "t1",
                     "owner@example.lk",
-                    "CakeRBakers",
+                    "Choice Of Collection",
                     "shop@example.lk",
-                    "CakeRBakers 25 Dec 2026 දින අවසාන සාරාංශය",
+                    "Choice Of Collection 25 Dec 2026 දින අවසාන සාරාංශය",
                     "Sales: Rs. 84,250.00\n.\nවිකුණුම්"));
             assertThat(sent.providerMessageId()).isEqualTo("Q123");
             String dialogue = String.join("\n", server.lines);
@@ -294,7 +294,7 @@ class ProviderAdapterTest {
 
     @Test
     void longSubjectsAreSplitIntoEncodedWordsWithoutBreakingCharacters() {
-        String subject = "ඔබගේ කේක් ඇණවුම තහවුරු කර ඇත - CakeRBakers Nugegoda branch";
+        String subject = "ඔබගේ කේක් ඇණවුම තහවුරු කර ඇත - Choice Of Collection Nugegoda branch";
         String encoded = SmtpEmailSender.encodeWord(subject);
         var decoded = new StringBuilder();
         for (String word : encoded.split("\r\n ")) {

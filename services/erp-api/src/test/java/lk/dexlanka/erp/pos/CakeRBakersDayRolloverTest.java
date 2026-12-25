@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * The CakeRBakers demo on the next days: the sample is seeded, the whole workspace is moved one day back (as if seeded
+ * The Choice Of Collection demo on the next days: the sample is seeded, the whole workspace is moved one day back (as if seeded
  * yesterday), and the rollover closes yesterday's shifts with no difference, opens today's, sells, bakes, moves the cake
  * orders forward and reconciles; a second run the same day changes nothing. Then once more for the day after, which
  * also collects the cakes whose pickup day has passed.

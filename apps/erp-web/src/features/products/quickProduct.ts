@@ -5,7 +5,7 @@ import { cleanCode } from '../pos/scanner';
 import { isStockedType, neverPurchasedTypes, readItemBarcode } from './itemMaster';
 
 /**
- * The shop's one-screen "Add product" form (CakeRBakers demo): scan or type a barcode, name the product, give it a
+ * The shop's one-screen "Add product" form (Choice Of Collection demo): scan or type a barcode, name the product, give it a
  * selling price, category, unit, opening stock and photo, and it is on the till. Everything else (type, SKU, cost, tax,
  * storage, reorder level) waits under "More options". Saving chains the existing commands: `POST /items`, then the
  * barcode (`/items/{id}/barcodes`), the till price (`/pos/prices`), the photo (`/items/{id}/image`) and the opening

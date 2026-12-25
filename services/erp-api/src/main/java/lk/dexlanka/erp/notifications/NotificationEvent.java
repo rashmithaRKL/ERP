@@ -240,7 +240,7 @@ public enum NotificationEvent {
 
     private static Map<String, String> samples() {
         var m = new LinkedHashMap<String, String>();
-        m.put("shop", "CakeRBakers");
+        m.put("shop", "Choice Of Collection");
         m.put("customer", "Nethmi Perera");
         m.put("order", "CK-000123");
         m.put("pickup_date", "26 Dec 2026");
@@ -271,7 +271,7 @@ public enum NotificationEvent {
         m.put("waiting", "12");
         m.put("name", "Kasun Silva");
         m.put("inviter", "Nimali Fernando");
-        m.put("workspace", "CakeRBakers");
+        m.put("workspace", "Choice Of Collection");
         m.put("link", "https://erp.example.lk/activate#token=sample");
         m.put("expires", "26 Dec 2026, 2:05 PM");
         m.put("channel", "SMS");
