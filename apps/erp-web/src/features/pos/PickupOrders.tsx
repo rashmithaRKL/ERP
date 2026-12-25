@@ -427,14 +427,9 @@ export function PickupOrders({
                         Deliver (COD)
                       </button>
                     )}
-                    {/* V127: a PayHere link for the deposit (the whole total for a cash-on-delivery order). */}
+                    {/* V127: a PayHere link for the deposit. */}
                     {payLinks && serverCents(order.advance_amount) === 0n && (
-                      <PaymentLinkButton
-                        kind="deposit"
-                        id={text(order.id)}
-                        label={order.cod_delivery_id ? 'Pay online' : 'Pay deposit online'}
-                        disabled={!online}
-                      />
+                      <PaymentLinkButton kind="deposit" id={text(order.id)} disabled={!online} />
                     )}
                   </div>
                 )}

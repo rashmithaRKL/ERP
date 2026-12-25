@@ -47,6 +47,7 @@ Explicit scopes, all reviewed (`TenantContextUsageTest.EXPLICIT_SCOPES` is the l
 | Operator console | Methods with a `@WorkspaceId` parameter (`ClientAdmins`, `OperatorModules`, `WorkspaceSubscriptions`, branding, theme, provisioning); `OperatorQuery.workspace`. Operator-only endpoints, so an id from the operator is allowed. |
 | Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the CakeRBakers and trial seeds scope their own workspace, and so does the CakeRBakers demo day rollover (`CakeRBakersDayRollover`, demo start and 00:01 Asia/Colombo; the workspace from `workspace_of_account`, demo tenants only). |
 | Sign-in, activation links, security events | `WorkspaceLookup` (`workspace_of_account`, `workspace_of_activation_token`), then a scope. |
+| Public payment page and PayHere notify URL (V127) | `PublicPayments` (`workspace_of_payment_link` of the token's SHA-256) and `PaymentNotifications` (`workspace_of_payment_order`, asked only after the notification's `md5sig` matched), then a scope; no session. See [PAYMENTS.md](PAYMENTS.md). |
 | Background jobs, outbox, POS pickup expiry, licensing | Find workspaces with a definer function, then one transaction per workspace in its scope. |
 
 A bean's call to its own method skips the advisors: an entry point without an `Actor` must scope itself.
@@ -58,8 +59,8 @@ refused (`AccessDeniedException`); a `@WorkspaceId` method is refused in any req
 ## Bypasses (the allow-list)
 
 Nothing in Java opens a bypass. The runtime role has none. The only cross-workspace reads are ten `SECURITY DEFINER`
-functions in V120, each `SET search_path = pg_catalog, public`, `EXECUTE` revoked from `PUBLIC` and granted to the
-runtime role only, returning workspace ids or counts and never another workspace's rows:
+functions in V120 and two in V127, each `SET search_path = pg_catalog, public`, `EXECUTE` revoked from `PUBLIC` and
+granted to the runtime role only, returning workspace ids or counts and never another workspace's rows:
 
 | Function | Caller |
 | --- | --- |
@@ -70,10 +71,13 @@ runtime role only, returning workspace ids or counts and never another workspace
 | `platform_outbox_workspaces(consumer, limit)`, `platform_outbox_backlog()` | outbox relay, health |
 | `platform_pickup_workspaces(limit)` | POS pickup expiry |
 | `platform_licensed_workspaces()` | licence user-limit sync |
+| `workspace_of_payment_link(hash)` (V127) | public payment page: the workspace of a payment link token's SHA-256 (PayHere intents only) |
+| `workspace_of_payment_order(order_id)` (V127) | PayHere notify URL, after the signature check: the workspace of a PayHere order id (the intent id) |
 | `platform_workspace_overview(tenant, day, search)` | operator workspace list (plan, seats, last activity, whether an administrator's whole e-mail address equals the search; a part of an address matches nothing) |
 
 Inside each, the owner sets `app.platform_access = on` for its own statements (and restores it). There
 `app_current_tenant()` is NULL instead of an error, and owner-only `platform_access` policies open (`SELECT` on the tables they read; `INSERT` of a `NULL`-workspace `security_events` row).
+V127 adds one such policy, `SELECT` on `payment_intents`, for its two functions.
 These policies name the owner role, so the runtime role setting the flag gets nothing (`RowLevelSecurityTest`).
 `TableClassificationTest` fails on any `platform_access` policy not on its list; `RowLevelSecurityTest` fails on any
 definer function not on the list above.

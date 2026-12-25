@@ -1140,6 +1140,8 @@ and payables, `STOCK` Stock, `SERIALS` Serials and warranty, `TAX` Tax. `flagged
 | `POS` | `POS_SHIFT_VARIANCE` | DAY | Per shift closed that day: counted − expected cash against cash over/short. |
 | `POS` | `POS_SHIFT_COUNT` | DAY | Per shift closed that day and counted card or bank method: the count entered at cash-up (terminal batch or bank total) against that method's tenders less refunds in the shift. Not posted; card settlement is MB-27d. |
 | `POS` | `POS_TILL_BALANCE` | BALANCE | The till account against the cash still held in shifts not closed by the end of the day. |
+| `POS` | `POS_CARD_SETTLEMENT` | DAY | V127, per register with a card terminal batch recorded for the day (`pos_card_settlements`, not superseded): the batch total against the till's card payments as they stand now (card tenders of completed receipts less card refunds of returns dated that day), so a difference noted at the count, or a void or return after it, is flagged. Reference `POS_CARD_SETTLEMENT`; link `/pos?tab=card-settlements`. |
+| `POS` | `ONLINE_PAYMENTS_UNSETTLED` | BALANCE | V127, once the workspace has taken an online payment: `ONLINE_PAYMENT_CLEARING` at the end of the day against the PayHere payments that had succeeded by then and were neither paid out nor refunded by then (`PAYMENT_INTENT` references); link `/pos?tab=online-payments`. |
 | `BANK_CASH` | `CASH_ACCOUNT` | DAY | Per bank, cash or tender clearing account: receipts, refunds, payments, POS floats, banking, drawer movements and card or bank tenders against the account's system postings. Manual journals and opening balances (entries against OPENING_EQUITY) are excluded and named in `detail`; other system entries no document owns are `UNMATCHED_ENTRY` references. |
 | `BANK_CASH` | `OUTGOING_REFERENCES` | BALANCE | `COUNT`: outgoing cheques and supplier transfers still active, against distinct references per account and method; repeats are referenced. |
 | `CONTROL` | `AR_CONTROL` | BALANCE | Customer open items (ledger basis, incl. deliveries not yet invoiced) against ACCOUNTS_RECEIVABLE less CUSTOMER_ADVANCES. |
@@ -1165,9 +1167,9 @@ accounts to date (`JOURNAL_ENTRY` references, newest first; the `_DAY` lines tho
 them, so they are the first place to look when the line is flagged.
 
 `coverage.stock_balances` and `coverage.serial_units` are `LIVE` in today's report and `NO_HISTORICAL_SNAPSHOT`
-for an earlier date (the `LIVE` lines are then left out). `coverage.provider_settlements` is `UNAVAILABLE` until
-MB-27d imports provider settlements; card and bank clearing is compared only with the tenders. Point-of-sale bank
-transfer verification (V118) is not reconciled yet.
+for an earlier date (the `LIVE` lines are then left out). `coverage.provider_settlements` stays `UNAVAILABLE`:
+provider statements are not imported. V127 compares the card terminal batches recorded by hand
+(`POS_CARD_SETTLEMENT`) and the online payments clearing account (`ONLINE_PAYMENTS_UNSETTLED`).
 
 **`/api/state` key `reconciliation`** (order 12100, FINANCE and ADMIN, Finance and accounting module): the latest
 closed day's result, `{date, lines, flagged, balanced, flagged_sections: [code]}` for yesterday's business date, or
@@ -2906,6 +2908,54 @@ reconciliation stay balanced.
 **App shell.** Production builds register `/sw.js` (written by the build: the built files and a build id). The packaged
 server and `infrastructure/docker/nginx.conf` serve `/sw.js` and `/manifest.webmanifest` with `Cache-Control: no-cache`
 and `/icons/*.png|svg`; the Content-Security-Policy adds `manifest-src 'self'; worker-src 'self'`.
+
+## V127 payments (Phase B4)
+
+PayHere payment links, LankaQR at the till and card terminal batches (MB-20c, MB-27d). Sandbox and test only; design
+and threat model in `docs/security/PAYMENTS.md`. Package `lk.dexlanka.erp.payments` (`PaymentsController`,
+`PaymentIntents`, `PaymentSettings`, `PaymentsQuery`, `PaymentNotifications`, `PublicPayments`, `PayHere` behind
+`PaymentProvider`, `PaymentLinks`, `LankaQr`, `CardSettlements`, `CardTerminalGateway`), `receivables.OnlineReceipts`,
+`accounting.PaymentReconciliation`. Every staff write takes an `Idempotency-Key`; 403 (role), 404 (another
+workspace's or company's record), 409 (rule). POS plan module for the `/api/pos/*` routes; `/api/payments/**` and
+`/api/public/**` are CORE.
+
+**Staff routes**
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/payments/settings` | FINANCE, ADMIN | — | `{settings {lankaqr_enabled, lankaqr_method_id, lankaqr_account_tag, lankaqr_gui, lankaqr_merchant_id, lankaqr_merchant_name, lankaqr_merchant_city, lankaqr_mcc, lankaqr_static_only, online_enabled, deposit_percent, link_valid_hours}, currency, providers: [{provider, name, configured, mode: sandbox\|live\|simulated\|null, merchant (masked to its last four characters), checkout_url, simulated}], lankaqr_methods: [{id, code, name, bank_name, account_last4}] (BANK methods whose transfers are verified), methods, registers: [{id, code, name, active, method_ids}]}`. Never the merchant secret. |
+| `POST /api/payments/settings` | ADMIN | `{lankaqrEnabled, lankaqrMethodId?, lankaqrAccountTag? (26–51), lankaqrGui?, lankaqrMerchantId? ([A-Za-z0-9.-]{1,32}), lankaqrMerchantName? (≤ 25 printable), lankaqrMerchantCity? (≤ 15), lankaqrMcc? (4 digits), lankaqrStaticOnly?, onlineEnabled, depositPercent (0 < p ≤ 100), linkValidHours (1–720)}` | the settings. 409 when LankaQR is on without the merchant data or with a method that does not verify its transfers. Audit `PAYMENT_SETTINGS_SAVED` |
+| `POST /api/payments/registers/{registerId}/methods` | ADMIN | `{methodIds: [] (≤ 50)}`; empty = every active method | the register's list. `POST /api/pos/sales` then refuses another method (409 "… is not taken at this register") and `GET /api/pos/till` lists only these. Audit `POS_REGISTER_TENDERS_SAVED` |
+| `POST /api/payments/deposit-links` | SALES, CASHIER, FINANCE, ADMIN | `{pickupId, amount?}`; null amount = the deposit percentage of the order total (the whole total for an order planned for cash on delivery) | `{id, number, amount, currency, status: CREATED, sandbox, link: "<public-url>/pay#<token>"}`. 409 when links are off or PayHere is not configured, the order is not open, already has an advance, is out for delivery or has an open link, the amount is above the order total, the order has no named customer, or the store credit method (which holds deposits) is not active. Audit `PAYMENT_LINK_ISSUED` |
+| `POST /api/payments/invoice-links` | SALES, FINANCE, ADMIN | `{invoiceId, amount?}`; null = the open amount | as above for a posted invoice with an open amount |
+| `GET /api/payments/intents` | SALES, FINANCE, ADMIN | `status?`, `provider?` (`PAYHERE`, `LANKAQR`), `purpose?` (`DEPOSIT`, `INVOICE`, `POS_SALE`), `attention=true`, `from?`, `to?` (Colombo dates of creation), `q?` (number, reference, customer or PayHere payment id), `limit` 1–500 (100) | `{items: [{id, number, provider, purpose, amount, currency, status (an open link past its validity reads EXPIRED), recorded_status, attention, reference, provider_payment_id, provider_method, created_at, succeeded_at, expires_at, refunded_at, refund_reference, payout_id, customer, created_by, receipt_number, …}], totals {succeeded, awaiting_payout}}` |
+| `GET /api/payments/intents/{id}` | as the list | — | the intent with `pickup_number`, `invoice_number`, `sale_number`, `transfer_number`, `receipt_number`, `payout_number`, `events: [{source, outcome, from_status, to_status, provider_status, amount, currency, detail, created_at, actor}]`, and `link` (the open link, derived again; null when closed). Never `token_hash`. |
+| `POST /api/payments/intents/{id}/renew` | link roles | `{}` | a new link and validity; the previous token stops working. Audit `PAYMENT_LINK_RENEWED` |
+| `POST /api/payments/intents/{id}/cancel` | link roles | `{reason}` (3–400) | the intent `EXPIRED`; a success PayHere confirms later is still recorded. Audit `PAYMENT_LINK_CANCELLED` |
+| `POST /api/payments/intents/{id}/refund` | FINANCE, ADMIN | `{reference ([A-Za-z0-9_./-]{1,80}), note (3–400)}` | record-only, after the refund was made in the PayHere portal: an invoice receipt is reversed (the invoice reopens), a deposit's advance refunded through receivables (its order closed first); both credit `ONLINE_PAYMENT_CLEARING`. `REFUNDED` is final. Audit `PAYMENT_REFUND_RECORDED` |
+| `GET /api/payments/payouts` | FINANCE, ADMIN | — | `{items: [{id, number, payout_date, gross, fees, net, reference, intents, bank_name, account_last4, created_by}]}` |
+| `POST /api/payments/payouts` | FINANCE, ADMIN | `{intentIds (1–200), payoutDate, bankAccountId, net, reference}` | the payout: Dr the bank account (net), Dr `PAYMENT_PROVIDER_FEES` (gross − net) / Cr `ONLINE_PAYMENT_CLEARING` (gross = the intents), dated `payoutDate`. 409 for an intent that is not a succeeded PayHere payment, is already in a payout or succeeded after the payout date, a date in the future, an inactive bank account, a net above the gross, or a reference already recorded. Audit `PAYMENT_PAYOUT_RECORDED` |
+| `GET /api/pos/lankaqr` | SALES, CASHIER, ADMIN | `sessionId?` (the caller's open shift), `amount?`, `reference?` | `{enabled, online_links}`; when enabled also `{method_id, static_only, merchant_name, merchant_city, payload, dynamic, amount, reference}`: the EMVCo payload (dynamic with the amount unless static only; the reference and the register code in the additional data; CRC-16/CCITT-FALSE). The web draws it with its own encoder |
+| `GET /api/pos/card-settlements` | SALES, FINANCE, ADMIN | `from?`, `to?` (default the last 30 days), `registerId?` | `{items: [{id, number, register_code, register_name, business_date, terminal_id, batch_number, batch_total, batch_count, till_total, till_count, difference, status: MATCHED\|DIFFERENCE\|SUPERSEDED, note, source, recorded_by, recorded_at, superseded_at}]}` |
+| `GET /api/pos/card-settlements/preview` | as above | `registerId`, `businessDate` | `{register, business_date, till_total, till_count, terminals (seen on the day's card tenders), current (the day's record or null)}` |
+| `POST /api/pos/card-settlements` | as above | `{registerId, businessDate (not in the future), terminalId, batchNumber ([A-Za-z0-9_-]{1,20}), batchTotal ≥ 0, batchCount, note?}` | `{status, difference, …}`: `MATCHED` when the batch equals the till's card payments less card refunds of the day, else `DIFFERENCE` (a note of 3+ characters required). A second record for the day supersedes the first. Audit `POS_CARD_SETTLEMENT_RECORDED` |
+
+**Card tenders.** `POST /api/pos/sales` tenders accept `cardBrand?` (`VISA`, `MASTERCARD`, `AMEX`, `UNIONPAY`, `JCB`,
+`DISCOVER`, `DINERS`, `LANKAPAY`, `OTHER`) and `terminalId?` (`[A-Za-z0-9_-]{1,20}`) on CARD tenders only (409
+otherwise); the receipt's tenders return them. A tender on the LankaQR method is a V118 bank transfer: it opens a
+pending transfer and a `PENDING` `LANKAQR` intent numbered `QR-<transfer number>`, which follows the transfer's
+verification, rejection, expiry or refund.
+
+**Public routes (no session, no CSRF token)**
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/public/payments/view` | `{token}` (`[A-Za-z0-9_-]{40,64}`) | `{business, description, payment_number, order_id, amount, currency, status, expires_at, payable, sandbox, simulated}` and, when payable outside the simulated sandbox, `{checkout_url, fields (merchant_id, return_url, cancel_url, notify_url, order_id, items, currency, amount, hash), payer_fields}`. 404 "not valid" for an unknown, malformed or retired token; 429 past 30 requests a minute per address |
+| `POST /api/public/payments/simulate` | `{token, outcome: SUCCESS\|FAILED}` | the demo's simulated sandbox only (404 otherwise): signs a notification with the per-process demo secret and sends it through the notify path |
+| `POST /api/public/payments/payhere/notify` | form (`application/x-www-form-urlencoded`): `merchant_id, order_id, payment_id, payhere_amount, payhere_currency, status_code, md5sig, method?, status_message?` | `{outcome: CHANGED\|NOTED\|IGNORED\|REJECTED, status}`. 400 for a missing field, another merchant or a bad signature, 404 for an unknown order; neither writes anything. A duplicate is answered as before and changes nothing; a report out of order is recorded `IGNORED`; another amount or currency is `REJECTED` and flagged. Status `2` succeeds (posts the receipt), `0` pending, `-1`/`-2` failed, `-3` flags a charge-back. Audits `PAYMENT_PENDING`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_NOTIFICATION_REJECTED`, `PAYMENT_CHARGEBACK` |
+
+The web page is `/pay#<token>` (outside the signed-in app): it reads the token from the fragment, clears it from the
+address bar, shows the payment, and posts the payer's details and the signed fields straight to PayHere.
 
 ## Production operations (MB-14a)
 

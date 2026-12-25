@@ -11,6 +11,7 @@ import type { PayView } from '../../pages/PayPage';
 import { POS, posViews } from '../pos/api';
 import { checkTenders, tenderBody } from '../pos/cart';
 import type { MethodType, TenderDraft } from '../pos/cart';
+import { DeliveryPanel } from '../pos/PosDeliveries';
 import { posNavItems } from '../pos/shellNav';
 import { batchProblem, lankaQrProblem, parsePayToken, PAYMENTS } from './api';
 import type { IntentPage, SettingsView } from './api';
@@ -200,6 +201,41 @@ const settings: SettingsView = {
   ],
   registers: [{ id: 'r1', code: 'FC', name: 'Front counter', method_ids: ['m-cash', 'm-card'] }],
 };
+
+describe('pay-by-link for a cash-on-delivery order (V127)', () => {
+  const planned = {
+    delivery: {
+      id: 'd1',
+      pickup_id: 'pu-7',
+      pickup_number: 'PU-0077',
+      status: 'PLANNED',
+      recipient: 'Ayesha',
+      phone: '0771234567',
+      promised_at: '2026-12-26T15:00:00',
+      quoted_total: '9000.00',
+      address: '12 Temple Road, Nugegoda',
+      created_at: '2026-12-24T04:30:00Z',
+    },
+    events: [],
+    lines: [],
+    custody: [],
+    balancesAvailable: true,
+  };
+  const seed = (links: boolean) => (qc: QueryClient) => {
+    qc.setQueryData([POS, 'cod', 'delivery', 'd1'], planned);
+    qc.setQueryData(key('lankaqr', 'links'), { enabled: false, online_links: links });
+  };
+
+  it('offers Pay online on a planned delivery when links are on, to managers only', () => {
+    expect(render(<DeliveryPanel id="d1" onClose={() => {}} />, 'SALES', seed(true))).toContain('Pay online');
+    expect(render(<DeliveryPanel id="d1" onClose={() => {}} />, 'SALES', seed(false))).not.toContain(
+      'Pay online',
+    );
+    expect(render(<DeliveryPanel id="d1" onClose={() => {}} />, 'FINANCE', seed(true))).not.toContain(
+      'Pay online',
+    );
+  });
+});
 
 describe('Administration → Payments (V127)', () => {
   it('shows the provider status and merchant, never a secret, and the LankaQR merchant data', () => {

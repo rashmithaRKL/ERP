@@ -27002,7 +27002,7 @@
                     "items": {
                       "type": "object"
                     },
-                    "description": "Payments for the remaining balance. A fully prepaid pickup can use an empty array."
+                    "description": "Payments for the remaining balance. A fully prepaid pickup can use an empty array. V127: a CARD tender may add cardBrand (VISA, MASTERCARD, AMEX, UNIONPAY, JCB, DISCOVER, DINERS, LANKAPAY, OTHER) and terminalId ([A-Za-z0-9_-]{1,20}); a register with a tender list refuses other methods."
                   }
                 }
               }
@@ -30538,6 +30538,1023 @@
           },
           "409": {
             "description": "Delivery, stock, balance or approval conflict"
+          }
+        }
+      }
+    },
+    "/payments/settings": {
+      "get": {
+        "summary": "Payment settings: provider status (never the secret), LankaQR merchant data, links, deposit %, registers (V127)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{settings, currency, providers: [{provider, name, configured, mode, merchant (masked), checkout_url, simulated}], lankaqr_methods, methods, registers: [{id, code, name, active, method_ids}]}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save payment settings (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "lankaqrEnabled",
+                  "onlineEnabled",
+                  "depositPercent",
+                  "linkValidHours"
+                ],
+                "properties": {
+                  "lankaqrEnabled": {
+                    "type": "boolean"
+                  },
+                  "lankaqrMethodId": {
+                    "type": "string",
+                    "description": "BANK method with verified transfers"
+                  },
+                  "lankaqrAccountTag": {
+                    "type": "string",
+                    "description": "^(2[6-9]|[34][0-9]|5[01])$"
+                  },
+                  "lankaqrGui": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9.-]{1,32}$"
+                  },
+                  "lankaqrMerchantId": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9.-]{1,32}$"
+                  },
+                  "lankaqrMerchantName": {
+                    "type": "string",
+                    "description": "^[ -~]{1,25}$"
+                  },
+                  "lankaqrMerchantCity": {
+                    "type": "string",
+                    "description": "^[ -~]{1,15}$"
+                  },
+                  "lankaqrMcc": {
+                    "type": "string",
+                    "description": "^[0-9]{4}$"
+                  },
+                  "lankaqrStaticOnly": {
+                    "type": "boolean"
+                  },
+                  "onlineEnabled": {
+                    "type": "boolean"
+                  },
+                  "depositPercent": {
+                    "type": "number",
+                    "description": "0 < p <= 100, two decimals"
+                  },
+                  "linkValidHours": {
+                    "type": "integer",
+                    "description": "1-720"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the settings; audit PAYMENT_SETTINGS_SAVED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/registers/{registerId}/methods": {
+      "post": {
+        "summary": "The payment methods a register takes; empty = every active method (V127)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "methodIds"
+                ],
+                "properties": {
+                  "methodIds": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the register's list; audit POS_REGISTER_TENDERS_SAVED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/deposit-links": {
+      "post": {
+        "summary": "PayHere link for an open cake order or booking without an advance, or a planned COD order's whole total (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pickupId"
+                ],
+                "properties": {
+                  "pickupId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": "number",
+                    "description": "optional; default the deposit percentage of the order total (the whole total for COD)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, number, amount, currency, status: CREATED, sandbox, link}` (link = <public-url>/pay#<token>); audit PAYMENT_LINK_ISSUED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Links off or PayHere not configured, order not open, advance taken, out for delivery, open link exists, amount above the total, no named customer, store credit method inactive, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/invoice-links": {
+      "post": {
+        "summary": "PayHere link for a posted invoice's open amount (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "invoiceId"
+                ],
+                "properties": {
+                  "invoiceId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": "number",
+                    "description": "optional; at most the open amount"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "as /payments/deposit-links; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/intents": {
+      "get": {
+        "summary": "Online and LankaQR payments (V127)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CREATED, PENDING, SUCCEEDED, FAILED, EXPIRED, REFUNDED"
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "PAYHERE or LANKAQR"
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "DEPOSIT, INVOICE or POS_SALE"
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "true = flagged and not refunded"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd (Colombo, creation)"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "number, reference, customer or PayHere payment id"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "1-500, default 100"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, number, provider, purpose, amount, currency, status, recorded_status, attention, reference, provider_payment_id, provider_method, created_at, succeeded_at, expires_at, refunded_at, payout_id, customer, receipt_number, ...}], totals: {succeeded, awaiting_payout}}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}": {
+      "get": {
+        "summary": "A payment with its events and open link (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the intent with document numbers, `events: [{source, outcome, from_status, to_status, provider_status, amount, currency, detail, created_at, actor}]` and `link` (null when closed); never the token hash"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}/renew": {
+      "post": {
+        "summary": "A new link for an open PayHere payment; the previous token stops working (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the link result; audit PAYMENT_LINK_RENEWED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}/cancel": {
+      "post": {
+        "summary": "Close an open payment link (EXPIRED) (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "description": "3-400 characters"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the intent; audit PAYMENT_LINK_CANCELLED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/intents/{id}/refund": {
+      "post": {
+        "summary": "Record a refund made in the PayHere portal (record-only) (V127)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reference",
+                  "note"
+                ],
+                "properties": {
+                  "reference": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_./-]{1,80}$"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "3-400 characters"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the intent REFUNDED: invoice receipt reversed or deposit advance refunded, crediting ONLINE_PAYMENT_CLEARING; audit PAYMENT_REFUND_RECORDED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/payments/payouts": {
+      "get": {
+        "summary": "PayHere payouts received in the bank (V127)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, number, payout_date, gross, fees, net, reference, intents, bank_name, account_last4, created_by}]}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a PayHere payout: Dr bank (net), Dr PAYMENT_PROVIDER_FEES / Cr ONLINE_PAYMENT_CLEARING (gross) (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "intentIds",
+                  "payoutDate",
+                  "bankAccountId",
+                  "net",
+                  "reference"
+                ],
+                "properties": {
+                  "intentIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "payoutDate": {
+                    "type": "string",
+                    "description": "yyyy-MM-dd, not in the future"
+                  },
+                  "bankAccountId": {
+                    "type": "string"
+                  },
+                  "net": {
+                    "type": "number",
+                    "description": "> 0, at most the payments' total"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_./-]{1,80}$, once per workspace"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the payout; audit PAYMENT_PAYOUT_RECORDED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/lankaqr": {
+      "get": {
+        "summary": "The till's LankaQR: on/off and its method, and with an amount the EMVCo payload (V127)",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "the caller's open shift"
+          },
+          {
+            "name": "amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "dynamic code amount"
+          },
+          {
+            "name": "reference",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "transfer reference"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{enabled, online_links}`, and when enabled `{method_id, static_only, merchant_name, merchant_city, payload, dynamic, amount, reference}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/CASHIER/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/pos/card-settlements": {
+      "get": {
+        "summary": "Card terminal batches per register and day (V127)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd, default 30 days before to"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd, default today"
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "optional"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, number, register_code, register_name, business_date, terminal_id, batch_number, batch_total, batch_count, till_total, till_count, difference, status: MATCHED|DIFFERENCE|SUPERSEDED, note, source, recorded_by, recorded_at, superseded_at}]}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a register's end-of-day card terminal batch; a second record supersedes the first (V127)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "businessDate",
+                  "terminalId",
+                  "batchNumber",
+                  "batchTotal",
+                  "batchCount"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "businessDate": {
+                    "type": "string",
+                    "description": "yyyy-MM-dd, not in the future"
+                  },
+                  "terminalId": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{1,20}$"
+                  },
+                  "batchNumber": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{1,20}$"
+                  },
+                  "batchTotal": {
+                    "type": "number",
+                    "description": ">= 0"
+                  },
+                  "batchCount": {
+                    "type": "integer",
+                    "description": "0-100000"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "required (3-400) when the batch differs from the till"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{status: MATCHED|DIFFERENCE, difference, ...}`; audit POS_CARD_SETTLEMENT_RECORDED; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          },
+          "409": {
+            "description": "Rule refused (message) or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/card-settlements/preview": {
+      "get": {
+        "summary": "The till's card payments of a register and day, for the batch form (V127)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "register"
+          },
+          {
+            "name": "businessDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "yyyy-MM-dd"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{register, business_date, till_total, till_count, terminals, current}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/FINANCE/ADMIN)"
+          },
+          "404": {
+            "description": "Not found in the caller's workspace or company"
+          }
+        }
+      }
+    },
+    "/public/payments/view": {
+      "post": {
+        "summary": "The customer's payment page (no session; V127)",
+        "description": "Looks the token's SHA-256 up through workspace_of_payment_link and reads the payment inside that workspace's row-level security. Returns only the business, what is paid, the amount and the state. 30 requests a minute per address.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$, from the /pay#<token> fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{business, description, payment_number, order_id, amount, currency, status, expires_at, payable, sandbox, simulated}` and, when payable outside the simulated sandbox, `{checkout_url, fields, payer_fields}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "This payment link is not valid (unknown, malformed or retired)"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/public/payments/simulate": {
+      "post": {
+        "summary": "The demo's simulated payment (simulated sandbox only; V127)",
+        "description": "Signs a PayHere notification with the per-process demo secret and sends it through the notify path.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "outcome"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "description": "SUCCESS or FAILED"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{outcome, status}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Not available outside the simulated sandbox, or link not valid"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        }
+      }
+    },
+    "/public/payments/payhere/notify": {
+      "post": {
+        "summary": "PayHere notify URL (server to server, no session, CSRF-exempt; V127)",
+        "description": "Checks, in order: provider configured; fields present and merchant ours; md5sig = upper(md5(merchant_id + order_id + payhere_amount + payhere_currency + status_code + upper(md5(secret)))) in constant time. Only then is the order's workspace looked up. Idempotent per PayHere payment id and status; out-of-order reports are recorded IGNORED; another amount or currency is REJECTED and flagged. Status 2 posts the receipt into ONLINE_PAYMENT_CLEARING.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "merchant_id",
+                  "order_id",
+                  "payment_id",
+                  "payhere_amount",
+                  "payhere_currency",
+                  "status_code",
+                  "md5sig"
+                ],
+                "properties": {
+                  "merchant_id": {
+                    "type": "string"
+                  },
+                  "order_id": {
+                    "type": "string"
+                  },
+                  "payment_id": {
+                    "type": "string"
+                  },
+                  "payhere_amount": {
+                    "type": "string"
+                  },
+                  "payhere_currency": {
+                    "type": "string"
+                  },
+                  "status_code": {
+                    "type": "string"
+                  },
+                  "md5sig": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "status_message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{outcome: CHANGED|NOTED|IGNORED|REJECTED, status}`"
+          },
+          "400": {
+            "description": "Invalid notification (missing field, another merchant, bad signature); nothing written"
+          },
+          "404": {
+            "description": "Unknown order; nothing written"
           }
         }
       }

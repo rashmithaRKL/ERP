@@ -128,7 +128,7 @@ BEGIN
       SELECT 1 FROM pos_payment_methods m
       JOIN pos_transfer_settings t ON t.tenant_id = m.tenant_id AND t.method_id = m.id AND t.enabled
       WHERE m.tenant_id = NEW.tenant_id AND m.id = NEW.lankaqr_method_id AND m.type = 'BANK') THEN
-    RAISE EXCEPTION 'LankaQR needs a bank transfer method with transfer verification turned on (Accounting → Banking)';
+    RAISE EXCEPTION 'LankaQR needs a bank transfer method with transfer verification turned on (Point of sale → Registers & payment methods)';
   END IF;
   RETURN NEW;
 END $$;
