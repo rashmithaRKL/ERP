@@ -1,4 +1,4 @@
-import type { Row, User } from '../../lib/api';
+import type { BakerySummary, Row, User } from '../../lib/api';
 import { num } from '../../lib/format';
 import { isStockedType } from '../products/itemMaster';
 import { canNavigate, pageModule } from '../subscription/modules';
@@ -50,4 +50,57 @@ export const BUSINESS_LINKS = [
 
 export function businessLinks(user: User) {
   return BUSINESS_LINKS.filter((link) => canNavigate(user, link));
+}
+
+/** V125: the bake plan and margins pages the overview links to (their routes' roles). */
+export const BAKERY_LINKS = [
+  { path: '/bake-plan', roles: ['ADMIN', 'PLANNER', 'SALES'] },
+  { path: '/margins', roles: ['ADMIN', 'PLANNER', 'SALES', 'FINANCE'] },
+].map((link) => ({ ...link, module: pageModule(link.path) }));
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The bakery lines of the business overview from the `bakery` state key: tomorrow's bake and the products below their
+ * target margin, each linking to its page; only the pages the user may open.
+ */
+export function bakeryLines(bakery: BakerySummary | null | undefined, user: User) {
+  if (!bakery) return [];
+  const open = (path: string) => BAKERY_LINKS.some((link) => link.path === path && canNavigate(user, link));
+  const lines: { key: string; title: string; body: string; action: string; path: string; tone: string }[] =
+    [];
+  const t = bakery.tomorrow;
+  if (open('/bake-plan')) {
+    const short = num(t.ingredients_short);
+    lines.push({
+      key: 'bake-plan',
+      path: '/bake-plan',
+      tone: short ? 'amber' : 'blue',
+      title:
+        t.status === 'NO_WAREHOUSE'
+          ? "Tomorrow's bake: choose the shop to bake into"
+          : `Tomorrow's bake: ${count(num(t.products), 'product', 'products')} · ${
+              short ? `${count(short, 'ingredient', 'ingredients')} short` : 'all ingredients in stock'
+            }`,
+      body:
+        (t.calendar ? `${t.calendar}. ` : '') +
+        (t.status === 'CONFIRMED'
+          ? 'The plan is confirmed; print the baker’s sheet.'
+          : t.status === 'BAKED'
+            ? 'Already baked.'
+            : 'Suggested from the sales of the same weekday and the cake orders due.'),
+      action: t.status === 'SUGGESTED' ? 'Review and confirm' : 'Open the bake plan',
+    });
+  }
+  if (open('/margins') && num(bakery.below_margin) > 0) {
+    lines.push({
+      key: 'margins',
+      path: '/margins',
+      tone: 'amber',
+      title: `${count(num(bakery.below_margin), 'product', 'products')} below target margin`,
+      body: 'An ingredient price moved. Check the cost or try a new price.',
+      action: 'Open margins',
+    });
+  }
+  return lines;
 }

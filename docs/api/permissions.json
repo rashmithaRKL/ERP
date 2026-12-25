@@ -4,12 +4,12 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 797,
-    "permissions": 588,
-    "read": 61,
-    "action": 412,
-    "state": 48,
-    "page": 26,
+    "endpoints": 819,
+    "permissions": 607,
+    "read": 63,
+    "action": 426,
+    "state": 49,
+    "page": 28,
     "field": 4,
     "approval": 7,
     "platform": 30
@@ -3845,6 +3845,70 @@
       } ]
     } ]
   }, {
+    "id": "bakery.margins.read",
+    "kind": "read",
+    "description": "Margins (V125)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/bakery/margins, /api/bakery/margins/**, /api/bakery/recipes, /api/bakery/settings]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/bakery/margins",
+      "handler": "BakeryController#margins",
+      "module": "INVENTORY",
+      "access": "workspace"
+    }, {
+      "method": "GET",
+      "path": "/api/bakery/margins/what-if",
+      "handler": "BakeryController#whatIf",
+      "module": "INVENTORY",
+      "access": "workspace"
+    }, {
+      "method": "GET",
+      "path": "/api/bakery/recipes",
+      "handler": "BakeryController#recipes",
+      "module": "INVENTORY",
+      "access": "workspace"
+    }, {
+      "method": "GET",
+      "path": "/api/bakery/settings",
+      "handler": "BakeryController#settings",
+      "module": "INVENTORY",
+      "access": "workspace"
+    } ]
+  }, {
+    "id": "bakery.read",
+    "kind": "read",
+    "description": "Bake plan (V125)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "ReadAccess.RULES [/api/bakery/**]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/bakery/calendar",
+      "handler": "BakeryController#calendar",
+      "module": "INVENTORY",
+      "access": "workspace"
+    }, {
+      "method": "GET",
+      "path": "/api/bakery/plan",
+      "handler": "BakeryController#plan",
+      "module": "INVENTORY",
+      "access": "workspace"
+    }, {
+      "method": "GET",
+      "path": "/api/bakery/plan/needs",
+      "handler": "BakeryController#needs",
+      "module": "INVENTORY",
+      "access": "workspace"
+    }, {
+      "method": "GET",
+      "path": "/api/bakery/results",
+      "handler": "BakeryController#results",
+      "module": "INVENTORY",
+      "access": "workspace"
+    } ]
+  }, {
     "id": "workforce.timesheets.read",
     "kind": "read",
     "description": "Workforce → Timesheets (supervisors)",
@@ -5519,6 +5583,300 @@
         "kind": "admin-only",
         "at": "BackdatingService#settings",
         "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.calendar.create",
+    "kind": "action",
+    "description": "POST /api/bakery/calendar",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/calendar",
+      "handler": "BakeryController#saveDay",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#saveDay",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(\"PLANNER\", \"SALES\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.calendar.remove",
+    "kind": "action",
+    "description": "POST /api/bakery/calendar/{date}/remove",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/calendar/{date}/remove",
+      "handler": "BakeryController#removeDay",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#removeDay",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(\"PLANNER\", \"SALES\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.ingredient_prices.create",
+    "kind": "action",
+    "description": "POST /api/bakery/ingredient-prices",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/ingredient-prices",
+      "handler": "BakeryController#recordPrice",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#recordPrice",
+        "roles": [ "FINANCE", "PLANNER" ],
+        "detail": "allow(\"PLANNER\", \"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.margin_thresholds.create",
+    "kind": "action",
+    "description": "POST /api/bakery/margin-thresholds",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/margin-thresholds",
+      "handler": "BakeryController#saveThreshold",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#saveThreshold",
+        "roles": [ "FINANCE", "PLANNER" ],
+        "detail": "allow(\"PLANNER\", \"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.margins.recompute.create",
+    "kind": "action",
+    "description": "POST /api/bakery/margins/recompute",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/margins/recompute",
+      "handler": "BakeryController#recompute",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#recomputeMargins",
+        "roles": [ "FINANCE", "PLANNER" ],
+        "detail": "allow(\"PLANNER\", \"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.plans.bake.create",
+    "kind": "action",
+    "description": "POST /api/bakery/plans/{id}/bake",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/plans/{id}/bake",
+      "handler": "BakeryController#bake",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakePlanService#recordBake",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(\"PLANNER\", \"SALES\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.plans.cancel",
+    "kind": "action",
+    "description": "POST /api/bakery/plans/{id}/cancel",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/plans/{id}/cancel",
+      "handler": "BakeryController#cancel",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakePlanService#cancel",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(\"PLANNER\", \"SALES\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.plans.create",
+    "kind": "action",
+    "description": "POST /api/bakery/plans",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/plans",
+      "handler": "BakeryController#confirm",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakePlanService#confirm",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(\"PLANNER\", \"SALES\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.plans.production_orders.create",
+    "kind": "action",
+    "description": "POST /api/bakery/plans/{id}/production-orders",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/plans/{id}/production-orders",
+      "handler": "BakeryController#productionOrders",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakePlanService#productionOrders",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.plans.purchase_draft.create",
+    "kind": "action",
+    "description": "POST /api/bakery/plans/{id}/purchase-draft",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/plans/{id}/purchase-draft",
+      "handler": "BakeryController#purchaseDraft",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakePlanService#purchaseDraft",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.recipes.create",
+    "kind": "action",
+    "description": "POST /api/bakery/recipes",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/recipes",
+      "handler": "BakeryController#saveRecipe",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#saveRecipe",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.recipes.remove",
+    "kind": "action",
+    "description": "POST /api/bakery/recipes/{itemId}/remove",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/recipes/{itemId}/remove",
+      "handler": "BakeryController#removeRecipe",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#removeRecipe",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.sales_history.create",
+    "kind": "action",
+    "description": "POST /api/bakery/sales-history",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/sales-history",
+      "handler": "BakeryController#importHistory",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#importHistory",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "bakery.settings.update",
+    "kind": "action",
+    "description": "POST /api/bakery/settings",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/bakery/settings",
+      "handler": "BakeryController#saveSettings",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BakeryService#saveSettings",
+        "roles": [ "PLANNER" ],
+        "detail": "allow(\"PLANNER\")"
       } ]
     } ]
   }, {
@@ -12726,6 +13084,14 @@
     "source": "ReadAccess.STATE",
     "stateKey": "backups"
   }, {
+    "id": "state.bakery.read",
+    "kind": "state",
+    "description": "/api/state section bakery",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "bakery"
+  }, {
     "id": "state.banking.read",
     "kind": "state",
     "description": "/api/state section banking",
@@ -13318,6 +13684,22 @@
     "roles": [ "ADMIN", "SALES", "FINANCE", "CASHIER" ],
     "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
     "path": "/pos"
+  }, {
+    "id": "page.bake_plan.open",
+    "kind": "page",
+    "description": "Open Bake plan (/bake-plan)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/bake-plan"
+  }, {
+    "id": "page.margins.open",
+    "kind": "page",
+    "description": "Open Recipe margins (/margins)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES", "FINANCE" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/margins"
   }, {
     "id": "page.payables.open",
     "kind": "page",

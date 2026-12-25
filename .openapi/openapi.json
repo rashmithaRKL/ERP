@@ -3137,7 +3137,11 @@
             "description": "expired: before the Asia/Colombo business date; expiring: today through 30 days ahead; undated: no expiry date",
             "schema": {
               "type": "string",
-              "enum": ["expired", "expiring", "undated"]
+              "enum": [
+                "expired",
+                "expiring",
+                "undated"
+              ]
             }
           },
           {
@@ -15670,12 +15674,26 @@
       "get": {
         "summary": "One supplier debit note with the supplier as it was when the note posted (V100)",
         "parameters": [
-          {"name": "id", "in": "path", "required": true, "description": "Debit note id", "schema": {"type": "string"}}
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Debit note id",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{debitNote, snapshot}`; `debitNote` has the list row columns with `supplier` from the snapshot. V100: posted documents print the party, address, tax registration, prices and tax codes captured when they posted; `snapshot` (null for a draft) carries the capture, see docs/api/API.md \"MB-27b document snapshots\"."},
-          "403": {"description": "FINANCE/PLANNER/WAREHOUSE/ADMIN only"},
-          "404": {"description": "Not found or unowned"}
+          "200": {
+            "description": "`{debitNote, snapshot}`; `debitNote` has the list row columns with `supplier` from the snapshot. V100: posted documents print the party, address, tax registration, prices and tax codes captured when they posted; `snapshot` (null for a draft) carries the capture, see docs/api/API.md \"MB-27b document snapshots\"."
+          },
+          "403": {
+            "description": "FINANCE/PLANNER/WAREHOUSE/ADMIN only"
+          },
+          "404": {
+            "description": "Not found or unowned"
+          }
         }
       }
     },
@@ -26162,441 +26180,6 @@
         }
       }
     },
-    "/pos/offline/pack": {
-      "get": {
-        "summary": "The offline pack of a register for this device: prices, tax, barcodes, unit codes, cash and card, the caller's open shift and the device's offline receipt block (V123)",
-        "parameters": [
-          {
-            "name": "registerId",
-            "in": "query",
-            "required": true,
-            "description": "Register id",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "deviceId",
-            "in": "query",
-            "required": true,
-            "description": "The browser's own random id, [A-Za-z0-9_-]{8,64}",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "`{version, generated_at, expires_at, cashier, register, session, business_date, methods, items, units, block, block_size}`"
-          },
-          "400": {
-            "description": "Invalid device id"
-          },
-          "403": {
-            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
-          },
-          "404": {
-            "description": "Register not found or not open to the caller"
-          }
-        }
-      }
-    },
-    "/pos/offline/blocks": {
-      "post": {
-        "summary": "Reserve the next 200 offline receipt numbers of a register for this device; retires the device's previous block for this user (V123)",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "registerId",
-                  "deviceId"
-                ],
-                "properties": {
-                  "registerId": {
-                    "type": "string"
-                  },
-                  "deviceId": {
-                    "type": "string",
-                    "description": "[A-Za-z0-9_-]{8,64}"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "`{id, first_no, last_no, last_used_no, prefix}`; retry with same key returns prior result"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "403": {
-            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
-          },
-          "404": {
-            "description": "Register not found or not open to the caller"
-          },
-          "409": {
-            "description": "Register inactive or idempotency conflict"
-          }
-        }
-      }
-    },
-    "/pos/offline/status": {
-      "post": {
-        "summary": "What the device last reported for its block: numbers used and sales waiting to sync (V123)",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "registerId",
-                  "deviceId",
-                  "blockId",
-                  "queued"
-                ],
-                "properties": {
-                  "registerId": {
-                    "type": "string"
-                  },
-                  "deviceId": {
-                    "type": "string"
-                  },
-                  "blockId": {
-                    "type": "string"
-                  },
-                  "lastUsedNo": {
-                    "type": "integer",
-                    "nullable": true
-                  },
-                  "queued": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 100000
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "`{queued, reported}`"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "403": {
-            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
-          },
-          "404": {
-            "description": "Block not found or not the caller's own"
-          },
-          "409": {
-            "description": "Number outside the block or idempotency conflict"
-          }
-        }
-      }
-    },
-    "/pos/offline/sales": {
-      "get": {
-        "summary": "Offline sync review: offline sales with an open review (or all) and the tills' offline receipt blocks (V123)",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "description": "open (default) or all",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "registerId",
-            "in": "query",
-            "required": false,
-            "description": "Register id",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "description": "1-500 (default 100)",
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "`{items, open, blocks}`"
-          },
-          "403": {
-            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
-          }
-        }
-      },
-      "post": {
-        "summary": "Import one sale taken offline: posted like an online sale with its offline number, conflicts flagged, held when its shift was counted (V123)",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "registerId",
-                  "sessionId",
-                  "blockId",
-                  "deviceId",
-                  "offlineNo",
-                  "number",
-                  "soldAt",
-                  "cart",
-                  "packPrices",
-                  "tenders",
-                  "expectedTotal"
-                ],
-                "properties": {
-                  "registerId": {
-                    "type": "string"
-                  },
-                  "sessionId": {
-                    "type": "string"
-                  },
-                  "blockId": {
-                    "type": "string"
-                  },
-                  "deviceId": {
-                    "type": "string"
-                  },
-                  "offlineNo": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "number": {
-                    "type": "string",
-                    "description": "^[A-Z0-9]{1,8}-O-[0-9]{6,9}$"
-                  },
-                  "soldAt": {
-                    "type": "string",
-                    "description": "ISO date-time the sale was rung up"
-                  },
-                  "packVersion": {
-                    "type": "string",
-                    "nullable": true
-                  },
-                  "cart": {
-                    "type": "object",
-                    "description": "As the checkout cart: walk-in, no overrides"
-                  },
-                  "packPrices": {
-                    "type": "array",
-                    "maxItems": 200,
-                    "items": {
-                      "type": "number"
-                    },
-                    "description": "The till's unit price of each line"
-                  },
-                  "tenders": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 10,
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "methodId",
-                        "amount"
-                      ],
-                      "properties": {
-                        "methodId": {
-                          "type": "string"
-                        },
-                        "amount": {
-                          "type": "number"
-                        },
-                        "reference": {
-                          "type": "string",
-                          "nullable": true
-                        },
-                        "cardLast4": {
-                          "type": "string",
-                          "nullable": true
-                        },
-                        "approvalCode": {
-                          "type": "string",
-                          "description": "The card terminal's approval code",
-                          "nullable": true
-                        }
-                      }
-                    },
-                    "description": "Cash or card"
-                  },
-                  "expectedTotal": {
-                    "type": "number"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "`{id, number, status: POSTED|HELD, review_status, sale_id, sale_number, business_date, total_amount, conflicts}`; retry with same key returns prior result"
-          },
-          "400": {
-            "description": "Invalid input"
-          },
-          "403": {
-            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
-          },
-          "404": {
-            "description": "Register, shift or block not found, or not the caller's own"
-          },
-          "409": {
-            "description": "`OFFLINE_NUMBER_USED`, number outside the block, shift of another cashier, prices that cannot be reconciled, or idempotency conflict"
-          }
-        }
-      }
-    },
-    "/pos/offline/sales/{id}/post": {
-      "post": {
-        "summary": "Post a held offline sale into its own shift; after the count its cash settles the counted over (V123)",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [],
-                "properties": {
-                  "note": {
-                    "type": "string",
-                    "maxLength": 500,
-                    "nullable": true
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The offline sale with its posted receipt"
-          },
-          "403": {
-            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
-          },
-          "404": {
-            "description": "Offline sale not found"
-          },
-          "409": {
-            "description": "Not held, review closed, still cannot post, or idempotency conflict"
-          }
-        }
-      }
-    },
-    "/pos/offline/sales/{id}/resolve": {
-      "post": {
-        "summary": "Close the review of an offline sale (a held sale stays unposted and needs a note) (V123)",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/CsrfToken"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [],
-                "properties": {
-                  "note": {
-                    "type": "string",
-                    "maxLength": 500
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The offline sale"
-          },
-          "403": {
-            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
-          },
-          "404": {
-            "description": "Offline sale not found"
-          },
-          "409": {
-            "description": "Review already closed, note missing for a held sale, or idempotency conflict"
-          }
-        }
-      }
-    },
     "/pos/scan": {
       "get": {
         "summary": "The register-priced entry of an item barcode or weight label",
@@ -26988,8 +26571,19 @@
                     "description": "V115: part of a reservation collected now; requires expectedVersion",
                     "items": {
                       "type": "object",
-                      "required": ["lineId", "quantity"],
-                      "properties": {"lineId": {"type": "integer", "minimum": 1}, "quantity": {"type": "number"}}
+                      "required": [
+                        "lineId",
+                        "quantity"
+                      ],
+                      "properties": {
+                        "lineId": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      }
                     }
                   },
                   "expectedVersion": {
@@ -27145,10 +26739,16 @@
             "in": "path",
             "required": true,
             "description": "Sale ID",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
-          { "$ref": "#/components/parameters/IdempotencyKey" },
-          { "$ref": "#/components/parameters/CsrfToken" }
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
         ],
         "requestBody": {
           "required": true,
@@ -27156,10 +26756,22 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["action"],
+                "required": [
+                  "action"
+                ],
                 "properties": {
-                  "action": { "type": "string", "enum": ["PRINT", "PRINTED", "NO_RECEIPT"] },
-                  "reason": { "type": "string", "maxLength": 200 }
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "PRINT",
+                      "PRINTED",
+                      "NO_RECEIPT"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
                 }
               }
             }
@@ -27169,9 +26781,15 @@
           "200": {
             "description": "Printable receipt with print status. PRINT includes the print_attempt number; attempt 2 onward is marked REPRINT."
           },
-          "400": { "description": "Invalid input" },
-          "403": { "description": "Access to the till or register denied" },
-          "404": { "description": "Receipt not found or unowned" },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Access to the till or register denied"
+          },
+          "404": {
+            "description": "Receipt not found or unowned"
+          },
           "409": {
             "description": "RECEIPT_RESOLVED for a resolved, voided or legacy sale; counted shift, confirmation before printing or idempotency conflict."
           }
@@ -28725,31 +28343,117 @@
           {
             "name": "status",
             "in": "query",
-            "schema": {"type": "string", "enum": ["OPEN", "TODAY", "OVERDUE", "COLLECTED", "CANCELLED", "EXPIRED", "ALL"], "default": "OPEN"}
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "TODAY",
+                "OVERDUE",
+                "COLLECTED",
+                "CANCELLED",
+                "EXPIRED",
+                "ALL"
+              ],
+              "default": "OPEN"
+            }
           },
-          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["CAKE", "RESERVATION"]}},
-          {"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 100}},
-          {"name": "after", "in": "query", "description": "Cursor from next", "schema": {"type": "string"}},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}},
-          {"name": "from", "in": "query", "description": "V115: pickup time from (YYYY-MM-DDTHH:mm, with to)", "schema": {"type": "string"}},
-          {"name": "to", "in": "query", "description": "V115: pickup time before (half-open, at most 93 days)", "schema": {"type": "string"}}
+          {
+            "name": "registerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CAKE",
+                "RESERVATION"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Cursor from next",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "V115: pickup time from (YYYY-MM-DDTHH:mm, with to)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "V115: pickup time before (half-open, at most 93 days)",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{items, next, counts: {open, today, overdue}}` in Sri Lanka business time; items carry the V115 status and payment fields"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "409": {"description": "Invalid search, status, type, page size or pickup time range"}
+          "200": {
+            "description": "`{items, next, counts: {open, today, overdue}}` in Sri Lanka business time; items carry the V115 status and payment fields"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "409": {
+            "description": "Invalid search, status, type, page size or pickup time range"
+          }
         }
       }
     },
     "/pos/pickups/monitor/{id}": {
       "get": {
         "summary": "Manager detail of an open or closed pickup with lines, collections and payment figures (V115)",
-        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": {"description": "Booking, status and payment fields, `lines` and `collections` (docs/api/bakery-cake-operations.md)"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "404": {"description": "Pickup not found or outside the manager's warehouses"}
+          "200": {
+            "description": "Booking, status and payment fields, `lines` and `collections` (docs/api/bakery-cake-operations.md)"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "404": {
+            "description": "Pickup not found or outside the manager's warehouses"
+          }
         }
       }
     },
@@ -28757,16 +28461,56 @@
       "get": {
         "summary": "Day summaries of cake orders and reservations for the manager calendar (V115)",
         "parameters": [
-          {"name": "from", "in": "query", "required": true, "description": "First local day (YYYY-MM-DD)", "schema": {"type": "string"}},
-          {"name": "to", "in": "query", "required": true, "description": "Day after the last (half-open, at most 93 days)", "schema": {"type": "string"}},
-          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["CAKE", "RESERVATION"]}}
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "First local day (YYYY-MM-DD)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Day after the last (half-open, at most 93 days)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CAKE",
+                "RESERVATION"
+              ]
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{days: [{date, cakes, reservations, production, awaiting_production, in_production, ready, collected, expiring, balance_due}]}`"},
-          "400": {"description": "Malformed day"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "409": {"description": "Range longer than 93 days or invalid type"}
+          "200": {
+            "description": "`{days: [{date, cakes, reservations, production, awaiting_production, in_production, ready, collected, expiring, balance_due}]}`"
+          },
+          "400": {
+            "description": "Malformed day"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "409": {
+            "description": "Range longer than 93 days or invalid type"
+          }
         }
       }
     },
@@ -28774,18 +28518,79 @@
       "get": {
         "summary": "Cake production schedule by production time, keyset-paged (V115)",
         "parameters": [
-          {"name": "from", "in": "query", "required": true, "schema": {"type": "string"}},
-          {"name": "to", "in": "query", "required": true, "schema": {"type": "string"}},
-          {"name": "registerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "makerId", "in": "query", "schema": {"type": "string"}},
-          {"name": "fulfilmentStatus", "in": "query", "schema": {"type": "string", "enum": ["AWAITING_PRODUCTION", "IN_PRODUCTION", "READY", "COLLECTED", "RELEASED"]}},
-          {"name": "after", "in": "query", "description": "Cursor from next", "schema": {"type": "string"}},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}}
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "makerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fulfilmentStatus",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AWAITING_PRODUCTION",
+                "IN_PRODUCTION",
+                "READY",
+                "COLLECTED",
+                "RELEASED"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Cursor from next",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "`{items, next}`"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "409": {"description": "Invalid range, stage or page size"}
+          "200": {
+            "description": "`{items, next}`"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "409": {
+            "description": "Invalid range, stage or page size"
+          }
         }
       }
     },
@@ -28793,21 +28598,71 @@
       "post": {
         "summary": "Schedule, assign or advance an open cake order (V115)",
         "parameters": [
-          {"$ref": "#/components/parameters/IdempotencyKey"},
-          {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["expectedVersion"], "properties": {
-          "expectedVersion": {"type": "integer", "minimum": 0},
-          "productionAt": {"type": "string", "nullable": true},
-          "makerId": {"type": "string", "nullable": true, "maxLength": 80},
-          "fulfilmentStatus": {"type": "string", "enum": ["AWAITING_PRODUCTION", "IN_PRODUCTION", "READY"]},
-          "reason": {"type": "string", "maxLength": 200}
-        }}}}},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "productionAt": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "makerId": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 80
+                  },
+                  "fulfilmentStatus": {
+                    "type": "string",
+                    "enum": [
+                      "AWAITING_PRODUCTION",
+                      "IN_PRODUCTION",
+                      "READY"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {"description": "The manager detail"},
-          "403": {"description": "POS manager access required (ADMIN or SALES)"},
-          "404": {"description": "Pickup not found or outside the manager's warehouses"},
-          "409": {"description": "Stale version, invalid stage step, ineligible maker or schedule after pickup"}
+          "200": {
+            "description": "The manager detail"
+          },
+          "403": {
+            "description": "POS manager access required (ADMIN or SALES)"
+          },
+          "404": {
+            "description": "Pickup not found or outside the manager's warehouses"
+          },
+          "409": {
+            "description": "Stale version, invalid stage step, ineligible maker or schedule after pickup"
+          }
         }
       }
     },
@@ -29072,9 +28927,6 @@
           "200": {
             "description": "JSON object"
           },
-          "409": {
-            "description": "Limit outside 1-2000"
-          },
           "401": {
             "description": "Sign-in required"
           },
@@ -29083,6 +28935,9 @@
           },
           "404": {
             "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Limit outside 1-2000"
           }
         }
       }
@@ -30542,6 +30397,1270 @@
         }
       }
     },
+    "/bakery/plan": {
+      "get": {
+        "summary": "A day's bake: suggestions with their reasoning, the confirmed plan and the ingredients needed (V125)",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd, today − 14 to today + 60 (default tomorrow)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Shop to bake into (default the bake warehouse)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{date, today, warehouse_id, warehouses, settings, calendar, manufacturing, procurement, machines, plan, suggestions, ingredients}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/plan/needs": {
+      "get": {
+        "summary": "Ingredients needed for products and quantities being edited (V125)",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "query",
+            "required": true,
+            "description": "Product id, repeated",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quantity",
+            "in": "query",
+            "required": true,
+            "description": "Quantity per `item`, repeated",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "Stock of this warehouse",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ingredients: [{item_id, sku, name, uom, needed, available, short, unit_cost, short_value}]}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/plans": {
+      "post": {
+        "summary": "Confirm a day's bake plan, or revise the confirmed one (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Date out of range, product not bakeable, fractional pieces, or `version` not the confirmed version, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakePlanConfirm"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/cancel": {
+      "post": {
+        "summary": "Cancel a confirmed plan (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not confirmed, or already baked or ordered, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/bake": {
+      "post": {
+        "summary": "Record a bake: products into stock (BAKE_OUTPUT), ingredients used first-expiring first (BAKE_CONSUMPTION) and journalled at cost (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not confirmed, product not on the plan or made from a BOM, or an ingredient short (all shortages listed), or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeRecord"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/production-orders": {
+      "post": {
+        "summary": "Draft one manufacturing order per BOM product of the plan (V125, PLANNER; Manufacturing module)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "No Manufacturing module, no BOM line to order, or the work center is inactive, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeProductionOrders"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/plans/{id}/purchase-draft": {
+      "post": {
+        "summary": "Draft a purchase order (no supplier yet) for the ingredients the plan is short of (V125, PLANNER; purchasing module)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "No purchasing module, or nothing short, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/results": {
+      "get": {
+        "summary": "Plan against sold, leftover at cost and accuracy per past day (V125)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 13 days before `to`; at most 92 days before it)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default yesterday)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "description": "One warehouse",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, plans, days, leftover_cost, accuracy_pct}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/recipes": {
+      "get": {
+        "summary": "Recipes (own, or from approved BOMs with Manufacturing), with the products and ingredients to choose from (V125)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{recipes: [{item_id, source, batch_quantity, round_to, labour_per_batch, overhead_per_batch, shelf_life_days, section, planned, version, lines}], products, ingredients}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create or replace a product's recipe; costs and margins recomputed (V125, PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a finished, semi-finished or made-to-order product, an ingredient listed twice or the product itself, a sub-recipe cycle, or `version` not the current one, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeRecipe"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/recipes/{itemId}/remove": {
+      "post": {
+        "summary": "Remove a product's recipe (V125, PLANNER)",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Used as a sub-recipe of another product, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/calendar": {
+      "get": {
+        "summary": "Poya days, holidays, events and closed days (V125)",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd (default 7 days ago)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "yyyy-mm-dd, up to 400 days after `from`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{from, to, days: [{day, kind, label, multiplier}]}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save a calendar day (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "A closed day with a multiplier, or a multiplier of 0 on an open day, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeCalendarDay"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/calendar/{date}/remove": {
+      "post": {
+        "summary": "Remove a calendar day (V125, PLANNER/SALES)",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/SALES/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Invalid date, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/settings": {
+      "get": {
+        "summary": "How suggestions and margins are computed (V125)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{history_weeks, buffer_pct, trend_cap_pct, sold_out_uplift_pct, margin_threshold_pct, cost_method, warehouse_id, bake_warehouse_id, warehouses, categories, history_imported}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save the bake plan settings (V125, PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Inactive warehouse, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeSettings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/sales-history": {
+      "post": {
+        "summary": "Import daily sales from an earlier till (replaces the same product and day) (V125, PLANNER)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Unknown product or future date, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeSalesHistory"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/margins": {
+      "get": {
+        "summary": "Recipe products' cost per unit, till price net of tax, margin and history; open alerts; costed ingredients (V125)",
+        "parameters": [
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "description": "LATEST, AVERAGE or STANDARD (default the workspace's)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{method, threshold_pct, products: [{item_id, unit_cost, price, margin_amount, margin_pct, threshold_pct, below_threshold, parts, history}], alerts, ingredients}`"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/margins/what-if": {
+      "get": {
+        "summary": "Impact of ingredient prices on every product that uses them, with a suggested price for the target margin (V125)",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "query",
+            "required": true,
+            "description": "Ingredient id, repeated (1–10)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cost",
+            "in": "query",
+            "required": true,
+            "description": "New price per base unit for each `item`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "description": "Target margin % (default each product's threshold; at most 95)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "description": "LATEST, AVERAGE or STANDARD",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{method, changes, products: [{item_id, unit_cost, new_unit_cost, margin_pct, new_margin_pct, target_pct, below_target, suggested_price}]}` (prices rounded up to Rs. 5, or Rs. 10 from Rs. 1,000)"
+          },
+          "403": {
+            "description": "Not ADMIN/PLANNER/SALES/FINANCE, or the module is not in the plan"
+          },
+          "409": {
+            "description": "Invalid date or query"
+          }
+        }
+      }
+    },
+    "/bakery/margins/recompute": {
+      "post": {
+        "summary": "Recompute every recipe margin now; raises and resolves alerts (V125, PLANNER/FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "None, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/bakery/ingredient-prices": {
+      "post": {
+        "summary": "Record a supplier's new ingredient price; the products using it (multi-level) are recomputed and alerted (V125, PLANNER/FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Not a stocked ingredient, or a date more than a year ahead, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeIngredientPrice"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bakery/margin-thresholds": {
+      "post": {
+        "summary": "Set or clear a product category's target margin (V125, PLANNER/FINANCE)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed result; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (PLANNER/FINANCE/ADMIN only), or password change required"
+          },
+          "404": {
+            "description": "Record not found or unowned"
+          },
+          "409": {
+            "description": "Unknown category, or idempotency conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeCategoryThreshold"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos/offline/pack": {
+      "get": {
+        "summary": "The offline pack of a register for this device: prices, tax, barcodes, unit codes, cash and card, the caller's open shift and the device's offline receipt block (V123)",
+        "parameters": [
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "deviceId",
+            "in": "query",
+            "required": true,
+            "description": "The browser's own random id, [A-Za-z0-9_-]{8,64}",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{version, generated_at, expires_at, cashier, register, session, business_date, methods, items, units, block, block_size}`"
+          },
+          "400": {
+            "description": "Invalid device id"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Register not found or not open to the caller"
+          }
+        }
+      }
+    },
+    "/pos/offline/blocks": {
+      "post": {
+        "summary": "Reserve the next 200 offline receipt numbers of a register for this device; retires the device's previous block for this user (V123)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "deviceId"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string",
+                    "description": "[A-Za-z0-9_-]{8,64}"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, first_no, last_no, last_used_no, prefix}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Register not found or not open to the caller"
+          },
+          "409": {
+            "description": "Register inactive or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/status": {
+      "post": {
+        "summary": "What the device last reported for its block: numbers used and sales waiting to sync (V123)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "deviceId",
+                  "blockId",
+                  "queued"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "blockId": {
+                    "type": "string"
+                  },
+                  "lastUsedNo": {
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "queued": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{queued, reported}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Block not found or not the caller's own"
+          },
+          "409": {
+            "description": "Number outside the block or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/sales": {
+      "get": {
+        "summary": "Offline sync review: offline sales with an open review (or all) and the tills' offline receipt blocks (V123)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "open (default) or all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": false,
+            "description": "Register id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1-500 (default 100)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items, open, blocks}`"
+          },
+          "403": {
+            "description": "Role denied (ADMIN/SALES/FINANCE), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Import one sale taken offline: posted like an online sale with its offline number, conflicts flagged, held when its shift was counted (V123)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registerId",
+                  "sessionId",
+                  "blockId",
+                  "deviceId",
+                  "offlineNo",
+                  "number",
+                  "soldAt",
+                  "cart",
+                  "packPrices",
+                  "tenders",
+                  "expectedTotal"
+                ],
+                "properties": {
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  },
+                  "blockId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "offlineNo": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "number": {
+                    "type": "string",
+                    "description": "^[A-Z0-9]{1,8}-O-[0-9]{6,9}$"
+                  },
+                  "soldAt": {
+                    "type": "string",
+                    "description": "ISO date-time the sale was rung up"
+                  },
+                  "packVersion": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "cart": {
+                    "type": "object",
+                    "description": "As the checkout cart: walk-in, no overrides"
+                  },
+                  "packPrices": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "The till's unit price of each line"
+                  },
+                  "tenders": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "methodId",
+                        "amount"
+                      ],
+                      "properties": {
+                        "methodId": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "number"
+                        },
+                        "reference": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "cardLast4": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "approvalCode": {
+                          "type": "string",
+                          "description": "The card terminal's approval code",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "description": "Cash or card"
+                  },
+                  "expectedTotal": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, number, status: POSTED|HELD, review_status, sale_id, sale_number, business_date, total_amount, conflicts}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES/CASHIER), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`), read-only licence or password change required"
+          },
+          "404": {
+            "description": "Register, shift or block not found, or not the caller's own"
+          },
+          "409": {
+            "description": "`OFFLINE_NUMBER_USED`, number outside the block, shift of another cashier, prices that cannot be reconciled, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/sales/{id}/post": {
+      "post": {
+        "summary": "Post a held offline sale into its own shift; after the count its cash settles the counted over (V123)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The offline sale with its posted receipt"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Offline sale not found"
+          },
+          "409": {
+            "description": "Not held, review closed, still cannot post, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/offline/sales/{id}/resolve": {
+      "post": {
+        "summary": "Close the review of an offline sale (a held sale stays unposted and needs a note) (V123)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The offline sale"
+          },
+          "403": {
+            "description": "Role/CSRF denied (ADMIN/SALES), or POS module not entitled (`MODULE_NOT_ENTITLED`) or warehouse-scoped user (`WAREHOUSE_SCOPE_REQUIRED`)"
+          },
+          "404": {
+            "description": "Offline sale not found"
+          },
+          "409": {
+            "description": "Review already closed, note missing for a held sale, or idempotency conflict"
+          }
+        }
+      }
+    },
     "/admin/notifications": {
       "get": {
         "summary": "Notifications centre overview (V124, ADMIN)",
@@ -31054,11 +32173,11 @@
           "200": {
             "description": "`{items:[{id,event_key,event_label,channel,audience,source_type,source_ref,recipient_masked,language,subject,status,status_reason,attempts,max_attempts,next_attempt_at,provider,provider_message_id,last_error,created_at,sent_at,created_by_name}],next}`"
           },
-          "403": {
-            "description": "Not an administrator"
-          },
           "400": {
             "description": "Invalid date"
+          },
+          "403": {
+            "description": "Not an administrator"
           },
           "409": {
             "description": "Unknown status, channel or event"
@@ -38784,6 +39903,276 @@
             "type": "string",
             "maxLength": 64,
             "description": "Only for PHASE_OUT/DISCONTINUED"
+          }
+        }
+      },
+      "BakePlanConfirm": {
+        "type": "object",
+        "required": [
+          "date",
+          "lines"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "BakeRecord": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "BakeProductionOrders": {
+        "type": "object",
+        "required": [
+          "machineId"
+        ],
+        "properties": {
+          "machineId": {
+            "type": "string"
+          }
+        }
+      },
+      "BakeRecipe": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "batchQuantity",
+          "labourPerBatch",
+          "overheadPerBatch",
+          "planned",
+          "lines"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "batchQuantity": {
+            "type": "number"
+          },
+          "roundTo": {
+            "type": "number"
+          },
+          "labourPerBatch": {
+            "type": "number"
+          },
+          "overheadPerBatch": {
+            "type": "number"
+          },
+          "shelfLifeDays": {
+            "type": "integer"
+          },
+          "section": {
+            "type": "string"
+          },
+          "planned": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "BakeCalendarDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "kind",
+          "label",
+          "multiplier"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "POYA",
+              "HOLIDAY",
+              "EVENT",
+              "CLOSED"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "multiplier": {
+            "type": "number"
+          }
+        }
+      },
+      "BakeSettings": {
+        "type": "object",
+        "required": [
+          "historyWeeks",
+          "bufferPct",
+          "trendCapPct",
+          "soldOutUpliftPct",
+          "marginThresholdPct",
+          "costMethod"
+        ],
+        "properties": {
+          "historyWeeks": {
+            "type": "integer"
+          },
+          "bufferPct": {
+            "type": "number"
+          },
+          "trendCapPct": {
+            "type": "number"
+          },
+          "soldOutUpliftPct": {
+            "type": "number"
+          },
+          "marginThresholdPct": {
+            "type": "number"
+          },
+          "costMethod": {
+            "type": "string",
+            "enum": [
+              "LATEST",
+              "AVERAGE",
+              "STANDARD"
+            ]
+          },
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
+      "BakeSalesHistory": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "date",
+                "quantity"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "BakeIngredientPrice": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "unitCost"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "unitCost": {
+            "type": "number"
+          },
+          "effectiveFrom": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "BakeCategoryThreshold": {
+        "type": "object",
+        "required": [
+          "categoryId"
+        ],
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "thresholdPct": {
+            "type": "number"
           }
         }
       }

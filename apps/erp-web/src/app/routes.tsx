@@ -2,6 +2,7 @@ import {
   Activity,
   BookOpenCheck,
   Boxes,
+  CakeSlice,
   Calculator,
   CalendarRange,
   Cpu,
@@ -14,6 +15,7 @@ import {
   LayoutDashboard,
   Network,
   Package,
+  Percent,
   Receipt,
   Settings2,
   ShieldCheck,
@@ -61,6 +63,8 @@ const QualityPage = lazyPage(() => import('../pages/QualityPage'));
 const ReceivablesPage = lazyPage(() => import('../pages/ReceivablesPage'));
 const ReportsPage = lazyPage(() => import('../pages/ReportsPage'));
 const CostingPage = lazyPage(() => import('../pages/CostingPage'));
+const BakePlanPage = lazyPage(() => import('../pages/BakePlanPage'));
+const MarginsPage = lazyPage(() => import('../pages/MarginsPage'));
 const RoutingsPage = lazyPage(() => import('../pages/RoutingsPage'));
 const SalesPage = lazyPage(() => import('../pages/SalesPage'));
 const SchedulePage = lazyPage(() => import('../pages/SchedulePage'));
@@ -472,6 +476,30 @@ const tenantRoutes: PageRoute[] = [
     page: PosPage,
     description:
       'Counter sales on registers: till sessions, receipts, returns, price book and daily reports.',
+    exportRows: null,
+  },
+  {
+    path: '/bake-plan',
+    label: 'Bake plan',
+    icon: CakeSlice,
+    // V125: planners and shop managers plan the day's bake and record it.
+    roles: ['ADMIN', 'PLANNER', 'SALES'],
+    group: 'BUSINESS',
+    page: BakePlanPage,
+    description:
+      "Tomorrow's bake from the sales of the same weekday, cake orders and stock: ingredients, the baker's sheet and plan against sold.",
+    exportRows: null,
+  },
+  {
+    path: '/margins',
+    label: 'Recipe margins',
+    icon: Percent,
+    // V125: recipe cost per unit against the till price, margin alerts and the what-if.
+    roles: ['ADMIN', 'PLANNER', 'SALES', 'FINANCE'],
+    group: 'BUSINESS',
+    page: MarginsPage,
+    description:
+      'What each baked product costs to make, its margin at the till price, alerts and price what-ifs.',
     exportRows: null,
   },
   {

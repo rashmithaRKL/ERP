@@ -185,9 +185,10 @@ class CakeRBakersDemoSeedTest extends IntegrationTestBase {
                         DemoAccounts.CLIENT_CASHIER_EMAIL + " CASHIER",
                         DemoAccounts.CLIENT_ACCOUNTS_EMAIL + " FINANCE");
 
-        // Bakery data, posted through the commands.
+        // Bakery data, posted through the commands (up to 29 more when the V125 bake plan seed ran on this workspace:
+        // its ingredients and sub-recipes).
         assertThat(count("SELECT count(*) FROM items WHERE tenant_id=?", tenant))
-                .isBetween(25L, 40L);
+                .isBetween(25L, 75L);
         assertThat(count("SELECT count(*) FROM pos_registers WHERE tenant_id=?", tenant))
                 .isEqualTo(2);
         assertThat(count("SELECT count(*) FROM pos_cod_couriers WHERE tenant_id=?", tenant))
