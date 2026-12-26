@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
  *   <li>Orders: open cake orders picked up that day at the warehouse (booked − collected − released, in base units).
  *       Reservations are not orders: their stock is already held, and held stock is not on hand. V131: an online cake
  *       order (one {@code ONLINE_CAKE} charge line) counts as its portal cake's linked item, the chosen size's quantity
- *       of it.
+ *       of it. V132: a supplied shop's cake orders are on its central bakery's plan, not on the shop's.
  *   <li>On hand: released stock in the warehouse that is not expired on the plan day, not on a recall hold and not held
  *       by a reservation.
  * </ul>
@@ -108,19 +108,31 @@ class BakePlanner {
                     join(days))) calendar.put(((java.sql.Date) r.get("day")).toLocalDate(), dec(r.get("multiplier")));
         var soldOut = soldOut(tenant, warehouse, days);
         var heavyWaste = heavyWaste(tenant, warehouse, days, sales);
-        var orders = orders(tenant, warehouse, date);
-        // V132: branch and wholesale orders for the day count with the cake orders.
+        var sources = demand.orderedStream().toList();
+        var orders = sources.stream().anyMatch(x -> x.cakesBakedElsewhere(tenant, warehouse))
+                ? new HashMap<String, BigDecimal>()
+                : orders(tenant, List.of(warehouse), date);
+        // V132: branch and wholesale orders for the day count with the cake orders, and so do supplied shops' cakes.
+        var demands = new ArrayList<BakeDemand.Demand>();
+        var shopCakes = new HashMap<String, List<BakeDemand.Demand>>();
+        for (var source : sources) {
+            demands.addAll(source.demand(tenant, warehouse, date));
+            for (var shop : source.suppliedCakePickups(tenant, warehouse))
+                orders(tenant, shop.warehouseIds(), date).forEach((item, q) -> {
+                    var cakes = new BakeDemand.Demand(item, shop.label(), q);
+                    demands.add(cakes);
+                    shopCakes.computeIfAbsent(item, k -> new ArrayList<>()).add(cakes);
+                });
+        }
         var other = new HashMap<String, List<Map<String, Object>>>();
-        demand.orderedStream().forEach(source -> {
-            for (var d : source.demand(tenant, warehouse, date)) {
-                if (d.quantity() == null || d.quantity().signum() <= 0) continue;
-                orders.merge(d.itemId(), d.quantity(), BigDecimal::add);
-                var row = new LinkedHashMap<String, Object>();
-                row.put("label", d.label());
-                row.put("quantity", d.quantity());
-                other.computeIfAbsent(d.itemId(), k -> new ArrayList<>()).add(row);
-            }
-        });
+        for (var d : demands) {
+            if (d.quantity() == null || d.quantity().signum() <= 0) continue;
+            orders.merge(d.itemId(), d.quantity(), BigDecimal::add);
+            var row = new LinkedHashMap<String, Object>();
+            row.put("label", d.label());
+            row.put("quantity", d.quantity());
+            other.computeIfAbsent(d.itemId(), k -> new ArrayList<>()).add(row);
+        }
         var onHand = onHand(tenant, warehouse, date);
         var dayEntry = calendar(tenant, date);
         BigDecimal multiplier = dayEntry == null ? BigDecimal.ONE : dec(dayEntry.get("multiplier"));
@@ -149,7 +161,8 @@ class BakePlanner {
                             multiplier,
                             orders.getOrDefault(item, BigDecimal.ZERO),
                             stocked ? onHand.getOrDefault(item, BigDecimal.ZERO) : BigDecimal.ZERO,
-                            (BigDecimal) p.get("rounding")),
+                            (BigDecimal) p.get("rounding"),
+                            ordersNote(shopCakes.getOrDefault(item, List.of()))),
                     forecastSettings);
             var m = new LinkedHashMap<String, Object>();
             m.put("item_id", item);
@@ -177,6 +190,21 @@ class BakePlanner {
             out.add(m);
         }
         return out;
+    }
+
+    /** Which of a line's orders are supplied shops' cakes, short enough for the plan line's stored reason. */
+    private static String ordersNote(List<BakeDemand.Demand> shopCakes) {
+        if (shopCakes.isEmpty()) return "";
+        String named = shopCakes.stream()
+                .map(d -> d.label() + " " + plain(d.quantity()))
+                .collect(Collectors.joining(", "));
+        if (named.length() <= 150) return named;
+        var total = shopCakes.stream().map(BakeDemand.Demand::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return "shop cake orders " + plain(total);
+    }
+
+    private static String plain(BigDecimal q) {
+        return q.stripTrailingZeros().toPlainString();
     }
 
     /** The same weekday before today, most recent first, {@code weeks} of them. */
@@ -303,18 +331,19 @@ class BakePlanner {
         return out;
     }
 
-    /** Open cake orders picked up on {@code date} at the warehouse, per item, in base units. */
-    Map<String, BigDecimal> orders(String tenant, String warehouse, LocalDate date) {
+    /** Open cake orders picked up on {@code date} at the warehouses, per item, in base units. */
+    Map<String, BigDecimal> orders(String tenant, List<String> warehouses, LocalDate date) {
+        String at = String.join(",", warehouses);
         var out = new HashMap<String, BigDecimal>();
-        for (var r : s.list(
-                """
+        for (var r :
+                s.list("""
                 SELECT pl.item_id,pl.unit,i.uom,SUM(pl.booked_quantity-pl.collected_quantity-pl.released_quantity) AS q
                 FROM pos_pickup_lines pl
                 JOIN pos_pickup_orders p ON p.tenant_id=pl.tenant_id AND p.id=pl.pickup_id
                 JOIN items i ON i.tenant_id=pl.tenant_id AND i.id=pl.item_id
-                WHERE pl.tenant_id=? AND pl.kind='ITEM' AND p.kind='CAKE' AND p.status='OPEN' AND p.warehouse_id=?
-                  AND p.pickup_at>=? AND p.pickup_at<?
-                GROUP BY pl.item_id,pl.unit,i.uom""", tenant, warehouse, date.atStartOfDay(), date.plusDays(1).atStartOfDay())) {
+                WHERE pl.tenant_id=? AND pl.kind='ITEM' AND p.kind='CAKE' AND p.status='OPEN'
+                  AND p.warehouse_id=ANY(string_to_array(?,',')) AND p.pickup_at>=? AND p.pickup_at<?
+                GROUP BY pl.item_id,pl.unit,i.uom""", tenant, at, date.atStartOfDay(), date.plusDays(1).atStartOfDay())) {
             BigDecimal q = dec(r.get("q"));
             if (q.signum() <= 0) continue;
             String unit = (String) r.get("unit");
@@ -332,11 +361,12 @@ class BakePlanner {
                 JOIN cake_portal_requests cr ON cr.tenant_id=p.tenant_id AND cr.pickup_id=p.id
                 JOIN cake_portal_products cp ON cp.tenant_id=cr.tenant_id AND cp.id=cr.product_id
                 WHERE pl.tenant_id=? AND pl.kind='CHARGE' AND pl.charge_code=? AND p.kind='CAKE' AND p.status='OPEN'
-                  AND p.warehouse_id=? AND p.pickup_at>=? AND p.pickup_at<? AND cp.item_id IS NOT NULL
+                  AND p.warehouse_id=ANY(string_to_array(?,',')) AND p.pickup_at>=? AND p.pickup_at<?
+                  AND cp.item_id IS NOT NULL
                 GROUP BY cp.item_id""",
                 tenant,
                 OnlineCakeOrders.CHARGE,
-                warehouse,
+                at,
                 date.atStartOfDay(),
                 date.plusDays(1).atStartOfDay())) {
             BigDecimal q = dec(r.get("q"));
