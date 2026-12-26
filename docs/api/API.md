@@ -2965,6 +2965,54 @@ without markdowns. The offline pack carries the rules and the day-old units.
 never lifted as a sell-out, a product with waste that day is not sold out, and the results show `waste_quantity` and
 `waste_cost` per line and `waste_total`, `waste_cost_total`, `waste_pct` per plan (`waste_cost` in the totals).
 
+## V132 branches and wholesale
+
+Packages `lk.dexlanka.erp.branches` (INVENTORY module, page `/branches`: ADMIN, SALES, PLANNER, WAREHOUSE, FINANCE) and
+`lk.dexlanka.erp.wholesale` (POS module, page `/wholesale`: ADMIN, SALES, WAREHOUSE, FINANCE). Every write is a `POST`
+with an `Idempotency-Key` and answers 403 (role), 404 (another workspace's or company's record) and 409 (rule, with
+the reason in `detail`). Branches belong to the session company; a user sees the branches of the sites they may reach.
+
+| Endpoint | Roles | Body / query | Result |
+|---|---|---|---|
+| `GET /api/branches` | readers | — | `{branches: [{id, code, name, kind (SHOP, CENTRAL, SITE), site_id, site_name, company_id, address, phone, opening_hours {mon: {open, close}, …}, receipt_prefix, stock_warehouse_id, stock_warehouse_name, transit_warehouse_id, supplied_by, supplied_by_name, is_default, active, registers [{id, code, name, receipt_prefix, active}]}], simple (one branch), kinds, departments, cost_centres}` |
+| `POST /api/branches` | ADMIN | `{code (A-Z0-9-, ≤16), name, kind, address?, phone?, openingHours?, receiptPrefix?, suppliedBy? (a CENTRAL branch)}` | a new site, its stock warehouse and the branch: `{id, siteId, code, stockWarehouseId}` |
+| `GET/POST /api/branches/{id}` | readers / ADMIN | update: the create body plus `stockWarehouseId?` (a warehouse of its site), `active` | the branch with its warehouses, tills and prices |
+| `POST /api/branches/{id}/prices` | SALES | `{itemId, unit, price, effectiveFrom, effectiveTo?}` | a till price for this branch only (`pos_price_entries.branch_id`); order of precedence at a till: the register's own entry, the branch's, the workspace's |
+| `GET /api/branches/stock` | readers | `branchId?` | `{rows: [{branch_id, branch_name, item_id, sku, name, uom, on_hand, in_transit, stock_value (STOCK_VALUE), next_expiry}]}` |
+| `GET /api/branches/performance` | readers | `from?`, `to?` (default the last 7 days, at most a year), `branchId?` | `{from, to, branches: [{branch_id, code, name, kind, receipts, till_sales, wholesale_sales, net_sales, branch_cogs, branch_margin, branch_margin_pct (COST roles only), waste_value, loss_value}], totals}` |
+| `GET /api/branches/dimensions` | FINANCE | `from?`, `to?` | journal totals by account, branch, department and cost centre |
+| `POST /api/branches/departments`, `/departments/{id}`, `/cost-centres`, `/cost-centres/{id}` | FINANCE | `{code, name, branchId?, departmentId? (cost centres), active}` | the dimension; a manual journal line may carry `branchId`, `departmentId`, `costCentreId` |
+| `GET /api/branches/orders` | readers | `status?` (`open`, `all` or a status), `branchId?`, `date?`, `limit?` | `{orders: [{id, number (BO-…), branch_id, branch_name, supplier_branch_id, supplier_name, delivery_date, status, notes, lines, transfer_id}]}` |
+| `POST /api/branches/orders`, `/orders/{id}` | ADMIN, SALES, PLANNER | `{branchId (supplied by a central), deliveryDate (today or later), notes?, lines [{itemId, quantity}]}` | a DRAFT order (one open order per branch and day); editable while DRAFT or SUBMITTED |
+| `POST /api/branches/orders/{id}/submit`, `/cancel` | ADMIN, SALES, PLANNER | `{}`, `{reason}` | SUBMITTED (counts on the central bake plan as `other_orders` label "<branch> order") or CANCELLED |
+| `GET /api/branches/orders/{id}` | readers | — | the order, its lines, its transfer and `can {edit, submit, cancel, fill}` |
+| `GET /api/branches/demand` | readers | `date?` (default tomorrow), `branchId?` | per central branch the submitted orders and lines by product and branch |
+| `GET /api/branches/transfers` | readers | `status?` (`open` = DRAFT and DISPATCHED), `branchId?`, `limit?` | `{transfers: [{id, number (BT-…), status, from/to branch, branch_order_number, delivery_date, dispatched_value, received_value, loss_value (STOCK_VALUE), dates}]}` |
+| `POST /api/branches/transfers` | ADMIN, SALES, PLANNER, WAREHOUSE | `{fromBranchId, toBranchId, notes?, lines [{itemId, quantity}]}` or `{branchOrderId}` (from a submitted order: its supplier, branch and lines) | a DRAFT transfer `{id, number}`; branches of two companies are refused |
+| `POST /api/branches/transfers/{id}/dispatch` | same | `{}` | DISPATCHED: released, unexpired, recall-free lots first expiring first leave the sender (`BRANCH_DISPATCH`) into the receiver's in-transit warehouse (`BRANCH_IN_TRANSIT`), same cost and dates; no journal |
+| `POST /api/branches/transfers/{id}/receive` | same | `{notes?, lines [{lineId, received, shortQuantity, damaged, reason}]}` (an unlisted line arrived in full; the three must add up to what was sent; a reason when anything is short or damaged) | RECEIVED: `BRANCH_TRANSIT_OUT` + `BRANCH_RECEIPT` for the good quantity, `BRANCH_SHORT` / `BRANCH_DAMAGED` for the rest at lot cost; Dr `TRANSFER_LOSS` (line `branch_id` = the receiver) / Cr the inventory account |
+| `POST /api/branches/transfers/{id}/cancel` | same | `{reason}` | a DRAFT transfer only |
+| `GET /api/branches/transfers/{id}` | readers | — | the transfer with the dispatch note's data (company, both branches with address and phone, lines asked, sent, received, short, damaged with the reason, lots with expiry, who dispatched and received) and `can {dispatch, receive, cancel}` |
+| `GET /api/wholesale` | SALES, WAREHOUSE, FINANCE | `date?` (default today) | `{date, price_lists, customers (with `credit`), standing_orders, orders (that day), can {price_lists, customers, orders, override, deliver, invoice}}` |
+| `GET/POST /api/wholesale/price-lists`, `POST /price-lists/{id}` | readers / SALES, FINANCE | `{code, name, active, lines [{itemId, minQuantity, unitPrice}]}` | a line's price applies from its minimum quantity; the highest break at or under the ordered quantity wins, else the workspace till price |
+| `GET/POST /api/wholesale/customers` | readers / SALES, FINANCE | `{customerId (a CUSTOMER partner), priceListId?, branchId, deliveryAddress?, deliveryNotes?, active}` | the customer with its terms (`payment_days`), `credit_limit` and `credit {limit, receivables, open_orders, exposure (SALES_PRICE), over_limit, on_hold, hold_level}` |
+| `GET /api/wholesale/customers/{id}/statement` | SALES, FINANCE | `from?`, `to?` | the receivables statement of the customer |
+| `GET/POST /api/wholesale/standing-orders`, `POST /standing-orders/{id}` | readers / SALES | `{customerId, weekdays [1–7, Monday 1], startDate, endDate?, notes?, active, lines}` | `{id, number (STO-…)}`; books the daily job `WHOLESALE_STANDING_ORDERS` (14:00, the next day's orders, once per standing order and day) |
+| `POST /api/wholesale/standing-orders/run` | SALES | `{date?}` (default tomorrow) | `{orders: [...]}` made now (none when already made) |
+| `GET /api/wholesale/orders`, `/orders/{id}` | readers | `date?`, `customerId?` | orders (`HELD`, `OPEN`, `DELIVERED`, `INVOICED`, `CANCELLED`); one with lines, deliveries (lots), the delivery note's data and `credit` |
+| `POST /api/wholesale/orders` | SALES | `{customerId, deliveryDate, customerReference?, notes?, lines}` | a sales order priced from the list; `HELD` when it would take the customer over the credit limit or the customer is on hold, else confirmed `OPEN`: `{id, salesOrderId, status, total}` |
+| `POST /api/wholesale/orders/{id}/override` | FINANCE | `{reason (5–400)}` | the credit override (audited `WHOLESALE_CREDIT_OVERRIDE`); an ADMIN's override also confirms the order |
+| `POST /api/wholesale/orders/{id}/confirm` | SALES | `{}` | `OPEN`; 409 with `code` `CREDIT_BLOCKED` and `credit` while blocked without an override |
+| `POST /api/wholesale/orders/{id}/deliver` | WAREHOUSE | `{}` | the whole order delivered from the branch's stock warehouse (FEFO) under one delivery note: `{deliveryNote (DN-…)}` |
+| `POST /api/wholesale/orders/{id}/invoice` | FINANCE | `{invoiceDate?}` | a posted customer invoice of the delivered lines, due after the customer's payment days, reference = the delivery note: `{invoiceId, invoiceNumber}` |
+| `POST /api/wholesale/orders/{id}/cancel` | SALES | `{reason}` | a held or open order and its sales order |
+
+Elsewhere: `POST /api/pos/prices` takes `branchId` (not with `registerId`); `GET /api/pos/reports/summary` takes
+`branchId`; the offline pack and the shop server's description carry `branch {id, code, name, kind, receipt_prefix}`;
+a register's receipt prefix must start with its branch's prefix; `GET /api/bakery/plan` suggestions carry
+`other_orders [{label, quantity}]` (branch orders, wholesale and standing orders, inside `orders_quantity`); journal
+lines read back `branch_id`, `department_id`, `cost_centre_id`. State keys `branches` (13400) and `wholesale` (13450).
+
 ## V123 offline till
 
 The till keeps selling without the server (design and threat model: `docs/security/OFFLINE_TILL.md`). Package

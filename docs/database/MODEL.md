@@ -1805,3 +1805,32 @@ A carry-over moves the lot's `expiry_date`. Partial index `lots_tenant_expiry` o
 the expiry scan. State key `waste` (13000). Background job `WASTE_EXPIRY_SCAN` (07:00 daily per workspace, booked by
 the settings and the scan). Outbox consumer `NOTIFICATIONS_STOCK_EXPIRY` (`STOCK_EXPIRING` → the owner's message).
 Audit `WASTE_RECORDED`, `WASTE_HISTORY_IMPORTED`, `MARKDOWN_RULE_SAVED`, `WASTE_SETTINGS_SAVED` and `STOCK_EXPIRING`.
+
+## Branches and wholesale (`V132__branches_wholesale.sql`, C12; MB-28b/28c)
+
+Every new table carries `tenant_id`, composite foreign keys, a `tenant_id`-led index and the V120 `tenant_isolation`
+policy (ENABLE + FORCE). Branches, departments, cost centres, branch orders, transfers (with their lines and lots),
+standing orders and wholesale orders are company-owned (MB-28a: `company_id`, `company_fill` from the parent, reads
+through `in_company`); price lists and the wholesale customer row follow their partner and the price book. The company
+stays a permission scope: RLS stays on `tenant_id`.
+
+| Table | Purpose and rules |
+|---|---|
+| `branches` | One branch per site (`UNIQUE (tenant_id, site_id)`, its own id): `code` (`MAIN` for the first site, `Bnn` after; unique per workspace), `name`, `kind` `SHOP`/`CENTRAL`/`SITE`, `address`, `phone`, `opening_hours` jsonb `{mon: {open, close}, …}`, `receipt_prefix` (unique when set; each till's prefix at the branch starts with it), `stock_warehouse_id` (where its till sells from; else the site's first register's warehouse, else its first finished-goods warehouse), `transit_warehouse_id` (made on the first transfer to it), `supplied_by` (its central bakery), `is_default` (one per workspace), `active`. The migration backfills one branch per existing site (a site with an active till becomes a `SHOP` on the till's warehouse); trigger `site_branch` adds one for every new site. `branch_of_warehouse(tenant, warehouse)` names a warehouse's branch. |
+| `departments`, `cost_centres` | Optional dimensions (`code` unique per workspace, optional `branch_id`; a cost centre's optional `department_id`). `journal_lines` and `manual_journal_lines` gain nullable `branch_id`, `department_id`, `cost_centre_id` (foreign keys; existing lines unchanged). |
+| `pos_price_entries.branch_id` | A till price for one branch (CHECK: not with `register_id`); the version index includes it. |
+| `branch_orders`, `branch_order_lines` | A shop's daily order to its central bakery: `number` `BO-…`, `branch_id`, `supplier_branch_id`, `delivery_date`, `status` `DRAFT` → `SUBMITTED` → `DISPATCHED` → `RECEIVED` or `CANCELLED` (one open order per branch and day); lines one per product. |
+| `branch_transfers`, `branch_transfer_lines`, `branch_transfer_lots` | `number` `BT-…`, from and to branch, optional `branch_order_id`, `status` `DRAFT` → `DISPATCHED` → `RECEIVED` or `CANCELLED`, the warehouses used, `dispatched_value`, `received_value`, `loss_value`, who and when; lines with `quantity`, `dispatched_quantity`, `received_quantity`, `short_quantity`, `damaged_quantity`, `reason` (required when anything is short or damaged), values; lots: source lot, in-transit lot, received lot, quantities. |
+| `price_lists`, `price_list_lines` | Trade price lists (`code` unique per workspace); lines per product and `min_quantity` (unique) with `unit_price`. |
+| `wholesale_customers` | `PRIMARY KEY (tenant_id, customer_id)` on a CUSTOMER partner (whose `payment_days` and `credit_limit` are the terms): `price_list_id`, supplying `branch_id`, `delivery_address`, `delivery_notes`, `active`. |
+| `standing_orders`, `standing_order_lines` | `number` `STO-…`, customer, `weekdays` int[] (1 Monday … 7 Sunday), `start_date`, `end_date`, `active`; lines per product. |
+| `wholesale_orders` | One per wholesale `sales_orders` row: customer, branch, `delivery_date`, `status` `HELD`/`OPEN`/`DELIVERED`/`INVOICED`/`CANCELLED`, `total`, the credit override (`override_reason`, by, at), `delivery_note` (`DN-…`, unique), `invoice_id`, `standing_order_id` (unique with the day: a standing order makes a day's order once), `created_by` nullable (the daily job). |
+
+Ledger reasons `BRANCH_DISPATCH`, `BRANCH_IN_TRANSIT`, `BRANCH_TRANSIT_OUT`, `BRANCH_RECEIPT`, `BRANCH_SHORT`,
+`BRANCH_DAMAGED`; journal Dr `TRANSFER_LOSS` (new system account, seeded by `seed_transfer_loss_accounts` and the
+trigger `tenant_transfer_loss_accounts`) / Cr the inventory account for losses only. State keys `branches` (13400) and
+`wholesale` (13450). Background job `WHOLESALE_STANDING_ORDERS` (14:00 daily per workspace). Audit `BRANCH_CREATED`,
+`BRANCH_UPDATED`, `BRANCH_PRICE_SAVED`, `DEPARTMENT_*`, `COST_CENTRE_*`, `BRANCH_ORDER_*`, `BRANCH_TRANSFER_*`,
+`PRICE_LIST_SAVED`, `WHOLESALE_CUSTOMER_SAVED`, `STANDING_ORDER_SAVED`, `WHOLESALE_ORDER_CREATED`,
+`WHOLESALE_ORDER_HELD`, `WHOLESALE_CREDIT_OVERRIDE`, `WHOLESALE_DELIVERED`, `WHOLESALE_INVOICED` and
+`WHOLESALE_ORDER_CANCELLED`.
