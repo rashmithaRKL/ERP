@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
@@ -12,12 +13,15 @@ import {
   PackageSearch,
   ReceiptText,
   Store,
+  Truck,
 } from 'lucide-react';
 import { useStateData, useWorkspace } from '../app/workspace';
 import { Panel, Stat, Table } from '../components';
 import { useAttention } from '../features/attention/useAttention';
 import {
   bakeryLines,
+  branchChoices,
+  branchLine,
   businessLinks,
   cakesDue,
   expiryCard,
@@ -25,6 +29,8 @@ import {
   salesTotals,
 } from '../features/overview/business';
 import { ShopServerStat } from '../features/overview/ShopServerStat';
+import type { Performance } from '../features/branches/api';
+import '../features/branches/branches.css';
 import { BACK_OFFICE, MANAGERS, POS, READERS, qs } from '../features/pos/api';
 import { addDays } from '../features/pos/cakeOrders';
 import type { CalendarDay } from '../features/pos/cakeOrders';
@@ -48,14 +54,29 @@ export function BusinessOverview() {
   const day = today();
   const tomorrow = addDays(day, 1);
   const pos = hasModule(user, 'POS');
+  // V132: with two or more branches the owner filters the till figures by branch (all by default).
+  const branches = branchChoices(data.branches);
+  const [branchId, setBranchId] = useState('');
   const report = useQuery({
-    queryKey: [POS, 'overview', 'report', day],
+    queryKey: [POS, 'overview', 'report', day, branchId],
     enabled: pos && can(...BACK_OFFICE),
     queryFn: ({ signal }) =>
-      request<{ days: Row[] }>('/pos/reports/summary' + qs({ from: day, to: day }), undefined, undefined, {
+      request<{ days: Row[] }>(
+        '/pos/reports/summary' + qs({ from: day, to: day, branchId: branchId || undefined }),
+        undefined,
+        undefined,
+        { signal },
+      ),
+  });
+  const byBranch = useQuery({
+    queryKey: ['branches', 'performance', day, day, ''],
+    enabled: branches.length > 1 && can('SALES', 'FINANCE'),
+    queryFn: ({ signal }) =>
+      request<Performance>('/branches/performance' + qs({ from: day, to: day }), undefined, undefined, {
         signal,
       }),
   });
+  const branchNote = branchLine(data.branches);
   const shifts = useQuery({
     queryKey: [POS, 'overview', 'shifts'],
     enabled: pos && can(...READERS),
@@ -106,6 +127,21 @@ export function BusinessOverview() {
   );
   return (
     <>
+      {branches.length > 1 && (
+        <div className="overview-branch-filter">
+          <label className="field">
+            <span>Branch</span>
+            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+              <option value="">All branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <motion.div className="stats-grid" variants={stagger} initial="hidden" animate="visible">
         {report.data && (
           <Stat
@@ -202,6 +238,27 @@ export function BusinessOverview() {
             pageSize={5}
           />
         </Panel>
+        {byBranch.data && (
+          <Panel
+            title="Today by branch"
+            subtitle="Till and wholesale sales, waste and transfer losses"
+            className="orders-panel"
+          >
+            <Table
+              rows={byBranch.data.branches.map((b) => ({ ...b, id: b.branch_id }) as unknown as Row)}
+              columns={[
+                { label: 'Branch', render: (r) => text(r.name) },
+                { label: 'Net sales', render: (r) => money(num(r.net_sales)) },
+                ...(byBranch.data.branches.some((b) => b.branch_margin !== undefined)
+                  ? [{ label: 'Margin', render: (r: Row) => money(num(r.branch_margin)) }]
+                  : []),
+                { label: 'Waste', render: (r) => money(num(r.waste_value)) },
+              ]}
+              compact
+              pageSize={5}
+            />
+          </Panel>
+        )}
         <Panel title="Quick links" className="attention-panel">
           <div className="attention-list">
             {links.map((link) => (
@@ -215,6 +272,21 @@ export function BusinessOverview() {
                 </div>
               </button>
             ))}
+            {branchNote && (
+              <button className="attention-item" onClick={() => navigate('/branches?tab=orders')}>
+                <span className={`attention-symbol ${branchNote.tone}`}>
+                  <Truck size={16} />
+                </span>
+                <div>
+                  <strong>{branchNote.title}</strong>
+                  <p>{branchNote.body}</p>
+                  <span>
+                    Open branches
+                    <ArrowRight size={11} />
+                  </span>
+                </div>
+              </button>
+            )}
             {bakery.map((line) => (
               <button key={line.key} className="attention-item" onClick={() => navigate(line.path)}>
                 <span className={`attention-symbol ${line.tone}`}>

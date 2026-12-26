@@ -157,7 +157,11 @@ function PlanEditor({
           quantity: quantities[s.item_id],
           note:
             num(s.orders_quantity) > 0
-              ? `includes ${qty(s.orders_quantity, s.uom)} for cake orders`
+              ? `includes ${qty(s.orders_quantity, s.uom)} for ${
+                  s.other_orders?.length
+                    ? s.other_orders.map((o) => `${o.label.toLowerCase()} ${fmt(o.quantity)}`).join(', ')
+                    : 'cake orders'
+                }`
               : undefined,
         })),
       }),

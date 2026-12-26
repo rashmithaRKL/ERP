@@ -1,0 +1,148 @@
+/* V132 branches and wholesale (share the bake plan's toolbar and the waste page's row list). */
+.branch-tab {
+  display: grid;
+  gap: 14px;
+}
+.branch-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.branch-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.branch-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.branch-card header small,
+.branch-card p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+.branch-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 13px;
+}
+.branch-card dt {
+  color: var(--muted);
+}
+.branch-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.branch-card footer {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.branch-form {
+  display: grid;
+  gap: 12px;
+}
+.branch-form p {
+  margin: 0;
+}
+.branch-lines {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px;
+  margin: 0;
+}
+.branch-lines legend {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.branch-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto;
+  gap: 8px;
+  align-items: center;
+}
+.branch-line.wholesale-break {
+  grid-template-columns: minmax(0, 1fr) 80px 100px auto;
+}
+.branch-receipt {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.branch-receipt .field {
+  width: 90px;
+}
+.branch-receipt .branch-reason {
+  flex: 1;
+  min-width: 180px;
+}
+.branch-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.branch-demand {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.branch-demand div {
+  display: grid;
+  gap: 2px;
+}
+.branch-demand small,
+.wholesale-credit small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.wholesale-credit {
+  display: grid;
+  gap: 2px;
+}
+.wholesale-credit.over strong {
+  color: var(--danger, #b42318);
+}
+.overview-branch-filter {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+@media (max-width: 720px) {
+  .branch-line {
+    grid-template-columns: minmax(0, 1fr) 72px auto;
+  }
+  .branch-line.wholesale-break {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .branch-line.wholesale-break > :first-child {
+    grid-column: 1 / -1;
+  }
+  .branch-actions {
+    justify-content: stretch;
+  }
+  .branch-actions .button {
+    flex: 1;
+  }
+  .branch-receipt .field {
+    width: calc(33% - 6px);
+  }
+}

@@ -32,12 +32,12 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 875 |
-| permissions | 649 |
-| read | 67 |
-| action | 461 |
-| state | 51 |
-| page | 29 |
+| endpoints | 919 |
+| permissions | 683 |
+| read | 70 |
+| action | 488 |
+| state | 53 |
+| page | 31 |
 | field | 4 |
 | approval | 7 |
 | platform | 30 |
@@ -46,15 +46,15 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 67 | 461 | 51 | 29 | 4 | 7 | 0 |
-| PLANNER | 45 | 184 | 32 | 26 | 4 | 3 | 0 |
-| WAREHOUSE | 31 | 73 | 23 | 14 | 3 | 1 | 0 |
+| ADMIN | 70 | 488 | 53 | 31 | 4 | 7 | 0 |
+| PLANNER | 46 | 192 | 33 | 27 | 4 | 3 | 0 |
+| WAREHOUSE | 33 | 78 | 25 | 16 | 3 | 1 | 0 |
 | OPERATOR | 17 | 42 | 18 | 11 | 0 | 0 | 0 |
 | QUALITY | 18 | 58 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 34 | 103 | 27 | 15 | 1 | 0 | 0 |
+| SALES | 36 | 121 | 29 | 17 | 1 | 0 | 0 |
 | VIEWER | 20 | 29 | 19 | 13 | 0 | 0 | 0 |
 | MAINTENANCE | 18 | 39 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 41 | 157 | 37 | 17 | 4 | 4 | 0 |
+| FINANCE | 44 | 166 | 39 | 19 | 4 | 4 | 0 |
 | HR | 18 | 48 | 19 | 9 | 0 | 0 | 0 |
 | CASHIER | 8 | 55 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
@@ -90,7 +90,7 @@ them again.
 | `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | Every role cancels its own leave request; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 | `POST /api/workforce/timesheets/submit` | WorkforceController#submit | Every role submits its own timesheet; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 
-### Reads a service narrows below its `ReadAccess` rule (9)
+### Reads a service narrows below its `ReadAccess` rule (10)
 
 A service check below the read rule. With a condition, only the requests that meet it are narrowed;
 the rest answer the rule's roles.
@@ -106,12 +106,13 @@ the rest answer the rule's roles.
 | `GET /api/telemetry/observations` | ADMIN | `machineId == null` |
 | `GET /api/waste/leftovers` | ADMIN, SALES | every request |
 | `GET /api/waste/suggestions` | ADMIN, SALES | every request |
+| `GET /api/wholesale/customers/{id}/statement` | ADMIN, SALES, FINANCE | every request |
 
 ### Unresolved checks and page mismatches
 
 Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The test keeps both at zero.
 
-## Pages (web navigation) (29)
+## Pages (web navigation) (31)
 
 | Permission | Page | Roles | Page action |
 |---|---|---|---|
@@ -141,6 +142,8 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `page.bake_plan.open` | `/bake-plan` | ADMIN, PLANNER, SALES |  |
 | `page.margins.open` | `/margins` | ADMIN, PLANNER, SALES, FINANCE |  |
 | `page.waste.open` | `/waste` | ADMIN, PLANNER, SALES, FINANCE |  |
+| `page.branches.open` | `/branches` | ADMIN, PLANNER, WAREHOUSE, SALES, FINANCE |  |
+| `page.wholesale.open` | `/wholesale` | ADMIN, WAREHOUSE, SALES, FINANCE |  |
 | `page.payables.open` | `/payables` | ADMIN, PLANNER, WAREHOUSE, FINANCE |  |
 | `page.workforce.open` | `/workforce` | every role but CASHIER |  |
 | `page.settings.open` | `/settings` | every role but CASHIER |  |
@@ -149,10 +152,10 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 
 | Permission | Roles | Fields |
 |---|---|---|
-| `field.cost.view` | ADMIN, PLANNER, FINANCE | attended_cost, conversion_cost, cost_amount, estimated_cost, finished_cost, hourly_rate, idle_cost, input_value, labourRate, labour_cost, labour_rate, machine_cost, margin_amount, material_cost, output_value, parts_cost, postProductionScrapValue, productive_cost, reworkCost, reworkInputValue, scrapValue, scrap_cost, singleLevelCost, total_cost, wip_cost, /api/costing/** *.actual, /api/costing/** *.actual_cost, /api/costing/** *.actual_price, /api/costing/** *.actual_unit_cost, /api/costing/** *.amount, /api/costing/** *.average_cost, /api/costing/** *.by_type, /api/costing/** *.cost_per_unit, /api/costing/** *.item_standard_cost, /api/costing/** *.last_purchase_price, /api/costing/** *.lot_size_variance, /api/costing/** *.overhead_cost, /api/costing/** *.overhead_efficiency, /api/costing/** *.overhead_per_hour, /api/costing/** *.overhead_per_unit, /api/costing/** *.overhead_rate, /api/costing/** *.overhead_spending, /api/costing/** *.price, /api/costing/** *.rate, /api/costing/** *.rate_variance, /api/costing/** *.run_efficiency, /api/costing/** *.setup_efficiency, /api/costing/** *.standard, /api/costing/** *.standard_price, /api/costing/** *.standard_rate, /api/costing/** *.standard_unit_cost, /api/costing/** *.substitution_variance, /api/costing/** *.unexplained, /api/costing/** *.usage_variance, /api/costing/** *.variance, /api/costing/** *.yield_variance, /api/maintenance/work-orders/* labour.cost, /api/maintenance/work-orders/* labour.rate, /api/performance/** postProduction.value, /api/state unfavourable.variance |
-| `field.stock_value.view` | ADMIN, PLANNER, WAREHOUSE, FINANCE | gross_value, lot_unit_cost, net_value, quarantine_value, rejected_value, released_value, reserved_value, standard_cost, stock_value, total_value, unitCost, unit_cost, value_amount, value_decrease, value_delta, value_increase, variance_value |
+| `field.cost.view` | ADMIN, PLANNER, FINANCE | attended_cost, branch_cogs, branch_margin, branch_margin_pct, conversion_cost, cost_amount, estimated_cost, finished_cost, hourly_rate, idle_cost, input_value, labourRate, labour_cost, labour_rate, machine_cost, margin_amount, material_cost, output_value, parts_cost, postProductionScrapValue, productive_cost, reworkCost, reworkInputValue, scrapValue, scrap_cost, singleLevelCost, total_cost, wip_cost, /api/costing/** *.actual, /api/costing/** *.actual_cost, /api/costing/** *.actual_price, /api/costing/** *.actual_unit_cost, /api/costing/** *.amount, /api/costing/** *.average_cost, /api/costing/** *.by_type, /api/costing/** *.cost_per_unit, /api/costing/** *.item_standard_cost, /api/costing/** *.last_purchase_price, /api/costing/** *.lot_size_variance, /api/costing/** *.overhead_cost, /api/costing/** *.overhead_efficiency, /api/costing/** *.overhead_per_hour, /api/costing/** *.overhead_per_unit, /api/costing/** *.overhead_rate, /api/costing/** *.overhead_spending, /api/costing/** *.price, /api/costing/** *.rate, /api/costing/** *.rate_variance, /api/costing/** *.run_efficiency, /api/costing/** *.setup_efficiency, /api/costing/** *.standard, /api/costing/** *.standard_price, /api/costing/** *.standard_rate, /api/costing/** *.standard_unit_cost, /api/costing/** *.substitution_variance, /api/costing/** *.unexplained, /api/costing/** *.usage_variance, /api/costing/** *.variance, /api/costing/** *.yield_variance, /api/maintenance/work-orders/* labour.cost, /api/maintenance/work-orders/* labour.rate, /api/performance/** postProduction.value, /api/state unfavourable.variance |
+| `field.stock_value.view` | ADMIN, PLANNER, WAREHOUSE, FINANCE | dispatched_value, gross_value, loss_value, lot_unit_cost, net_value, quarantine_value, received_value, rejected_value, released_value, reserved_value, standard_cost, stock_value, total_value, unitCost, unit_cost, value_amount, value_decrease, value_delta, value_increase, variance_value |
 | `field.purchase_price.view` | ADMIN, PLANNER, WAREHOUSE, FINANCE | agreed_price, base_unit_cost, estimated_value, last_price, po_unit_cost, price_variance, /api/purchases/reorder-suggestions *.unit_price |
-| `field.sales_price.view` | ADMIN, PLANNER, WAREHOUSE, SALES, FINANCE, CASHIER | base_unit_price, credit_amount, credit_limit, discount_total, entered_unit_price, line_total, revenue_amount, subtotal, unit_price, /api/sales/orders/* credit.exposure, /api/sales/orders/* credit.limit, /api/sales/orders/* credit.open_orders, /api/sales/orders/* credit.receivables, /api/sales/orders/* overrides.exposure |
+| `field.sales_price.view` | ADMIN, PLANNER, WAREHOUSE, SALES, FINANCE, CASHIER | base_unit_price, credit_amount, credit_limit, discount_total, entered_unit_price, line_total, revenue_amount, subtotal, unit_price, /api/sales/orders/* credit.exposure, /api/sales/orders/* credit.limit, /api/sales/orders/* credit.open_orders, /api/sales/orders/* credit.receivables, /api/sales/orders/* overrides.exposure, /api/wholesale/** credit.exposure, /api/wholesale/** credit.limit, /api/wholesale/** credit.open_orders, /api/wholesale/** credit.receivables |
 
 ## Approvals (approval policies) (7)
 
@@ -166,7 +169,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (51)
+## Workspace snapshot sections (`/api/state`) (53)
 
 | Permission | Module | Roles |
 |---|---|---|
@@ -178,6 +181,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.bom_costs.read` | MANUFACTURING | ADMIN, PLANNER |
 | `state.bom_lines.read` | MANUFACTURING | ADMIN, PLANNER (others: empty list) |
 | `state.boms.read` | MANUFACTURING | ADMIN, PLANNER (others: empty list) |
+| `state.branches.read` | INVENTORY | ADMIN, PLANNER, WAREHOUSE, SALES, FINANCE |
 | `state.company.read` | CORE | every role |
 | `state.costing.read` | MANUFACTURING | ADMIN, PLANNER, VIEWER, FINANCE |
 | `state.dunning.read` | FINANCE | ADMIN, FINANCE |
@@ -219,10 +223,11 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.trend.read` | MANUFACTURING | every role but CASHIER |
 | `state.warehouses.read` | CORE | every role but CASHIER |
 | `state.waste.read` | INVENTORY | ADMIN, PLANNER, SALES, FINANCE |
+| `state.wholesale.read` | POS | ADMIN, WAREHOUSE, SALES, FINANCE |
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (67)
+## Reads (`ReadAccess` rules) (70)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -286,6 +291,9 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `bakery.margins.read` | Margins (V125) | INVENTORY | ADMIN, PLANNER, SALES, FINANCE | `GET /api/bakery/margins`<br>`GET /api/bakery/margins/what-if`<br>`GET /api/bakery/recipes`<br>`GET /api/bakery/settings` |
 | `bakery.read` | Bake plan (V125) | INVENTORY | ADMIN, PLANNER, SALES | `GET /api/bakery/calendar`<br>`GET /api/bakery/plan`<br>`GET /api/bakery/plan/needs`<br>`GET /api/bakery/results` |
 | `waste.read` | Waste and expiry (V128) | INVENTORY | ADMIN, PLANNER, SALES, FINANCE | `GET /api/waste/expiry`<br>`GET /api/waste/leftovers` (ADMIN, SALES)<br>`GET /api/waste/markdowns`<br>`GET /api/waste/records`<br>`GET /api/waste/records/{id}`<br>`GET /api/waste/report`<br>`GET /api/waste/report/export`<br>`GET /api/waste/settings`<br>`GET /api/waste/suggestions` (ADMIN, SALES) |
+| `branches.dimensions.read` | Branches → Departments and cost centres (V132) | INVENTORY | ADMIN, FINANCE | `GET /api/branches/dimensions` |
+| `branches.read` | Branches (V132) | INVENTORY | ADMIN, PLANNER, WAREHOUSE, SALES, FINANCE | `GET /api/branches`<br>`GET /api/branches/demand`<br>`GET /api/branches/orders`<br>`GET /api/branches/orders/{id}`<br>`GET /api/branches/performance`<br>`GET /api/branches/stock`<br>`GET /api/branches/transfers`<br>`GET /api/branches/transfers/{id}`<br>`GET /api/branches/{id}` |
+| `wholesale.read` | Wholesale (V132) | POS | ADMIN, WAREHOUSE, SALES, FINANCE | `GET /api/wholesale`<br>`GET /api/wholesale/customers`<br>`GET /api/wholesale/customers/{id}/statement` (ADMIN, SALES, FINANCE)<br>`GET /api/wholesale/orders`<br>`GET /api/wholesale/orders/{id}`<br>`GET /api/wholesale/price-lists`<br>`GET /api/wholesale/standing-orders` |
 | `workforce.timesheets.read` | Workforce → Timesheets (supervisors) | WORKFORCE | ADMIN, PLANNER, HR | `GET /api/workforce/timesheets`<br>`GET /api/workforce/timesheets/awaiting` |
 | `workforce.linkable_users.read` | Workforce → Employees (link a user account) | WORKFORCE | ADMIN, HR | `GET /api/workforce/linkable-users` |
 | `workforce.rates.read` | Workforce → Labour rates, Labour cost | WORKFORCE | ADMIN, FINANCE | `GET /api/workforce/labour-cost`<br>`GET /api/workforce/rates` |
@@ -294,7 +302,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (461)
+## Actions (488)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -421,6 +429,21 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `boms.copy` | MANUFACTURING | ADMIN, PLANNER | `POST /api/boms/{id}/copy` | `BomService#copy allow("PLANNER")` |
 | `boms.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/boms` | `CatalogService#bom allow("PLANNER")` |
 | `boms.update` | MANUFACTURING | ADMIN, PLANNER | `POST /api/boms/{id}` | `BomService#updateDraft allow("PLANNER")` |
+| `branches.cost_centres.create` | INVENTORY | ADMIN, FINANCE | `POST /api/branches/cost-centres` | `BranchService#createDimension allow("FINANCE")` |
+| `branches.cost_centres.update` | INVENTORY | ADMIN, FINANCE | `POST /api/branches/cost-centres/{id}` | `BranchService#updateDimension allow("FINANCE")` |
+| `branches.create` | INVENTORY | ADMIN | `POST /api/branches` | `BranchService#create allow()` |
+| `branches.departments.create` | INVENTORY | ADMIN, FINANCE | `POST /api/branches/departments` | `BranchService#createDimension allow("FINANCE")` |
+| `branches.departments.update` | INVENTORY | ADMIN, FINANCE | `POST /api/branches/departments/{id}` | `BranchService#updateDimension allow("FINANCE")` |
+| `branches.orders.cancel` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/branches/orders/{id}/cancel` | `BranchOrderService#cancel allow(ROLES)` |
+| `branches.orders.create` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/branches/orders` | `BranchOrderService#create allow(ROLES)` |
+| `branches.orders.submit` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/branches/orders/{id}/submit` | `BranchOrderService#submit allow(ROLES)` |
+| `branches.orders.update` | INVENTORY | ADMIN, PLANNER, SALES | `POST /api/branches/orders/{id}` | `BranchOrderService#update allow(ROLES)` |
+| `branches.prices.create` | INVENTORY | ADMIN, SALES | `POST /api/branches/{id}/prices` | `BranchService#price allow("SALES")` |
+| `branches.transfers.cancel` | INVENTORY | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/branches/transfers/{id}/cancel` | `BranchTransferService#cancel allow(ROLES)` |
+| `branches.transfers.create` | INVENTORY | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/branches/transfers` | `BranchTransferService#create allow(ROLES)` |
+| `branches.transfers.dispatch` | INVENTORY | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/branches/transfers/{id}/dispatch` | `BranchTransferService#dispatch allow(ROLES)` |
+| `branches.transfers.receive` | INVENTORY | ADMIN, PLANNER, WAREHOUSE, SALES | `POST /api/branches/transfers/{id}/receive` | `BranchTransferService#receive allow(ROLES)` |
+| `branches.update` | INVENTORY | ADMIN | `POST /api/branches/{id}` | `BranchService#update allow()` |
 | `calendars.assignments.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/assignments` | `ShiftCalendarService#assign allow("PLANNER")` |
 | `calendars.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars` | `ShiftCalendarService#createCalendar allow("PLANNER")` |
 | `calendars.exceptions.create` | MANUFACTURING | ADMIN, PLANNER | `POST /api/calendars/{id}/exceptions` | `ShiftCalendarService#addException allow("PLANNER")` |
@@ -734,6 +757,18 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `waste.markdowns.create` | INVENTORY | ADMIN | `POST /api/waste/markdowns` | `WasteService#createRule allow()` |
 | `waste.markdowns.update` | INVENTORY | ADMIN | `POST /api/waste/markdowns/{id}` | `WasteService#updateRule allow()` |
 | `waste.settings.update` | INVENTORY | ADMIN | `POST /api/waste/settings` | `WasteService#saveSettings allow()` |
+| `wholesale.customers.create` | POS | ADMIN, SALES, FINANCE | `POST /api/wholesale/customers` | `WholesaleService#saveCustomer allow("SALES", "FINANCE")` |
+| `wholesale.orders.cancel` | POS | ADMIN, SALES | `POST /api/wholesale/orders/{id}/cancel` | `WholesaleService#cancel allow(SELLERS)` |
+| `wholesale.orders.confirm` | POS | ADMIN, SALES | `POST /api/wholesale/orders/{id}/confirm` | `WholesaleService#confirm allow(SELLERS)` |
+| `wholesale.orders.create` | POS | ADMIN, SALES | `POST /api/wholesale/orders` | `WholesaleService#order allow(SELLERS)` |
+| `wholesale.orders.deliver.create` | POS | ADMIN, WAREHOUSE | `POST /api/wholesale/orders/{id}/deliver` | `WholesaleService#deliver allow("WAREHOUSE")` |
+| `wholesale.orders.invoice.create` | POS | ADMIN, FINANCE | `POST /api/wholesale/orders/{id}/invoice` | `WholesaleService#invoice allow("FINANCE")` |
+| `wholesale.orders.override` | POS | ADMIN, FINANCE | `POST /api/wholesale/orders/{id}/override` | `WholesaleService#override allow("FINANCE")` |
+| `wholesale.price_lists.create` | POS | ADMIN, SALES, FINANCE | `POST /api/wholesale/price-lists` | `WholesaleService#createPriceList allow("SALES", "FINANCE")` |
+| `wholesale.price_lists.update` | POS | ADMIN, SALES, FINANCE | `POST /api/wholesale/price-lists/{id}` | `WholesaleService#updatePriceList allow("SALES", "FINANCE")` |
+| `wholesale.standing_orders.create` | POS | ADMIN, SALES | `POST /api/wholesale/standing-orders` | `WholesaleService#createStandingOrder allow(SELLERS)` |
+| `wholesale.standing_orders.run.create` | POS | ADMIN, SALES | `POST /api/wholesale/standing-orders/run` | `WholesaleService#run allow(SELLERS)` |
+| `wholesale.standing_orders.update` | POS | ADMIN, SALES | `POST /api/wholesale/standing-orders/{id}` | `WholesaleService#updateStandingOrder allow(SELLERS)` |
 | `workforce.attendance.clock_in` | WORKFORCE | every role | `POST /api/workforce/attendance/clock-in` | *(none)* |
 | `workforce.attendance.clock_out` | WORKFORCE | every role | `POST /api/workforce/attendance/{id}/clock-out` | *(none)* |
 | `workforce.attendance.correct` | WORKFORCE | ADMIN, PLANNER, HR | `POST /api/workforce/attendance/{id}/correct` | `AttendanceService#correct allow(WorkforceRules.SUPERVISORS)` |

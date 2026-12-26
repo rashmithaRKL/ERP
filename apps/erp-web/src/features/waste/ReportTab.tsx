@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
-import { useWorkspace } from '../../app/workspace';
+import { useStateData, useWorkspace } from '../../app/workspace';
 import { Empty } from '../../components';
 import { fmt, money, num } from '../../lib/format';
 import { download } from '../admin/api';
 import { QueryState } from '../inventory/shared';
+import { branchChoices } from '../overview/business';
+import { WasteBranchPicker } from './LeftoversTab';
 import { qs, useReport } from './api';
 import type { Report } from './api';
 
@@ -30,7 +32,10 @@ export function changeText(r: Report['headline']) {
 export function ReportTab() {
   const { notify } = useWorkspace();
   const [range, setRange] = useState({ from: '', to: '', group: 'day' });
-  const report = useReport(range.from, range.to, range.group);
+  // V132: with two or more branches, the waste of one branch's shop (all by default).
+  const branches = branchChoices(useStateData().branches);
+  const [warehouse, setWarehouse] = useState('');
+  const report = useReport(range.from, range.to, range.group, warehouse);
   const r = report.data;
   const [exporting, setExporting] = useState(false);
   async function exportCsv() {
@@ -68,6 +73,7 @@ export function ReportTab() {
                   onChange={(e) => setRange({ ...range, to: e.target.value })}
                 />
               </label>
+              <WasteBranchPicker branches={branches} value={warehouse} onChange={setWarehouse} all />
               <label className="field">
                 <span>By</span>
                 <select value={r.group} onChange={(e) => setRange({ ...range, group: e.target.value })}>

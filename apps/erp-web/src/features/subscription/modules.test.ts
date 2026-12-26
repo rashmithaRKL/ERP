@@ -98,6 +98,9 @@ describe('workspace subscription access', () => {
       '/bake-plan',
       '/margins',
       '/waste',
+      // V132: branches belong to Inventory, wholesale to Point of sale.
+      '/branches',
+      '/wholesale',
       '/payables',
       '/settings',
     ]);

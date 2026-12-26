@@ -116,6 +116,11 @@ export type State = {
   /** V128 waste and expiry control (ADMIN, SALES, PLANNER and FINANCE); null when there is nothing to show. The page
    * reads `GET /waste/**`. */
   waste?: WasteSummary | null;
+  /** V132 branches the user sees (`simple` with one branch: pages hide branch pickers), tomorrow's branch orders and
+   * transfers in transit (ADMIN, SALES, PLANNER, WAREHOUSE and FINANCE). The page reads `GET /branches/**`. */
+  branches?: BranchesSummary;
+  /** V132 wholesale customers and today's and tomorrow's orders by status (ADMIN, SALES, WAREHOUSE and FINANCE). */
+  wholesale?: WholesaleSummary;
   /** V83 BOM and routing drafts created by an industry starter package and still waiting for review (ADMIN and
    * PLANNER); Administration → Industry packages reads `GET /admin/industry-packages/**`. */
   industry_packages?: IndustryPackagesSummary;
@@ -157,6 +162,28 @@ export type BakerySummary = {
   alerts: Row[];
 };
 /** `waste` state key (V128): today's leftovers at the shop, stock expiring this week and the open alerts. */
+export type BranchesSummary = {
+  simple: boolean;
+  list: {
+    id: string;
+    code: string;
+    name: string;
+    kind: 'SHOP' | 'CENTRAL' | 'SITE';
+    active: boolean;
+    is_default: boolean;
+    stock_warehouse_id: string | null;
+  }[];
+  tomorrow: string;
+  orders_tomorrow: { status: string; n: Value }[];
+  in_transit: Value;
+};
+
+export type WholesaleSummary = {
+  customers: Value;
+  today: string;
+  orders: { delivery_date: string; status: string; n: Value; total: Value }[];
+};
+
 export type WasteSummary = {
   shop_warehouse_id: string | null;
   /** `due` from the markdown hint time (closing); `overdue` lots whose last day has already passed. */

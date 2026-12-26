@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react';
+import { useStateData } from '../../app/workspace';
 import { Empty } from '../../components';
+import type { BranchesSummary } from '../../lib/api';
 import { date, fmt, money, num } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { QueryState } from '../inventory/shared';
+import { branchChoices } from '../overview/business';
 import { REASONS, defaultChoice, leftoverLines, useLeftovers, useWasteCommand } from './api';
 import type { Choice, LeftoverLot, Leftovers } from './api';
 
@@ -19,7 +22,10 @@ const addDays = (day: string, days: number) => {
  */
 export function LeftoversTab({ today }: { today: string }) {
   const [day, setDay] = useState(today);
-  const leftovers = useLeftovers(day);
+  // V132: with two or more branches, each shop records its own leftovers.
+  const branches = branchChoices(useStateData().branches);
+  const [warehouse, setWarehouse] = useState('');
+  const leftovers = useLeftovers(day, true, warehouse);
   const data = leftovers.data;
   return (
     <div className="waste-tab">
@@ -34,7 +40,14 @@ export function LeftoversTab({ today }: { today: string }) {
             onChange={(e) => setDay(e.target.value || today)}
           />
         </label>
-        {data?.warehouse_name && <span className="bake-chip">{data.warehouse_name}</span>}
+        <WasteBranchPicker
+          branches={branches}
+          value={warehouse || (data?.warehouse_id ?? '')}
+          onChange={setWarehouse}
+        />
+        {data?.warehouse_name && branches.length < 2 && (
+          <span className="bake-chip">{data.warehouse_name}</span>
+        )}
       </div>
       <QueryState
         pending={leftovers.isPending}
@@ -44,6 +57,35 @@ export function LeftoversTab({ today }: { today: string }) {
         {data && <LeftoverForm key={`${data.date}:${data.lines.length}`} data={data} />}
       </QueryState>
     </div>
+  );
+}
+
+/** The branch whose shop's waste is shown (its stock warehouse); hidden with one branch. */
+export function WasteBranchPicker({
+  branches,
+  value,
+  onChange,
+  all = false,
+}: {
+  branches: BranchesSummary['list'];
+  value: string;
+  onChange: (warehouseId: string) => void;
+  all?: boolean;
+}) {
+  const shops = branches.filter((b) => b.stock_warehouse_id);
+  if (shops.length < 2) return null;
+  return (
+    <label className="field">
+      <span>Branch</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {all && <option value="">All branches</option>}
+        {shops.map((b) => (
+          <option key={b.id} value={b.stock_warehouse_id ?? ''}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
