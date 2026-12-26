@@ -22,8 +22,9 @@ SET LOCAL lock_timeout = '30s';
 
 -- ------------------------------------------------------------------ chart: one new posting code
 -- Its own seed function and tenant trigger (the V48/V118/V128 pattern). Existing workspaces are seeded with FORCE lifted
--- for this statement (MB-1c: a migration has no workspace context).
-CREATE FUNCTION seed_branch_accounts(p_tenant text) RETURNS void LANGUAGE plpgsql AS $$
+-- for this statement (MB-1c: a migration has no workspace context). AFTER INSERT triggers fire in name order: the
+-- trigger's name sorts after tenant_chart_of_accounts, so a new workspace's EXPENSES header exists to be its parent.
+CREATE FUNCTION seed_transfer_loss_accounts(p_tenant text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO gl_accounts(id, tenant_id, code, name, type, contra, postable, system, description)
   VALUES (gen_random_uuid()::text, p_tenant, 'TRANSFER_LOSS', 'Branch transfer losses', 'EXPENSE', false, true, true,
@@ -35,16 +36,16 @@ BEGIN
     AND p.tenant_id = p_tenant AND p.code = 'EXPENSES' AND NOT p.postable AND p.type = 'EXPENSE';
 END $$;
 
-CREATE FUNCTION seed_tenant_branch_accounts() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION seed_tenant_transfer_loss_accounts() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM seed_branch_accounts(NEW.id);
+  PERFORM seed_transfer_loss_accounts(NEW.id);
   RETURN NULL;
 END $$;
-CREATE TRIGGER tenant_branch_accounts AFTER INSERT ON tenants
-  FOR EACH ROW EXECUTE FUNCTION seed_tenant_branch_accounts();
+CREATE TRIGGER tenant_transfer_loss_accounts AFTER INSERT ON tenants
+  FOR EACH ROW EXECUTE FUNCTION seed_tenant_transfer_loss_accounts();
 
 ALTER TABLE gl_accounts NO FORCE ROW LEVEL SECURITY;
-SELECT seed_branch_accounts(id) FROM tenants;
+SELECT seed_transfer_loss_accounts(id) FROM tenants;
 ALTER TABLE gl_accounts FORCE ROW LEVEL SECURITY;
 
 -- ------------------------------------------------------------------ branches

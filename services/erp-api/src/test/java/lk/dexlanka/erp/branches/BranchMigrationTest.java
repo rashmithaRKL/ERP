@@ -134,6 +134,20 @@ class BranchMigrationTest extends IntegrationTestBase {
             assertThat(superuser().queryForMap("SELECT code,is_default FROM " + p + "branches WHERE tenant_id='new'"))
                     .containsEntry("code", "MAIN")
                     .containsEntry("is_default", true);
+            // Its transfer-loss account sits under the chart's EXPENSES header (the trigger runs after the chart's).
+            assertThat(superuser()
+                            .queryForObject(
+                                    "SELECT p.code FROM " + p + "gl_accounts g JOIN " + p
+                                            + "gl_accounts p ON p.tenant_id=g.tenant_id AND p.id=g.parent_id"
+                                            + " WHERE g.tenant_id='new' AND g.code='TRANSFER_LOSS'",
+                                    String.class))
+                    .isEqualTo("EXPENSES");
+            assertThat(superuser()
+                            .queryForList(
+                                    "SELECT g.tenant_id FROM " + p + "gl_accounts g WHERE g.code='TRANSFER_LOSS'"
+                                            + " AND g.parent_id IS NULL",
+                                    String.class))
+                    .isEmpty();
         } finally {
             dropScratchSchema(schema);
         }
