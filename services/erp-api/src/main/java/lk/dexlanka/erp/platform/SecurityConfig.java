@@ -125,7 +125,16 @@ class SecurityConfig {
                                 // notify URL, see docs/security/PAYMENTS.md.
                                 "/api/public/payments/view",
                                 "/api/public/payments/simulate",
-                                "/api/public/payments/payhere/notify")
+                                "/api/public/payments/payhere/notify",
+                                // V131: a shop's cake order page and the customer's status page: POST with a CSRF
+                                // token and per-address limits, see PublicCakePortal.
+                                "/api/public/cake-portal/shop",
+                                "/api/public/cake-portal/quote",
+                                "/api/public/cake-portal/requests",
+                                "/api/public/cake-portal/status",
+                                "/api/public/cake-portal/respond",
+                                "/api/public/cake-portal/pay",
+                                "/api/public/cake-portal/transfer")
                         .permitAll()
                         .anyRequest()
                         .authenticated())

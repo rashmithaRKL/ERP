@@ -355,7 +355,7 @@
     {
       "code": "POS",
       "label": "Point of sale",
-      "description": "Counter sales at registers: price book and quick keys, till sessions with blind close and over/short, split tenders, on-account and store-credit sales, returns, post-voids, supervisor overrides, printed receipts and sales reports.",
+      "description": "Counter sales at registers: price book and quick keys, till sessions with blind close and over/short, split tenders, on-account and store-credit sales, returns, post-voids, supervisor overrides, printed receipts and sales reports. Bakeries: the online cake order page with deposits.",
       "group": "Sales & POS",
       "core": false,
       "requires": [
@@ -371,7 +371,8 @@
       "state": [
         "pos",
         "pos_transfers",
-        "shop_servers"
+        "shop_servers",
+        "cake_portal"
       ]
     }
   ]

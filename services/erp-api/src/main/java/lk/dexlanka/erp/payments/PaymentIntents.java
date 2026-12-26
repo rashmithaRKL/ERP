@@ -22,8 +22,10 @@ import lk.dexlanka.erp.receivables.ReceiptService;
 import lk.dexlanka.erp.receivables.ReceivablesCommands;
 import lk.dexlanka.erp.receivables.RefundService;
 import lk.dexlanka.erp.receivables.SettlementCommands;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -59,6 +61,7 @@ public class PaymentIntents {
     private final PaymentSettings settings;
     private final RefundService refunds;
     private final ReceiptService receipts;
+    private final ObjectProvider<PortalDeposits> portal;
 
     PaymentIntents(
             Store s,
@@ -66,13 +69,15 @@ public class PaymentIntents {
             PaymentLinks links,
             PaymentSettings settings,
             RefundService refunds,
-            ReceiptService receipts) {
+            ReceiptService receipts,
+            ObjectProvider<PortalDeposits> portal) {
         this.s = s;
         this.payhere = payhere;
         this.links = links;
         this.settings = settings;
         this.refunds = refunds;
         this.receipts = receipts;
+        this.portal = portal;
     }
 
     // ------------------------------------------------------------------ links
@@ -254,6 +259,74 @@ public class PaymentIntents {
                 || !Set.of("CREATED", "PENDING", "FAILED").contains(str(i, "status"))
                 || !Boolean.TRUE.equals(i.get("valid"))) return null;
         return links.url(links.token(id, ((Number) i.get("link_version")).intValue()));
+    }
+
+    /**
+     * V131: the PayHere link of an accepted online cake request's deposit, asked from the customer's status page. The
+     * cake portal has checked the request (its own transaction, tenant lock held); {@code a} acts for the user who
+     * accepted it. An open link is returned again; a lapsed one is expired first.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<String, Object> portalDepositLink(
+            Actor a, String requestId, String customerId, BigDecimal amount, String requestNumber) {
+        var config = online(a);
+        expireStale(a, "portal_request_id", requestId);
+        var open = s.list(
+                "SELECT id FROM payment_intents WHERE tenant_id=? AND in_company(payment_intents.company_id)"
+                        + " AND portal_request_id=? AND status IN " + OPEN,
+                a.tenant(),
+                requestId);
+        Map<String, Object> result = open.isEmpty()
+                ? issue(
+                        a,
+                        config,
+                        "PORTAL_DEPOSIT",
+                        "portal_request_id",
+                        requestId,
+                        customerId,
+                        amount,
+                        requestNumber,
+                        "Online cake request " + requestNumber + " deposit")
+                : reissued(a, str(open.getFirst(), "id"));
+        return withLink(a, result);
+    }
+
+    /** An open intent in the shape {@link #issue} returns, marked {@code reused}. */
+    private Map<String, Object> reissued(Actor a, String id) {
+        var i = s.one(
+                "SELECT id,number,amount,currency,status FROM payment_intents WHERE tenant_id=? AND in_company(payment_intents.company_id) AND id=?",
+                a.tenant(),
+                id);
+        var out = new LinkedHashMap<String, Object>(i);
+        out.put("sandbox", payhere.sandbox());
+        out.put("reused", true);
+        return out;
+    }
+
+    /** V131: whether PayHere links can be issued now (links on in Administration → Payments, PayHere configured). */
+    public boolean onlineReady(Actor a) {
+        return Boolean.TRUE.equals(settings.row(a).get("online_enabled")) && payhere.configured();
+    }
+
+    /**
+     * V131: closes the open links of a cancelled or declined cake request (a payment PayHere confirms later is still
+     * recorded, kept as the customer's credit and flagged).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void closePortalLinks(Actor a, String requestId, String reason) {
+        for (var r : s.list(
+                "SELECT id,number,status FROM payment_intents WHERE tenant_id=? AND in_company(payment_intents.company_id)"
+                        + " AND portal_request_id=? AND status IN ('CREATED','FAILED') FOR UPDATE",
+                a.tenant(),
+                requestId)) {
+            s.db().update(
+                            "UPDATE payment_intents SET status='EXPIRED',status_note=? WHERE tenant_id=? AND id=?",
+                            reason,
+                            a.tenant(),
+                            r.get("id"));
+            event(a, str(r, "id"), "COMMAND", "CHANGED", str(r, "status"), "EXPIRED", null, null, null, reason);
+            s.audit(a, "PAYMENT_LINK_CANCELLED", str(r, "number"), reason, "PAYMENT_INTENT", str(r, "id"));
+        }
     }
 
     private Map<String, Object> issue(
@@ -580,6 +653,21 @@ public class PaymentIntents {
                         UPDATE pos_pickup_orders SET advance_amount=?,advance_receipt_id=?,version=version+1
                         WHERE tenant_id=? AND id=? AND status='OPEN' AND advance_amount=0""", amount, receipt.id(), a.tenant(), p.get("id"));
             else attention = "ORDER_CLOSED";
+        } else if ("PORTAL_DEPOSIT".equals(i.get("purpose"))) {
+            // V131: the deposit of an online cake request books its cake order, which holds the receipt as its advance.
+            receipt = OnlineReceipts.record(
+                    s,
+                    a,
+                    str(i, "customer_id"),
+                    amount,
+                    today,
+                    method,
+                    CLEARING,
+                    reference,
+                    "Online deposit for cake request " + i.get("reference") + " (" + i.get("number") + ")",
+                    null);
+            if (!portal.getObject().confirm(a, str(i, "portal_request_id"), receipt.id(), amount, "PAYHERE"))
+                attention = "ORDER_CLOSED";
         } else {
             receipt = OnlineReceipts.record(
                     s,

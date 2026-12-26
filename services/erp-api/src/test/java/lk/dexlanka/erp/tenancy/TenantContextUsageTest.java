@@ -53,7 +53,11 @@ class TenantContextUsageTest {
             Map.entry(
                     "payments/PaymentNotifications.java",
                     "PayHere notify: the order's workspace (after its signature)"),
-            Map.entry("payments/PublicPayments.java", "payment page: the link's workspace"));
+            Map.entry("payments/PublicPayments.java", "payment page: the link's workspace"),
+            Map.entry(
+                    "cakeportal/PublicCakePortal.java",
+                    "cake order page: the slug's, share link's or status link's workspace"),
+            Map.entry("cakeportal/CakePortalDemoSeed.java", "demo seed: the Choice Of Collection workspace"));
 
     /** Files whose methods take a {@code @WorkspaceId} parameter: platform operator commands on one workspace. */
     static final Set<String> OPERATOR_WORKSPACE_METHODS = Set.of(
@@ -119,7 +123,10 @@ class TenantContextUsageTest {
             Map.entry("waste/ExpiryWatch.java", "V128 07:00 expiry scan: the job's workspace, all its companies"),
             Map.entry(
                     "notifications/NotificationStockExpiryConsumer.java",
-                    "V128 STOCK_EXPIRING to the owner: the event's workspace"));
+                    "V128 STOCK_EXPIRING to the owner: the event's workspace"),
+            Map.entry(
+                    "notifications/NotificationCakePortalConsumer.java",
+                    "V131 online cake requests to the owner and the customer: the event's workspace"));
 
     /** Every file that starts a thread or hands work to an executor. */
     static final Map<String, Route> THREADS = Map.ofEntries(
@@ -245,9 +252,13 @@ class TenantContextUsageTest {
                     migrations.put(file.getFileName().toString(), text);
             }
         }
-        // V127 and V129 add reviewed lookups of the same shape (RLS.md, definer functions).
+        // V127, V129 and V131 add reviewed lookups of the same shape (RLS.md, definer functions).
         assertThat(migrations.keySet())
-                .containsExactly("V120__row_level_security.sql", "V127__payments.sql", "V129__persons_sign_in.sql");
+                .containsExactly(
+                        "V120__row_level_security.sql",
+                        "V127__payments.sql",
+                        "V129__persons_sign_in.sql",
+                        "V131__cake_portal.sql");
         for (String text : migrations.values()) {
             // Never for the session: only transaction-local set_config(..., true), and no SET/ALTER ... app.* at all.
             assertThat(Pattern.compile("set_config\\('app\\.[a-z_]+', [^)]*, false\\)")

@@ -149,6 +149,8 @@ public final class ReadAccess {
                     // V118: bank transfers awaiting verification (cashier: own tenders, enforced in PosTransferQuery)
                     "/api/pos/bank-transfers",
                     "/api/pos/bank-transfers/*"),
+            // V131: online cake orders: settings and requests for the shop manager, Finance verifies transfers.
+            rule(roles("SALES", "FINANCE"), "Point of sale → Online cakes (V131)", "/api/pos/online-cakes/**"),
             rule(roles("SALES", "FINANCE"), "Point of sale → setup and reports", "/api/pos/**"),
             // V127 payments: settings (Administration; FINANCE reads them), the payments log for the roles that send
             // payment links and reconcile them, and payouts for FINANCE.
@@ -374,6 +376,7 @@ public final class ReadAccess {
             Map.entry("pos", roles("SALES", "FINANCE")),
             Map.entry("pos_transfers", roles("SALES", "FINANCE")), // V118: transfers awaiting verification
             Map.entry("shop_servers", roles("SALES", "FINANCE")), // V126: shop server status for the owner
+            Map.entry("cake_portal", roles("SALES", "FINANCE")), // V131: online cake requests awaiting the shop
             Map.entry("backdating", roles("FINANCE", "SALES")),
             // V111 (MB-6d): reorder attention for the purchasing and inventory roles.
             Map.entry("replenishment", PURCHASING_PAGE),

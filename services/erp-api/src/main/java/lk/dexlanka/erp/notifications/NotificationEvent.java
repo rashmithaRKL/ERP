@@ -47,6 +47,47 @@ public enum NotificationEvent {
             "pickup_date",
             "pickup_time",
             "balance"),
+    CAKE_REQUEST_RECEIVED(
+            "Online cake request received",
+            "When a customer sends a cake request from the shop's order page (V131), with their status link.",
+            Audience.CUSTOMER,
+            true,
+            "shop",
+            "customer",
+            "order",
+            "pickup_date",
+            "pickup_time",
+            "total",
+            "link"),
+    CAKE_REQUEST_ACCEPTED(
+            "Online cake request accepted",
+            "When the shop accepts an online cake request (or the customer accepts its proposed change): pay the deposit.",
+            Audience.CUSTOMER,
+            true,
+            "shop",
+            "customer",
+            "order",
+            "total",
+            "deposit",
+            "link"),
+    CAKE_REQUEST_CHANGED(
+            "Online cake request: change proposed",
+            "When the shop proposes a new price or pickup date for an online cake request.",
+            Audience.CUSTOMER,
+            true,
+            "shop",
+            "customer",
+            "order",
+            "link"),
+    CAKE_REQUEST_DECLINED(
+            "Online cake request declined",
+            "When the shop declines an online cake request, with its reason.",
+            Audience.CUSTOMER,
+            false,
+            "shop",
+            "customer",
+            "order",
+            "reason"),
     COD_DISPATCHED(
             "Delivery dispatched",
             "When a cash-on-delivery order is handed to the courier.",
@@ -133,6 +174,18 @@ public enum NotificationEvent {
             "cakes_tomorrow",
             "pending_transfers",
             "pending_amount"),
+    OWNER_CAKE_REQUEST(
+            "New online cake request",
+            "When a customer sends a cake request from the order page (V131), to the owner's phone or e-mail.",
+            Audience.OWNER,
+            false,
+            "shop",
+            "order",
+            "customer",
+            "product",
+            "pickup_date",
+            "pickup_time",
+            "total"),
     OWNER_SHOP_SERVER_OFFLINE(
             "Shop server offline",
             "When a shop server (V126) has not reached the cloud for three minutes, to the owner's phone or e-mail.",
@@ -297,6 +350,8 @@ public enum NotificationEvent {
         m.put("lots", "3");
         m.put("value", "4,200.00");
         m.put("products", "Fresh milk 1L, Yoghurt cup, Cream cheese");
+        m.put("product", "Chocolate fudge cake, 1 kg");
+        m.put("reason", "We are fully booked that day");
         return Map.copyOf(m);
     }
 }

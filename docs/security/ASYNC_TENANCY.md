@@ -55,6 +55,7 @@ the only one it can open; every outbox consumer is also a handler, so each event
 | `notifications.NotificationShopServerConsumer` | outbox shop server alerts | event's workspace |
 | `waste.ExpiryWatch` | V128 `WASTE_EXPIRY_SCAN`, 07:00 Asia/Colombo | the job's workspace, all its companies (a system actor without a company) |
 | `notifications.NotificationStockExpiryConsumer` | V128 outbox `STOCK_EXPIRING` to the owner | event's workspace |
+| `notifications.NotificationCakePortalConsumer` | V131 outbox `CAKE_REQUEST_*` (consumer `NOTIFICATIONS_CAKE_PORTAL`): the owner's new-request message and the customer's received, accepted, change-proposed and declined messages with the status link | event's workspace; the request is read by the event's reference in it |
 
 ### Worker threads (3)
 
@@ -86,6 +87,7 @@ reviewed explicit scope; `TenantContextUsageTest.EXPLICIT_SCOPES`).
 | Operator console | `@WorkspaceId` methods and `OperatorQuery`, operator sessions only |
 | Public payment page (V127) | `workspace_of_payment_link` of the token's SHA-256 |
 | PayHere notify (V127) | `workspace_of_payment_order`, asked only after the platform merchant signature matched |
+| Cake order page and status page (V131) | `workspace_of_cake_portal` (an enabled page's slug, or the SHA-256 of its share-link token) and `workspace_of_cake_request` (the SHA-256 of a status token); one 404 for an unknown, retired or switched-off address. `PublicCakePortal` then works with an empty security context (a signed-in browser's session plays no part) inside `TenantContext.call` of that workspace. A PayHere deposit for a request is confirmed inside the notify's scope (above) |
 | Shop server edge API (V126) | the credential names workspace and server; its secret hash is compared under that workspace's RLS (401 otherwise) |
 
 ### Other non-request work

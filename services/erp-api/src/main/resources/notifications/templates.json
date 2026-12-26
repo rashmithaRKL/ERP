@@ -21,6 +21,34 @@
       "ta": { "body": "{{shop}}: நினைவூட்டல் - உங்கள் கேக் {{order}} நாளை, {{pickup_date}} {{pickup_time}} மணிக்கு பெற்றுக்கொள்ள வேண்டும். மீதி ரூ. {{balance}}." }
     }
   },
+  "CAKE_REQUEST_RECEIVED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Hi {{customer}}, we received your cake request {{order}} for {{pickup_date}} at {{pickup_time}} (Rs. {{total}}). We will confirm it soon. Follow it here: {{link}}" },
+      "si": { "body": "{{shop}}: {{customer}}, {{pickup_date}} {{pickup_time}} සඳහා ඔබගේ කේක් ඉල්ලීම {{order}} (රු. {{total}}) අපට ලැබුණි. ඉක්මනින් තහවුරු කරන්නෙමු. මෙතැනින් බලන්න: {{link}}" },
+      "ta": { "body": "{{shop}}: {{customer}}, {{pickup_date}} {{pickup_time}} க்கான உங்கள் கேக் கோரிக்கை {{order}} (ரூ. {{total}}) கிடைத்தது. விரைவில் உறுதிசெய்வோம். இங்கே பார்க்கவும்: {{link}}" }
+    }
+  },
+  "CAKE_REQUEST_ACCEPTED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Hi {{customer}}, your cake request {{order}} is accepted (Rs. {{total}}). Pay the deposit of Rs. {{deposit}} to confirm it: {{link}}" },
+      "si": { "body": "{{shop}}: {{customer}}, ඔබගේ කේක් ඉල්ලීම {{order}} පිළිගත්තා (රු. {{total}}). තහවුරු කිරීමට රු. {{deposit}} අත්තිකාරම ගෙවන්න: {{link}}" },
+      "ta": { "body": "{{shop}}: {{customer}}, உங்கள் கேக் கோரிக்கை {{order}} ஏற்கப்பட்டது (ரூ. {{total}}). உறுதிசெய்ய ரூ. {{deposit}} முன்பணம் செலுத்தவும்: {{link}}" }
+    }
+  },
+  "CAKE_REQUEST_CHANGED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Hi {{customer}}, we proposed a change to your cake request {{order}}. Please accept or decline it here: {{link}}" },
+      "si": { "body": "{{shop}}: {{customer}}, ඔබගේ කේක් ඉල්ලීම {{order}} සඳහා අපි වෙනසක් යෝජනා කළෙමු. කරුණාකර මෙතැනින් පිළිගන්න හෝ ප්‍රතික්ෂේප කරන්න: {{link}}" },
+      "ta": { "body": "{{shop}}: {{customer}}, உங்கள் கேக் கோரிக்கை {{order}} க்கு ஒரு மாற்றத்தை முன்மொழிந்துள்ளோம். இங்கே ஏற்கவும் அல்லது மறுக்கவும்: {{link}}" }
+    }
+  },
+  "CAKE_REQUEST_DECLINED": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: Hi {{customer}}, sorry, we cannot take your cake request {{order}}: {{reason}}. Nothing was charged." },
+      "si": { "body": "{{shop}}: {{customer}}, කණගාටුයි, ඔබගේ කේක් ඉල්ලීම {{order}} භාර ගත නොහැක: {{reason}}. කිසිදු මුදලක් අය කර නැත." },
+      "ta": { "body": "{{shop}}: {{customer}}, மன்னிக்கவும், உங்கள் கேக் கோரிக்கை {{order}} ஐ ஏற்க முடியவில்லை: {{reason}}. எந்தக் கட்டணமும் வசூலிக்கப்படவில்லை." }
+    }
+  },
   "COD_DISPATCHED": {
     "TEXT": {
       "en": { "body": "{{shop}}: Your order {{order}} is on its way with {{courier}} (tracking {{tracking}}). Please keep Rs. {{amount_due}} ready to pay on delivery." },
@@ -102,6 +130,27 @@
       "ta": {
         "subject": "{{shop}} {{date}} நாள் இறுதிச் சுருக்கம்",
         "body": "{{date}} நாள் இறுதிச் சுருக்கம்\n\nவிற்பனை: ரூ. {{sales}}\nரசீதுகள்: {{receipts}}\nமூடும்போது பண வேறுபாடு: ரூ. {{cash_difference}}\nமறு ஆர்டர் அளவில் அல்லது அதற்குக் கீழுள்ள பொருட்கள்: {{low_stock}}\nநாளைக்கான கேக் ஆர்டர்கள்: {{cakes_tomorrow}}\nஉறுதிப்படுத்தக் காத்திருக்கும் வங்கிப் பரிமாற்றங்கள்: {{pending_transfers}} (ரூ. {{pending_amount}})\n\n{{shop}} - DexLanka ERP மூலம் அனுப்பப்பட்டது"
+      }
+    }
+  },
+  "OWNER_CAKE_REQUEST": {
+    "TEXT": {
+      "en": { "body": "{{shop}}: new online cake request {{order}} from {{customer}}: {{product}} for {{pickup_date}} at {{pickup_time}}, Rs. {{total}}. Open Point of sale -> Online cakes to accept it." },
+      "si": { "body": "{{shop}}: {{customer}} ගෙන් නව ඔන්ලයින් කේක් ඉල්ලීමක් {{order}}: {{product}}, {{pickup_date}} {{pickup_time}}, රු. {{total}}. පිළිගැනීමට Point of sale -> Online cakes විවෘත කරන්න." },
+      "ta": { "body": "{{shop}}: {{customer}} இடமிருந்து புதிய ஆன்லைன் கேக் கோரிக்கை {{order}}: {{product}}, {{pickup_date}} {{pickup_time}}, ரூ. {{total}}. ஏற்க Point of sale -> Online cakes ஐத் திறக்கவும்." }
+    },
+    "EMAIL": {
+      "en": {
+        "subject": "{{shop}}: new cake request {{order}}",
+        "body": "{{customer}} sent an online cake request {{order}}: {{product}}, for pickup on {{pickup_date}} at {{pickup_time}}. Price Rs. {{total}}.\n\nOpen Point of sale -> Online cakes to accept it, decline it or propose a new price or date. The customer pays the deposit once you accept.\n\n{{shop}} - sent by DexLanka ERP"
+      },
+      "si": {
+        "subject": "{{shop}}: නව කේක් ඉල්ලීම {{order}}",
+        "body": "{{customer}} ඔන්ලයින් කේක් ඉල්ලීමක් {{order}} එවා ඇත: {{product}}, {{pickup_date}} {{pickup_time}} ලබා ගැනීමට. මිල රු. {{total}}.\n\nඑය පිළිගැනීමට, ප්‍රතික්ෂේප කිරීමට හෝ නව මිලක් හෝ දිනයක් යෝජනා කිරීමට Point of sale -> Online cakes විවෘත කරන්න. ඔබ පිළිගත් පසු පාරිභෝගිකයා අත්තිකාරම ගෙවයි.\n\n{{shop}} - DexLanka ERP මගින් එවන ලදී"
+      },
+      "ta": {
+        "subject": "{{shop}}: புதிய கேக் கோரிக்கை {{order}}",
+        "body": "{{customer}} ஆன்லைன் கேக் கோரிக்கை {{order}} அனுப்பியுள்ளார்: {{product}}, {{pickup_date}} {{pickup_time}} பெற்றுக்கொள்ள. விலை ரூ. {{total}}.\n\nஏற்க, மறுக்க அல்லது புதிய விலை அல்லது தேதியை முன்மொழிய Point of sale -> Online cakes ஐத் திறக்கவும். நீங்கள் ஏற்ற பிறகு வாடிக்கையாளர் முன்பணம் செலுத்துவார்.\n\n{{shop}} - DexLanka ERP மூலம் அனுப்பப்பட்டது"
       }
     }
   },
