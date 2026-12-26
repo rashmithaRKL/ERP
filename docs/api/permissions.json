@@ -4,11 +4,11 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 919,
-    "permissions": 683,
-    "read": 70,
-    "action": 488,
-    "state": 53,
+    "endpoints": 940,
+    "permissions": 701,
+    "read": 71,
+    "action": 504,
+    "state": 54,
     "page": 31,
     "field": 4,
     "approval": 7,
@@ -506,6 +506,75 @@
         "at": "PosQuery#sessionActivity",
         "roles": [ "CASHIER", "FINANCE", "SALES" ],
         "detail": "allow(PosAccess.READERS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.read",
+    "kind": "read",
+    "description": "Point of sale → Online cakes (V131)",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/pos/online-cakes/**]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/pos/online-cakes/products",
+      "handler": "CakePortalController#products",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalSetup#productList",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/online-cakes/requests",
+      "handler": "CakePortalController#requests",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#list",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/online-cakes/requests/{id}",
+      "handler": "CakePortalController#request",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#detail",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/online-cakes/requests/{id}/statement-lines",
+      "handler": "CakePortalController#statementLines",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#statementLines",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(REVIEWER)"
+      } ],
+      "roles": [ "ADMIN", "FINANCE" ]
+    }, {
+      "method": "GET",
+      "path": "/api/pos/online-cakes/settings",
+      "handler": "CakePortalController#settings",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalSetup#view",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(READERS)"
       } ]
     } ]
   }, {
@@ -10638,6 +10707,195 @@
       } ]
     } ]
   }, {
+    "id": "pos.online_cakes.products.create",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/products",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/products",
+      "handler": "CakePortalController#createProduct",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalSetup#createProduct",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.products.update",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/products/{id}",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/products/{id}",
+      "handler": "CakePortalController#updateProduct",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalSetup#updateProduct",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.requests.accept.create",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/requests/{id}/accept",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/requests/{id}/accept",
+      "handler": "CakePortalController#accept",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#accept",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.requests.cancel",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/requests/{id}/cancel",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/requests/{id}/cancel",
+      "handler": "CakePortalController#cancel",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#cancel",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.requests.decline.create",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/requests/{id}/decline",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/requests/{id}/decline",
+      "handler": "CakePortalController#decline",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#decline",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.requests.propose.create",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/requests/{id}/propose",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/requests/{id}/propose",
+      "handler": "CakePortalController#propose",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#propose",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.requests.verify_transfer.create",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/requests/{id}/verify-transfer",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/requests/{id}/verify-transfer",
+      "handler": "CakePortalController#verifyTransfer",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalRequests#verifyTransfer",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(REVIEWER)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.settings.rotate_link.create",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/settings/rotate-link",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/settings/rotate-link",
+      "handler": "CakePortalController#rotate",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalSetup#rotate",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
+    "id": "pos.online_cakes.settings.update",
+    "kind": "action",
+    "description": "POST /api/pos/online-cakes/settings",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/pos/online-cakes/settings",
+      "handler": "CakePortalController#saveSettings",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "CakePortalSetup#save",
+        "roles": [ "SALES" ],
+        "detail": "allow(EDITORS)"
+      } ]
+    } ]
+  }, {
     "id": "pos.overrides.create",
     "kind": "action",
     "description": "POST /api/pos/overrides",
@@ -11347,6 +11605,112 @@
         "roles": [ "CASHIER", "SALES" ],
         "detail": "allow(PosAccess.TILL)"
       } ]
+    } ]
+  }, {
+    "id": "public.cake_portal.pay.create",
+    "kind": "action",
+    "description": "POST /api/public/cake-portal/pay",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/cake-portal/pay",
+      "handler": "CakePortalController#pay",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+      "roleLogic": [ "PaymentIntents#event" ]
+    } ]
+  }, {
+    "id": "public.cake_portal.quote",
+    "kind": "action",
+    "description": "POST /api/public/cake-portal/quote",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/cake-portal/quote",
+      "handler": "CakePortalController#quote",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "public.cake_portal.requests.create",
+    "kind": "action",
+    "description": "POST /api/public/cake-portal/requests",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/cake-portal/requests",
+      "handler": "CakePortalController#submit",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "public.cake_portal.respond.create",
+    "kind": "action",
+    "description": "POST /api/public/cake-portal/respond",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/cake-portal/respond",
+      "handler": "CakePortalController#respond",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "public.cake_portal.shop.create",
+    "kind": "action",
+    "description": "POST /api/public/cake-portal/shop",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/cake-portal/shop",
+      "handler": "CakePortalController#shop",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "public.cake_portal.status.update",
+    "kind": "action",
+    "description": "POST /api/public/cake-portal/status",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/cake-portal/status",
+      "handler": "CakePortalController#status",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
+    } ]
+  }, {
+    "id": "public.cake_portal.transfer.create",
+    "kind": "action",
+    "description": "POST /api/public/cake-portal/transfer",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/public/cake-portal/transfer",
+      "handler": "CakePortalController#transfer",
+      "module": "CORE",
+      "access": "public",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ]
     } ]
   }, {
     "id": "public.payments.payhere.notify",
@@ -14862,6 +15226,14 @@
     "source": "ReadAccess.STATE",
     "stateKey": "branches"
   }, {
+    "id": "state.cake_portal.read",
+    "kind": "state",
+    "description": "/api/state section cake_portal",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "cake_portal"
+  }, {
     "id": "state.company.read",
     "kind": "state",
     "description": "/api/state section company",
@@ -16174,6 +16546,9 @@
     "readsNarrowedByService": [ {
       "path": "/api/pos/deliveries/{id}",
       "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/pos/online-cakes/requests/{id}/statement-lines",
+      "roles": [ "ADMIN", "FINANCE" ]
     }, {
       "path": "/api/pos/pickups/calendar",
       "roles": [ "ADMIN", "SALES" ]

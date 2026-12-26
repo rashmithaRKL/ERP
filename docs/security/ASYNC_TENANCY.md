@@ -38,7 +38,7 @@ Counts on 25 Dec 2026 (main at V129 plus V130).
 | `pos.ShopServerDemoSeed.heartbeat` | 1 min, demo only | the Choice Of Collection sample | `TenantScope.run` (`Demo shop server heartbeat`) | logged |
 | `edge.EdgeConfiguration.EdgeTicker.tick` | 10 s, shop-server mode only | none: `edge_*` tables of the installation (no workspace column) | none needed | logged; retried next tick |
 
-### Job handlers and outbox consumers (10, on 2 entry points)
+### Job handlers and outbox consumers (11, on 2 entry points)
 
 Every handler runs inside the job runner's `TenantScope.run(job.tenant_id, "JOB <kind>")`, so the job's workspace is
 the only one it can open; every outbox consumer is also a handler, so each event is delivered in the event's workspace
@@ -56,6 +56,7 @@ the only one it can open; every outbox consumer is also a handler, so each event
 | `waste.ExpiryWatch` | V128 `WASTE_EXPIRY_SCAN`, 07:00 Asia/Colombo | the job's workspace, all its companies (a system actor without a company) |
 | `wholesale.StandingOrderJob` | V132 `WHOLESALE_STANDING_ORDERS`, 14:00 Asia/Colombo (tomorrow's orders) | the job's workspace, one company at a time (a system actor in each company with active standing orders) |
 | `notifications.NotificationStockExpiryConsumer` | V128 outbox `STOCK_EXPIRING` to the owner | event's workspace |
+| `notifications.NotificationCakePortalConsumer` | V131 outbox `CAKE_REQUEST_*` (consumer `NOTIFICATIONS_CAKE_PORTAL`): the owner's new-request message and the customer's received, accepted, change-proposed and declined messages with the status link | event's workspace; the request is read by the event's reference in it |
 
 ### Worker threads (3)
 
@@ -65,7 +66,7 @@ the only one it can open; every outbox consumer is also a handler, so each event
 | `operations.Readiness` probe | none needed: `SELECT 1` and the Flyway history only |
 | `platform.DatabaseSessions` (V129 session store), Tomcat's background expiry | none needed: deletes expired `http_sessions` rows, a platform table |
 
-### Startup hooks (9, plus 49 demo seeds)
+### Startup hooks (9, plus 50 demo seeds)
 
 | Hook | Context |
 | --- | --- |
@@ -87,6 +88,7 @@ reviewed explicit scope; `TenantContextUsageTest.EXPLICIT_SCOPES`).
 | Operator console | `@WorkspaceId` methods and `OperatorQuery`, operator sessions only |
 | Public payment page (V127) | `workspace_of_payment_link` of the token's SHA-256 |
 | PayHere notify (V127) | `workspace_of_payment_order`, asked only after the platform merchant signature matched |
+| Cake order page and status page (V131) | `workspace_of_cake_portal` (an enabled page's slug, or the SHA-256 of its share-link token) and `workspace_of_cake_request` (the SHA-256 of a status token); one 404 for an unknown, retired or switched-off address. `PublicCakePortal` then works with an empty security context (a signed-in browser's session plays no part) inside `TenantContext.call` of that workspace. A PayHere deposit for a request is confirmed inside the notify's scope (above) |
 | Shop server edge API (V126) | the credential names workspace and server; its secret hash is compared under that workspace's RLS (401 otherwise) |
 
 ### Other non-request work

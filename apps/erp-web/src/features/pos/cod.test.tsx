@@ -56,6 +56,7 @@ describe('COD views per role (V116)', () => {
       'sessions',
       'pickup-monitor',
       'cake-calendar',
+      'online-cakes',
       'deliveries',
       'cod-outstanding',
       'bank-transfers',
@@ -69,6 +70,7 @@ describe('COD views per role (V116)', () => {
     expect(posViews(as('ADMIN'), true)).toContain('deliveries');
     expect(posViews(as('FINANCE'), true)).toEqual([
       'sessions',
+      'online-cakes',
       'cod-outstanding',
       'bank-transfers',
       'online-payments',

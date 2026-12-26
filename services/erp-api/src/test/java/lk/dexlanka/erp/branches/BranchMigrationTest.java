@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.ConnectionCallback;
 
 /**
  * V132 on existing data, the way a live database gets it: a single-shop workspace (one site with a till) with a second
- * site, and a workspace of one plain site, at V129 under forced row-level security. Every site gets exactly one branch:
+ * site, and a workspace of one plain site, at V131 under forced row-level security. Every site gets exactly one branch:
  * the first site of each workspace the default (code MAIN), the site with a till a SHOP whose stock is the till's
  * warehouse; journals and prices are unchanged (no dimension, no branch price), the transfer-loss account is seeded,
  * every forced table stays forced and the new tables join them, and a site added later gets its branch.
@@ -23,7 +23,7 @@ class BranchMigrationTest extends IntegrationTestBase {
         String schema = "branches_v132_" + id().replace("-", "");
         String p = schema + ".";
         try {
-            flyway(schema, "129").migrate();
+            flyway(schema, "131").migrate();
             TenantContext.run("old", () -> run(schema, """
                     INSERT INTO tenants(id,name) VALUES('old','Legacy bakery');
                     INSERT INTO users(id,tenant_id,email,name,password_hash,role)

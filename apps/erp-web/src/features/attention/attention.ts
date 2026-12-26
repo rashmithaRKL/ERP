@@ -929,6 +929,42 @@ export function buildAttention({
     rows: [],
     more: ['open session', 'open sessions'],
   });
+  // V131: online cake requests waiting for the shop's answer, and deposits customers say they transferred.
+  const portal = data.cake_portal;
+  add({
+    key: 'cake-portal-requests',
+    tone: 'amber',
+    icon: ShoppingCart,
+    count: user.role === 'ADMIN' || user.role === 'SALES' ? num(portal?.requested) : 0,
+    title: plural(
+      num(portal?.requested),
+      'online cake request awaits an answer',
+      'online cake requests await an answer',
+    ),
+    body: portal?.oldest_requested
+      ? `The oldest came in ${day(portal.oldest_requested)}. Accept, decline or propose a change.`
+      : 'Accept, decline or propose a change.',
+    action: 'Open online requests',
+    path: '/pos?tab=online-cakes',
+    rows: [],
+    more: ['online request', 'online requests'],
+  });
+  add({
+    key: 'cake-portal-transfers',
+    tone: 'blue',
+    icon: Landmark,
+    count: user.role === 'ADMIN' || user.role === 'FINANCE' ? num(portal?.transfers_reported) : 0,
+    title: plural(
+      num(portal?.transfers_reported),
+      'online cake deposit was transferred: verify it',
+      'online cake deposits were transferred: verify them',
+    ),
+    body: 'Match each against the bank statement; the cake is then booked.',
+    action: 'Verify deposits',
+    path: '/pos?tab=online-cakes',
+    rows: [],
+    more: ['deposit to verify', 'deposits to verify'],
+  });
   // V126: shop servers offline, a recent sync with sales to review, a shop server that needs an update.
   for (const group of shopServerGroups(data.shop_servers, now)) add(group);
   // V27: supplier payments the viewer may approve (SUPPLIER_PAYMENT policy and independence, applied by the server),

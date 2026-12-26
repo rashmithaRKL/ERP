@@ -79,7 +79,9 @@ public class PaymentsQuery {
             args.add(provider);
         }
         if (purpose != null && !purpose.isBlank()) {
-            require(Set.of("DEPOSIT", "INVOICE", "POS_SALE").contains(purpose), "Unknown purpose " + purpose);
+            require(
+                    Set.of("DEPOSIT", "INVOICE", "POS_SALE", "PORTAL_DEPOSIT").contains(purpose),
+                    "Unknown purpose " + purpose);
             sql.append(" AND i.purpose=?");
             args.add(purpose);
         }

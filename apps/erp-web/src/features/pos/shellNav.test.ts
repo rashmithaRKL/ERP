@@ -34,6 +34,7 @@ describe('POS workspace tabs per role', () => {
       'sessions',
       'pickup-monitor',
       'cake-calendar',
+      'online-cakes',
       'bank-transfers',
       'online-payments',
       'card-settlements',
@@ -49,6 +50,7 @@ describe('POS workspace tabs per role', () => {
     expect(keys('FINANCE')).toEqual([
       'receipts',
       'sessions',
+      'online-cakes',
       'bank-transfers',
       'online-payments',
       'card-settlements',

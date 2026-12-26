@@ -327,6 +327,22 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           terminal&apos;s batch in Point of sale → Card settlements; a difference with the till needs a note
           and shows in the daily reconciliation.
         </p>
+        <h3>Online cake orders</h3>
+        <p>
+          Point of sale → Online cakes → Order page turns on the shop&apos;s own order page: its address
+          (/order/your-shop), a share link and a QR poster to print for the counter. Set the open days, pickup
+          hours, notice, cakes per day, the deposit (a percentage or a fixed amount) and the cakes with their
+          sizes, flavours, fillings and icing colours. Customers choose a cake on their phone in English,
+          Sinhala or Tamil, add a message and up to three photos, pick a time and send the request; no sign-in
+          is needed and the price is always the shop&apos;s own.
+        </p>
+        <p>
+          Each request arrives under Requests (and as a message to the owner). Accept it, decline it with a
+          reason, or propose another price or pickup time that the customer accepts on their status link. Once
+          accepted the customer pays the deposit online with PayHere or by bank transfer, which Finance
+          verifies against the bank statement. Only then does the request become a cake order in Pickups and
+          the Cake calendar, with the deposit held as a customer advance.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,

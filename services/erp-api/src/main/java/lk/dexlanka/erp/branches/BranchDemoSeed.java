@@ -187,7 +187,7 @@ public class BranchDemoSeed implements ApplicationRunner {
                 K + "maharagama");
         String maharagama = str(shop, "id");
         String shopWarehouse = str(shop, "stockWarehouseId");
-        pos.createRegister(
+        var register = pos.createRegister(
                 owner,
                 new PosCommands.Register(
                         "MAHARAGAMA",
@@ -204,6 +204,12 @@ public class BranchDemoSeed implements ApplicationRunner {
                         new BigDecimal("10000"),
                         true),
                 K + "register");
+        Actor cashier = actor(tenant, DemoAccounts.CLIENT_CASHIER_EMAIL);
+        pos.cashiers(
+                owner,
+                str(register, "id"),
+                new PosCommands.Cashiers(cashier == null ? List.of(owner.id()) : List.of(cashier.id(), owner.id())),
+                K + "cashiers");
         BigDecimal teaBun = bookPrice(tenant, sku.get("BR-TEABUN"));
         if (teaBun != null)
             branches.price(

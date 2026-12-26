@@ -121,7 +121,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (289)
+## Tenant-owned tables (294)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -157,6 +157,11 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `branch_transfer_lots` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V132 | Company-owned (MB-28c, company of its line). The source, in-transit and received lot of each quantity sent (traceability across branches). |
 | `branch_transfers` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V132 | Company-owned (MB-28c). Stock moved between branches at cost: dispatched into the receiver's in-transit warehouse, received with short and damaged quantities written off (Dr TRANSFER_LOSS). |
 | `branches` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (MB-28b). A shop or outlet of a company at one site (one branch per site; the site trigger adds it): address, opening hours, receipt prefix, stock and in-transit warehouses, the central bakery that supplies it; one default per workspace (simple mode while there is one). |
+| `cake_portal_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V131 | The timeline of an online cake request (submitted, accepted, change proposed and answered, declined, pay link, transfer reported, confirmed), append-only; the customer's status page shows it. |
+| `cake_portal_photos` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V131 | Up to three reference photos per online cake request (JPEG, PNG or WebP, at most 300 KB each), in the database like the V119 product photos. A customer's photo can show people. |
+| `cake_portal_products` | tenant-owned | reference | `tenant_id` | enforced | truncate, undeletable | no | workspace | V131 | The cakes orderable online and their price list (sizes with a base price; shapes, flavours, fillings and icings with extras); switched off, never deleted. |
+| `cake_portal_requests` | tenant-owned | business | `tenant_id` | enforced | truncate, guarded | yes | financial | V131 | Online cake requests (C11): what the customer built, the server's price, the deposit, the owner's decision or proposed change, and the cake order (`pos_pickup_orders`) it became once the deposit was confirmed. Personal: the customer's name, mobile number and e-mail. The status link token is stored as its SHA-256 only; looked up before sign-in by that hash (`workspace_of_cake_request`, V131). |
+| `cake_portal_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate | no | workspace | V131 | One row per workspace: the public order page on or off, its slug (globally unique) and share-link version (token stored as its SHA-256 only), lead time, opening days and hours, daily cake limit, deposit rule and payment options. Looked up before sign-in by slug or share-token hash, only while on (`workspace_of_cake_portal`, V131). |
 | `capa_actions` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
 | `capa_ncrs` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
 | `capas` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
@@ -263,7 +268,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `partners` | tenant-owned | reference | `tenant_id` | enforced | — | yes | workspace | V1 | Personal: contact e-mail, phone, addresses, tax id (sole traders and walk-in customers are people). |
 | `payable_allocations` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V27 |  |
 | `payment_intent_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V127 | Every state change and provider notification of a payment (MB-27d); a provider event key is recorded once. |
-| `payment_intents` | tenant-owned | business | `tenant_id` | enforced | truncate, guarded | no | financial | V127 | Online (PayHere) and LankaQR payments (MB-27d); never card data; the link token is stored as its SHA-256 only. Looked up before sign-in by token hash or order id (`workspace_of_payment_link`, `workspace_of_payment_order`, V127), then read in that workspace. Company-owned. |
+| `payment_intents` | tenant-owned | business | `tenant_id` | enforced | truncate, guarded | no | financial | V127 | Online (PayHere) and LankaQR payments (MB-27d); never card data; the link token is stored as its SHA-256 only. Looked up before sign-in by token hash or order id (`workspace_of_payment_link`, `workspace_of_payment_order`, V127), then read in that workspace. Company-owned. V131: the PORTAL_DEPOSIT purpose (`portal_request_id`, the deposit of an online cake request). |
 | `payment_payouts` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V127 | Provider payouts received in a bank account. Company-owned. |
 | `payment_runs` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V27 |  |
 | `payment_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate | no | workspace | V127 | One row per workspace: LankaQR merchant data, deposit percentage, link validity. No secrets (PayHere credentials are environment only). |

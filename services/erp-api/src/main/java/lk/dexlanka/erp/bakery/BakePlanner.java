@@ -16,6 +16,7 @@ import lk.dexlanka.erp.catalog.ItemTypes;
 import lk.dexlanka.erp.forecasting.DailyDemandForecaster;
 import lk.dexlanka.erp.forecasting.DailyDemandForecaster.Observation;
 import lk.dexlanka.erp.platform.Store;
+import lk.dexlanka.erp.pos.OnlineCakeOrders;
 import lk.dexlanka.erp.traceability.RecallHolds;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -29,7 +30,9 @@ import org.springframework.stereotype.Component;
  *       collections left out, because their orders are counted separately), plus imported history; from the product's
  *       first recorded sale on, a day without sales counts as zero.
  *   <li>Orders: open cake orders picked up that day at the warehouse (booked − collected − released, in base units).
- *       Reservations are not orders: their stock is already held, and held stock is not on hand.
+ *       Reservations are not orders: their stock is already held, and held stock is not on hand. V131: an online cake
+ *       order (one {@code ONLINE_CAKE} charge line) counts as its portal cake's linked item, the chosen size's quantity
+ *       of it.
  *   <li>On hand: released stock in the warehouse that is not expired on the plan day, not on a recall hold and not held
  *       by a reservation.
  * </ul>
@@ -204,6 +207,20 @@ class BakePlanner {
                   AND x.business_date=ANY(string_to_array(?,',')::date[])
                 """ + pickups + " GROUP BY l.item_id,x.business_date", tenant, warehouse, join(days)))
             out.merge(key(r), dec(r.get("q")), BigDecimal::add);
+        // V131: a collected online cake sold its portal cake's linked item (a cake order, so not walk-in history).
+        if (!walkIn)
+            for (var r : s.list("""
+                    SELECT cp.item_id,x.business_date AS day,SUM(l.quantity*COALESCE((cr.selection->>'quantity')::numeric,1)) AS q
+                    FROM pos_sale_lines l
+                    JOIN pos_sales x ON x.tenant_id=l.tenant_id AND x.id=l.sale_id
+                    JOIN pos_registers g ON g.tenant_id=x.tenant_id AND g.id=x.register_id
+                    JOIN pos_pickup_collections pc ON pc.tenant_id=x.tenant_id AND pc.sale_id=x.id
+                    JOIN cake_portal_requests cr ON cr.tenant_id=pc.tenant_id AND cr.pickup_id=pc.pickup_id
+                    JOIN cake_portal_products cp ON cp.tenant_id=cr.tenant_id AND cp.id=cr.product_id
+                    WHERE l.tenant_id=? AND l.kind='CHARGE' AND l.charge_code=? AND x.status='COMPLETED' AND g.warehouse_id=?
+                      AND cp.item_id IS NOT NULL AND x.business_date=ANY(string_to_array(?,',')::date[])
+                    GROUP BY cp.item_id,x.business_date""", tenant, OnlineCakeOrders.CHARGE, warehouse, join(days)))
+                out.merge(key(r), dec(r.get("q")), BigDecimal::add);
         for (var r : s.list(
                 "SELECT item_id,day,quantity AS q FROM bake_sales_history WHERE tenant_id=? AND day=ANY(string_to_array(?,',')::date[])",
                 tenant,
@@ -305,6 +322,25 @@ class BakePlanner {
                     ? BigDecimal.ONE
                     : factor(tenant, str(r, "item_id"), unit);
             out.merge(str(r, "item_id"), q.multiply(factor), BigDecimal::add);
+        }
+        for (var r : s.list(
+                """
+                SELECT cp.item_id,SUM((pl.booked_quantity-pl.collected_quantity-pl.released_quantity)
+                                      *COALESCE((cr.selection->>'quantity')::numeric,1)) AS q
+                FROM pos_pickup_lines pl
+                JOIN pos_pickup_orders p ON p.tenant_id=pl.tenant_id AND p.id=pl.pickup_id
+                JOIN cake_portal_requests cr ON cr.tenant_id=p.tenant_id AND cr.pickup_id=p.id
+                JOIN cake_portal_products cp ON cp.tenant_id=cr.tenant_id AND cp.id=cr.product_id
+                WHERE pl.tenant_id=? AND pl.kind='CHARGE' AND pl.charge_code=? AND p.kind='CAKE' AND p.status='OPEN'
+                  AND p.warehouse_id=? AND p.pickup_at>=? AND p.pickup_at<? AND cp.item_id IS NOT NULL
+                GROUP BY cp.item_id""",
+                tenant,
+                OnlineCakeOrders.CHARGE,
+                warehouse,
+                date.atStartOfDay(),
+                date.plusDays(1).atStartOfDay())) {
+            BigDecimal q = dec(r.get("q"));
+            if (q.signum() > 0) out.merge(str(r, "item_id"), q, BigDecimal::add);
         }
         return out;
     }

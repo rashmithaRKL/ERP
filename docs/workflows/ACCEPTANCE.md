@@ -1289,6 +1289,44 @@ credentials in the demo; no call leaves the machine). Every amount below is fict
    right total: the earlier record shows *Recounted* and the flag clears.
 8. Check the dark theme and a phone-width frame of the pay page, Online payments and Administration → Payments.
 
+## Online cake orders acceptance (V131, Phase C11)
+
+On the Choice Of Collection demo (after the API restart that applies V131). PayHere runs its simulated sandbox and no SMS,
+WhatsApp or e-mail leaves the machine (the messages land in Administration → Notifications → Test inbox). Every name,
+number and amount is fictional.
+
+1. Sign in as `owner@choiceofcollection.demo`. Point of sale → **Online cakes** → *Order page*: the page is on, the address
+   is `/order/choice-of-collection` with its share link and QR code; **Print QR poster** prints the shop's name, the
+   code and the words in English, Sinhala and Tamil. Four cakes are listed (chocolate fudge, red velvet, ribbon, tiered
+   wedding cake with 7 days' notice). Clear the register and save with the page on: refused with the reason.
+2. *Requests*: three requests. Nimali Perera's is *Awaiting deposit*; Kasun Fernando's is a *Cake order* (paid online,
+   with his reference photo) and appears in Pickups and the Cake calendar with its advance; Priya Shanmugam's wedding
+   cake shows the *Change proposed* (Rs. 2,500 more) waiting for her.
+3. In a private window at phone width (390 px), open `/order/choice-of-collection` (no sign-in). Switch to සිංහල and
+   தமிழ், then back to English. Choose the red velvet, a size, a flavour and an icing colour (the price at the bottom
+   follows each choice), type a message longer than 40 characters (the counter turns red and *Next* explains why), add
+   a photo from the phone, pick a date (Monday-to-Sunday opening, at least 2 days ahead) and a time, enter a name and
+   `077 123 4567`, review the total, the 50% deposit and the balance, and **Send request**. The page shows the request
+   number and **See my order**; the status page reads *Waiting for the shop to confirm*. Back as the owner: the new
+   request is first under *New*, the Attention Center counts it, and the Test inbox holds the owner's message and the
+   customer's SMS with the status link.
+4. Open the new request: **Propose a change** with a new pickup time and a reason. On the customer's status page
+   (reload): the proposal with **Accept the change**; accept it: *Accepted: pay the deposit*. As the owner, the request
+   is *Awaiting deposit* at the new time.
+5. On the status page press **Pay online with PayHere**, then **Simulate a successful payment** on the pay page. The
+   status page now reads *Confirmed · Cake order PU-…*, paid 50%, the balance due at pickup; the request is a *Cake
+   order* in Pickups with its advance, and the customer's deposit-confirmed SMS is in the Test inbox. Mark the cake
+   ready in the Cake calendar: the status page reads *Ready for pickup*.
+6. Send another request and, after it is accepted, press **I have transferred the deposit** on its status page with a
+   reference. Sign in as `accounts@choiceofcollection.demo` (FINANCE; on a demo whose `app.demo.sample-accounts` lists
+   `cakerbakers-accounts`): the Attention Center lists the transfer to
+   verify; with a matching credit on the bank statement (Accounting → Bank), **Verify bank transfer** books the cake
+   order. Sign in as `cashier@choiceofcollection.demo` (with `cakerbakers-cashier` listed): there is no Online cakes tab.
+7. Decline Priya Shanmugam's request with a reason: her status page shows *Declined by the shop* and the reason.
+8. Safety: change one character of a status link: *This link is not valid*; `/order/no-such-shop`: *not available*.
+   Turn the order page off: its address and share link answer *not available* until it is turned on again. **New
+   share link** retires the old `/order#…` link. Check the dark theme of Online cakes.
+
 ## Companies and memberships browser acceptance (MB-28a)
 
 On the factory demo (after the API restart that applies V121), the demo workspace has the primary company `MAIN` with all
@@ -1419,7 +1457,8 @@ under a delivery note and invoiced.
    **Statement** prints it.
 7. **Standing orders**: the café's daily 30 tea buns; **Make tomorrow's orders** says they were already made. Price
    lists: the supermarket's breaks.
-8. As `cashier@choiceofcollection.demo`: no Branches or Wholesale page; the till still opens on *Front counter* only. As
+8. As `cashier@choiceofcollection.demo`: no Branches or Wholesale page; the till still opens on *Front counter*, and the
+   cashier can also choose the *MAHARAGAMA* till, which sells from Maharagama's stock at its prices. As
    accounts (FINANCE) Branches → Performance shows margin; a warehouse user sees no money in the stock table. Check
    the dark theme and a phone-width frame: branch cards, the receive form and the line editors fold to one column.
 

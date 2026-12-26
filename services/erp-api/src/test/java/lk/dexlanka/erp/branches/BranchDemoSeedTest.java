@@ -118,10 +118,15 @@ class BranchDemoSeedTest extends IntegrationTestBase {
             // The books balance.
             assertThat(decimal("SELECT COALESCE(SUM(debit-credit),0) FROM journal_lines WHERE tenant_id=?", tenant))
                     .isZero();
-            // The Nugegoda till still opens for the cashier.
+            // The Nugegoda tills still open for the cashier, who also serves the Maharagama till.
             Actor cashier = actor(tenant, DemoAccounts.CLIENT_CASHIER_EMAIL);
             var till = json(query(cashier, "/api/pos/till").andExpect(status().isOk()));
-            assertThat(list(till, "registers")).isNotEmpty();
+            assertThat(list(till, "registers")).extracting(r -> r.get("code")).contains("FRONT", "MAHARAGAMA");
+            assertThat(count(
+                            "SELECT COUNT(*) FROM pos_register_cashiers c JOIN pos_registers r ON r.tenant_id=c.tenant_id AND r.id=c.register_id WHERE c.tenant_id=? AND r.code='MAHARAGAMA' AND c.user_id=?",
+                            tenant,
+                            cashier.id()))
+                    .isEqualTo(1);
             query(cashier, "/api/branches").andExpect(status().isForbidden());
 
             // A rerun adds nothing.

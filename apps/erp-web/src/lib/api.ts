@@ -71,6 +71,8 @@ export type State = {
   pos?: PosSummary;
   /** V118: bank transfers taken at the till awaiting Finance verification (ADMIN, SALES, FINANCE; POS module). */
   pos_transfers?: PosTransferSummary;
+  /** V131: requests from the online cake order page (ADMIN, SALES, FINANCE; POS module). */
+  cake_portal?: CakePortalSummary;
   /** V126: the workspace's shop servers that are not revoked (ADMIN, SALES, FINANCE; POS module). */
   shop_servers?: import('../features/pos/shopServers').ShopServer[];
   /** V27 payables attention counts (ADMIN and FINANCE only); the Payables page reads `GET /payables/**`. */
@@ -160,6 +162,16 @@ export type BakerySummary = {
   };
   below_margin: number;
   alerts: Row[];
+};
+/** `cake_portal` state key (V131): online cake requests by state; the page reads `GET /pos/online-cakes/**`. */
+export type CakePortalSummary = {
+  enabled: boolean;
+  requested: number;
+  change_proposed: number;
+  awaiting_deposit: number;
+  /** Customers who say they transferred the deposit: Finance verifies it against the bank statement. */
+  transfers_reported: number;
+  oldest_requested: string | null;
 };
 /** `waste` state key (V128): today's leftovers at the shop, stock expiring this week and the open alerts. */
 export type BranchesSummary = {

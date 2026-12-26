@@ -111,8 +111,11 @@ public class PublicPayments {
         String status = str(i, "status");
         if (Set.of("CREATED", "FAILED").contains(status) && Boolean.TRUE.equals(i.get("lapsed"))) status = "EXPIRED";
         boolean payable = Set.of("CREATED", "FAILED").contains(status) && payhere.configured();
-        String what =
-                "DEPOSIT".equals(i.get("purpose")) ? "Order " + i.get("reference") : "Invoice " + i.get("reference");
+        String what = switch (str(i, "purpose")) {
+            case "DEPOSIT" -> "Order " + i.get("reference");
+            case "PORTAL_DEPOSIT" -> "Cake order " + i.get("reference") + " deposit";
+            default -> "Invoice " + i.get("reference");
+        };
         var out = new LinkedHashMap<String, Object>();
         out.put("business", i.get("business"));
         out.put("description", what);
