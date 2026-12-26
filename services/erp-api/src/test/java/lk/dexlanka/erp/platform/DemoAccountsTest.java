@@ -62,6 +62,8 @@ class DemoAccountsTest extends IntegrationTestBase {
                 null,
                 null,
                 beans.getBeanProvider(DemoAccounts.class),
+                null,
+                null,
                 demo,
                 hostedDemo,
                 show);

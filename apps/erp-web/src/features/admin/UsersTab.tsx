@@ -19,6 +19,7 @@ import {
 import { LoadMore, QueryState, SearchBox, Tone, UserStatus } from './shared';
 import { useLicenceUsage } from '../licensing/api';
 import { atUserLimit, READ_ONLY_HINT, usageLabel } from '../licensing/licence';
+import { InvitationsPanel } from './InvitationsPanel';
 import { SiteAccessDialog } from './SiteAccessDialog';
 import { UserDialog } from './UserDialog';
 
@@ -194,6 +195,7 @@ export function UsersTab() {
         />
         <LoadMore query={query} count={rows.length} />
       </QueryState>
+      <InvitationsPanel readOnly={readOnly || full} />
       <AnimatePresence>
         {scopeUser && (
           <SiteAccessDialog

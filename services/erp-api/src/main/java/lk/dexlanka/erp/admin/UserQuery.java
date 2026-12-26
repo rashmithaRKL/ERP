@@ -18,10 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class UserQuery {
     static final String COLUMNS = """
-            SELECT u.id,u.email,u.name,u.role,u.active,u.created_at,u.updated_at,u.last_login_at,
-                   u.password_changed_at,u.deactivated_at,u.must_change_password,
-                   u.mfa_enabled_at IS NOT NULL AS mfa_enabled,u.mfa_enabled_at
-            FROM users u""";
+            SELECT u.id,p.email,u.name,u.role,u.active,u.created_at,u.updated_at,u.last_login_at,
+                   p.password_changed_at,u.deactivated_at,p.must_change_password,
+                   p.mfa_enabled_at IS NOT NULL AS mfa_enabled,p.mfa_enabled_at,
+                   (SELECT count(*) FROM person_sessions ps WHERE ps.workspace_id=u.tenant_id AND ps.user_id=u.id
+                      AND ps.ended_at IS NULL AND ps.absolute_expires_at>now()) AS open_sessions
+            FROM users u JOIN persons p ON p.id=u.person_id""";
 
     private final Store s;
 

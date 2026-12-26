@@ -10,6 +10,7 @@ import {
 import { request } from '../lib/api';
 import type { User } from '../lib/api';
 import { endBrowserSession } from '../lib/browserStorage';
+import { AccountSecurity } from '../features/account/AccountSecurity';
 import { BuildVersion } from './BuildVersion';
 import type { AuthConfig } from './DemoAccounts';
 import { OPERATOR_PATH } from './session';
@@ -145,6 +146,7 @@ export function ProfileDialog({
             {error}
           </div>
         )}
+        {!user.publicDemo && <AccountSecurity user={user} />}
         <div className="profile-actions">
           {!user.publicDemo && (
             <>

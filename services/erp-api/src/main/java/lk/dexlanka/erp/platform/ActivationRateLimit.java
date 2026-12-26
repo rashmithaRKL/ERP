@@ -38,7 +38,14 @@ class ActivationRateLimit extends OncePerRequestFilter {
     static final String ACTIVATE = "/api/auth/activation";
     static final RequestMatcher ROUTES = new OrRequestMatcher(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, CHECK),
-            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, ACTIVATE));
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, ACTIVATE),
+            // MB-2b (V129): the other public one-time-link routes share the limit.
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/password-reset/request"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/password-reset/check"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/password-reset"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/email-verification"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/invitation/check"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/invitation/accept"));
 
     private static final String BODY = "{\"type\":\"about:blank\",\"title\":\"Too Many Requests\",\"status\":429,"
             + "\"detail\":\"Too many activation requests. Try again in a minute.\","

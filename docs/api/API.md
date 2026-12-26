@@ -3344,3 +3344,30 @@ Fiscal years (`/accounting/year-end/**`) are per company: closing a year in one 
 the fiscal-year start month is one per workspace and is locked by a closed or closing year of any company. A product
 import (`/admin/import-jobs`) runs its background chunks in the company it was started in, with the role held there.
 POS, bank reconciliation, workforce, serials, sourcing and costing stay workspace-level in MB-28a (see MODEL.md).
+
+## V129 sign-in (MB-2a/2b/2c/2g)
+
+One **person** signs in once and may belong to several workspaces. The e-mail is unique on the person, and a `users`
+row is the person's membership of one workspace. Design, threat model and the expand-and-contract plan:
+[SIGN_IN.md](../security/SIGN_IN.md). **Gate-15 human review is still required before customers.**
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /auth/workspaces`, `POST /auth/workspace {workspace}` | signed in | The person's workspaces; switch, with a new session id (404 not a member, 409 already there) |
+| `GET /auth/sessions` | signed in | The person's signed-in browsers (`device`, `browser`, `place`, `workspace`, `method`, `signedInAt`, `lastActiveAt`, `expiresAt`, `current`), `idleMinutes`, `absoluteHours` |
+| `POST /auth/sessions/{id}/revoke`, `POST /auth/sessions/revoke-others` | signed in | Sign out one other browser (409 for this one, 404 another person's) or all others (`ended`) |
+| `POST /auth/password-reset/request {email}` | public | Always 202 with the same body and the same minimum time; at most 3 links an hour per person; link valid 30 minutes |
+| `POST /auth/password-reset/check {token}`, `POST /auth/password-reset {token,password}` | public | Check, then use once; ends every session of the person |
+| `POST /auth/email-verification/send`, `POST /auth/email-verification {token}` | signed in, public | Confirm the address (24 hours, 3 an hour) |
+| `POST /auth/invitation/check {token}`, `POST /auth/invitation/accept {token,name?,password?,timeZone?}` | public | A new address chooses a name and password; an existing one must be signed in as that person (409 `SIGN_IN_REQUIRED`) |
+| `GET/POST /admin/invitations`, `POST /admin/invitations/{id}/resend`, `POST /admin/invitations/{id}/revoke` | ADMIN | Invite with a role and home company (7 days); `link` is in the answer once when it could not be e-mailed |
+| `POST /admin/users/{id}/revoke-sessions` | ADMIN | Sign a user out of this workspace on every device (409 yourself) |
+
+How the routes behave:
+
+- **Unusable links.** Every unusable link answers one 400 problem with `code: LINK_INVALID` and counts against the
+  client address (429 with `Retry-After` after repeated failures). Tokens travel in the link fragment (`#token=…`).
+- **Login time zone.** `POST /auth/login` also accepts `timeZone` (IANA), used for the device list.
+- **Account details.** `/auth/me` adds `emailVerified` and `workspaces`.
+- **Admin resets.** `reset-password` and `reset-mfa` answer 409 for a person who also belongs to another workspace.
+- **Lifetimes.** The server enforces sessions at 30 minutes idle and 12 hours absolute; an ended session answers 401.

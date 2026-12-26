@@ -45,8 +45,8 @@ Explicit scopes, all reviewed (`TenantContextUsageTest.EXPLICIT_SCOPES` is the l
 | --- | --- |
 | Command services | `TenantContextConfig` advisor: a method in `lk.dexlanka.erp` with an `Actor` parameter runs in that actor's workspace. |
 | Operator console | Methods with a `@WorkspaceId` parameter (`ClientAdmins`, `OperatorModules`, `WorkspaceSubscriptions`, branding, theme, provisioning); `OperatorQuery.workspace`. Operator-only endpoints, so an id from the operator is allowed. |
-| Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the Choice Of Collection seeds (`pos.CakeRBakersImageSeed`, `notifications.NotificationDemoSeed`) and trial seeds scope their own workspace, and so does the Choice Of Collection demo day rollover (`CakeRBakersDayRollover`, demo start and 00:01 Asia/Colombo; the workspace from `workspace_of_account`, demo tenants only). |
-| Sign-in, activation links, security events | `WorkspaceLookup` (`workspace_of_account`, `workspace_of_activation_token`), then a scope. |
+| Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the Choice Of Collection seeds (`pos.CakeRBakersImageSeed`, `notifications.NotificationDemoSeed`, `platform.InvitationDemoSeed`) and trial seeds scope their own workspace, and so does the Choice Of Collection demo day rollover (`CakeRBakersDayRollover`, demo start and 00:01 Asia/Colombo; the workspace from `workspace_of_account`, demo tenants only). |
+| Sign-in, activation links, security events | `WorkspaceLookup` (`workspace_of_account`, `workspace_of_activation_token`), then a scope. V129: `Persons` lists a person's memberships (`person_memberships`) and reads each in its own scope; `Invitations` finds a link's workspace (`workspace_of_invitation_token`); `PasswordRecovery` scopes each membership. The person tables (`persons`, `person_sessions`, `person_tokens`, `person_recovery_codes`, `http_sessions`) are platform-owned and hold no workspace rows (`docs/security/SIGN_IN.md`). |
 | Public payment page and PayHere notify URL (V127) | `PublicPayments` (`workspace_of_payment_link` of the token's SHA-256) and `PaymentNotifications` (`workspace_of_payment_order`, asked only after the notification's `md5sig` matched), then a scope; no session. See [PAYMENTS.md](PAYMENTS.md). |
 | Background jobs, outbox, POS pickup expiry, licensing | Find workspaces with a definer function, then one transaction per workspace in its scope. |
 
@@ -58,13 +58,16 @@ refused (`AccessDeniedException`); a `@WorkspaceId` method is refused in any req
 
 ## Bypasses (the allow-list)
 
-Nothing in Java opens a bypass. The runtime role has none. The only cross-workspace reads are ten `SECURITY DEFINER`
-functions in V120 and two in V127, each `SET search_path = pg_catalog, public`, `EXECUTE` revoked from `PUBLIC` and
-granted to the runtime role only, returning workspace ids or counts and never another workspace's rows:
+Nothing in Java opens a bypass. The runtime role has none. The only cross-workspace reads are fourteen `SECURITY
+DEFINER` functions (ten in V120, two in V127, two in V129), each `SET search_path = pg_catalog, public`, `EXECUTE`
+revoked from `PUBLIC` and granted to the runtime role only, returning workspace ids or counts and never another
+workspace's rows:
 
 | Function | Caller |
 | --- | --- |
-| `workspace_of_account(email)` | sign-in, lockout events, global e-mail uniqueness checks |
+| `workspace_of_account(email)` | sign-in, lockout events, global e-mail uniqueness checks (V129: through `persons`, the person's last workspace first) |
+| `person_memberships(person)` | V129: a person's memberships (workspace id, user id, active), never their rows; each is then read in its own workspace (`Persons`) |
+| `workspace_of_invitation_token(hash)` | V129: invitation link check and acceptance |
 | `workspace_of_activation_token(hash)` | activation link check and use |
 | `record_platform_security_event(…)` | security events with no workspace (unknown account) |
 | `platform_job_workspaces(kinds, limit)`, `platform_job_depth()` | job worker, health |
