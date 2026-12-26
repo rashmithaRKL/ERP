@@ -58,6 +58,7 @@ export function posNavItems(views: readonly PosView[], cod = false): PosNavItem[
   if (views.includes('sessions')) items.push(pageSection('sessions', 'Sessions'));
   if (views.includes('pickup-monitor')) items.push(pageSection('pickup-monitor', 'Pickup monitor'));
   if (views.includes('cake-calendar')) items.push(pageSection('cake-calendar', 'Cake calendar'));
+  if (views.includes('online-cakes')) items.push(pageSection('online-cakes', 'Online cakes'));
   if (views.includes('deliveries')) items.push(pageSection('deliveries', 'Deliveries'));
   if (views.includes('cod-outstanding')) items.push(pageSection('cod-outstanding', 'COD outstanding'));
   if (views.includes('bank-transfers')) items.push(pageSection('bank-transfers', 'Bank transfers'));

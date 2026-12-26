@@ -19,7 +19,7 @@ export const FINANCE_ROLES = ['FINANCE'];
 
 export type IntentStatus = 'CREATED' | 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
 export type Provider = 'PAYHERE' | 'LANKAQR';
-export type Purpose = 'DEPOSIT' | 'INVOICE' | 'POS_SALE';
+export type Purpose = 'DEPOSIT' | 'INVOICE' | 'POS_SALE' | 'PORTAL_DEPOSIT';
 
 export const STATUS_LABEL: Record<IntentStatus, { label: string; tone: string }> = {
   CREATED: { label: 'Link sent', tone: 'blue' },
@@ -34,6 +34,8 @@ export const PURPOSE_LABEL: Record<Purpose, string> = {
   DEPOSIT: 'Order deposit',
   INVOICE: 'Invoice',
   POS_SALE: 'Till sale',
+  // V131: the deposit on a cake requested on the shop's online order page.
+  PORTAL_DEPOSIT: 'Online cake deposit',
 };
 
 export const ATTENTION_LABEL: Record<string, string> = {

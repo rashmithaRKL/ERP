@@ -47,6 +47,8 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
     private static final String ASSETS = "/assets/";
     private static final String HASHED_FILE = "[A-Za-z0-9_][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8}\\.(?:js|css|woff2)";
     private static final Pattern ASSET = Pattern.compile(ASSETS + HASHED_FILE);
+    // V131: a shop's cake order page (/order/<slug>, the slug rule of CakePortalCommands).
+    private static final Pattern ORDER_PAGE = Pattern.compile("/order/[a-z0-9][a-z0-9-]{1,38}[a-z0-9]/?");
     private static final Pattern ASSET_REFERENCE = Pattern.compile("\\b(src|href)=\"(/assets/[^\"\\s]+)\"");
     // Matches infrastructure/docker/nginx.conf where it matters: printed statements and schedules render a <style>
     // block inside a srcdoc frame, which inherits this policy, so inline styles must be allowed. V127: the customer's
@@ -59,8 +61,18 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
     private final Set<String> pages;
 
     PackagedWebConfiguration(ModuleCatalog modules) {
-        // V127: /pay is the customer's payment link page (no session).
-        var routes = new HashSet<>(Set.of(INDEX, "/operator", "/operator/", "/pay", "/pay/"));
+        // V127: /pay is the customer's payment link page (no session). V131: /order (the share link) and /cake-order
+        // (the customer's status page) too.
+        var routes = new HashSet<>(Set.of(
+                INDEX,
+                "/operator",
+                "/operator/",
+                "/pay",
+                "/pay/",
+                "/order",
+                "/order/",
+                "/cake-order",
+                "/cake-order/"));
         for (String page : modules.pages()) {
             if (!page.matches("/(?:[a-z][a-z0-9-]*)?") || "/api".equals(page) || "/error".equals(page)) {
                 throw new IllegalStateException("Invalid packaged web route: " + page);
@@ -89,6 +101,7 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
         if (!GET.matches(request.getMethod()) && !HEAD.matches(request.getMethod())) return false;
         String path = request.getRequestURI().substring(request.getContextPath().length());
         return pages.contains(path)
+                || ORDER_PAGE.matcher(path).matches()
                 || FAVICON.equals(path)
                 || SERVICE_WORKER.equals(path)
                 || MANIFEST.equals(path)
@@ -101,8 +114,10 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
         var index = requiredResource(INDEX);
         checkBundle(index);
         var reads = methods(GET, HEAD);
-        var page = reads.and(request ->
-                pages.contains(request.requestPath().pathWithinApplication().value()));
+        var page = reads.and(request -> {
+            String path = request.requestPath().pathWithinApplication().value();
+            return pages.contains(path) || ORDER_PAGE.matcher(path).matches();
+        });
         return RouterFunctions.resource(page, index, (resource, headers) -> {
                     headers.setContentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8));
                     headers.setCacheControl(CacheControl.noStore());

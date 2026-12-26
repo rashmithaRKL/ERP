@@ -20,6 +20,10 @@ import '../features/pos/pos.css';
 const OnlinePayments = lazy(() =>
   import('../features/payments/OnlinePayments').then((m) => ({ default: m.OnlinePayments })),
 );
+// V131: online cake requests and the order page.
+const PosOnlineCakes = lazy(() =>
+  import('../features/cakePortal/OnlineCakes').then((m) => ({ default: m.PosOnlineCakes })),
+);
 const CardSettlementsView = lazy(() =>
   import('../features/payments/CardSettlementsView').then((m) => ({ default: m.CardSettlementsView })),
 );
@@ -56,6 +60,11 @@ export default function PosPage() {
       {view === 'sessions' && <PosSessions />}
       {view === 'pickup-monitor' && <PosPickupMonitor />}
       {view === 'cake-calendar' && <PosCakeCalendar />}
+      {view === 'online-cakes' && (
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          <PosOnlineCakes />
+        </Suspense>
+      )}
       {view === 'deliveries' && <PosDeliveries />}
       {view === 'cod-outstanding' && <PosCodOutstanding />}
       {view === 'bank-transfers' && <PosBankTransfers />}

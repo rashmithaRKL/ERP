@@ -63,6 +63,15 @@ class PackagedWebTest extends IntegrationTestBase {
                                 CSP,
                                 containsString(
                                         "form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk;")));
+        // V131: a shop's cake order page, its share link and the customer's status page: the shell, no session.
+        for (String page : List.of("/order/choice-of-collection", "/order", "/cake-order")) {
+            mvc.perform(get(page).accept(MediaType.TEXT_HTML))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString(SHELL)))
+                    .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        }
+        for (String page : List.of("/order/Not-A-Slug", "/order/a/b", "/order/-x-"))
+            mvc.perform(get(page).accept(MediaType.TEXT_HTML)).andExpect(status().isUnauthorized());
         mvc.perform(head("/operator"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
