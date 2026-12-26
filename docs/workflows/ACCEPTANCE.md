@@ -1423,6 +1423,45 @@ cream and cream cheese, Rs. 8,880 at cost; eggs outside the window) and this mor
    rules and settings). The cashier does not see the page. Check the dark theme and a phone-width frame: the leftover
    rows and the expiring list fold into one column.
 
+## Branches and wholesale browser acceptance (V132, Choice Of Collection)
+
+After the API restart that applies V132, Choice Of Collection Nugegoda is the central bakery and **Choice Of Collection
+Maharagama** a second shop with its own till (*MAHARAGAMA*, receipts MH-…) and its own tea-bun price (Rs. 10 above the
+price book). Maharagama has submitted tomorrow's order (fish buns, tea buns, chicken rolls, sandwiches); this morning's
+transfer from Nugegoda arrived two fish buns short ("Two fish buns missing from the tray when the van arrived").
+*Green Cup Café* (7 days, limit Rs. 25,000) has a standing order of 30 tea buns every day and tomorrow's order made from
+it; *Sunrise Supermarket* (30 days, limit Rs. 150,000, price list with 50+ and 100+ breaks) had today's order delivered
+under a delivery note and invoiced.
+
+1. Sign in as `owner@choiceofcollection.demo`. The sidebar has **Branches** and **Wholesale** after Waste & expiry. The
+   Business overview has a **Branch** filter (all branches by default): choosing Maharagama changes *Sales today* to
+   that shop's till; *Today by branch* lists both shops with sales, margin and waste; Quick links show the branch line
+   (tomorrow's orders, transfers in transit).
+2. **Branches → Branches**: Nugegoda (central bakery, default) and Maharagama (shop, supplied by Nugegoda) with address,
+   daily hours, receipt prefix, stock room and tills. Edit Maharagama's hours and save. As the owner, **Open a branch**
+   with a prefix that is taken is refused.
+3. **Branch orders**: Maharagama's submitted order for tomorrow; the banner shows what Nugegoda bakes for the shops.
+   **Bake plan** for tomorrow at Nugegoda: the fish bun line's note includes "maharagama order …" and the café's
+   wholesale order. Open Maharagama's order and **Make the transfer**: a draft transfer with the order's lines opens
+   on Transfers. A second order for the same branch and day is refused.
+4. **Transfers**: this morning's transfer *received*, two fish buns short with the reason and the loss at cost
+   (Accounting → Journals: Dr Transfer losses / Cr finished goods). **Print 80 mm** and **Print A4** show the dispatch
+   note with the lots and three signature lines. Dispatch the transfer made from the order: Stock shows it *in transit* at Maharagama
+   and gone from Nugegoda; receive it with one short and one damaged (a reason is required; the three must add up).
+5. **Point of sale** on the *MAHARAGAMA* till: a tea bun sells at the branch price, the receipt is MH-…, and the stock
+   comes out of Maharagama only (Branches → Stock). On *Front counter* the tea bun keeps the book price.
+6. **Wholesale → Orders**: today's supermarket order *invoiced* with its delivery note (**Delivery note 80 mm / A4**).
+   Place a large order for the supermarket that goes over Rs. 150,000: it is *on hold*; **Confirm** is refused with the
+   credit message. Sign in as `accounts@choiceofcollection.demo`, override it with a reason; as the owner confirm,
+   deliver (one delivery note) and, as accounts, invoice: Receivables shows the invoice due in 30 days; Customers →
+   **Statement** prints it.
+7. **Standing orders**: the café's daily 30 tea buns; **Make tomorrow's orders** says they were already made. Price
+   lists: the supermarket's breaks.
+8. As `cashier@choiceofcollection.demo`: no Branches or Wholesale page; the till still opens on *Front counter*, and the
+   cashier can also choose the *MAHARAGAMA* till, which sells from Maharagama's stock at its prices. As
+   accounts (FINANCE) Branches → Performance shows margin; a warehouse user sees no money in the stock table. Check
+   the dark theme and a phone-width frame: branch cards, the receive form and the line editors fold to one column.
+
 ## Notifications browser acceptance (V124)
 
 The demo sends nothing outside the computer: every channel uses the development provider, and what it "delivers"

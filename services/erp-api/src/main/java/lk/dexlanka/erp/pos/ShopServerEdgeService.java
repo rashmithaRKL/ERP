@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lk.dexlanka.erp.branches.BranchDirectory;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Entitlements;
 import lk.dexlanka.erp.platform.Store;
@@ -44,14 +45,17 @@ public class ShopServerEdgeService {
     private final PosOfflineService offline;
     private final Entitlements entitlements;
     private final TransactionTemplate tx;
+    private final BranchDirectory branches;
 
     ShopServerEdgeService(
             Store s,
             ShopServerService servers,
             PosOfflineService offline,
             Entitlements entitlements,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions,
+            BranchDirectory branches) {
         this.s = s;
+        this.branches = branches;
         this.servers = servers;
         this.offline = offline;
         this.entitlements = entitlements;
@@ -205,6 +209,8 @@ public class ShopServerEdgeService {
                 JOIN factories f ON f.tenant_id=x.tenant_id AND f.id=x.site_id WHERE x.tenant_id=? AND x.id=?""", me.tenant(), me.id());
         var out = new LinkedHashMap<String, Object>();
         out.put("shop_server", server);
+        // V132: the branch at the shop server's site (its name, address and hours), null without one.
+        out.put("branch", branches.briefOfSite(me.tenant(), me.siteId()));
         out.put("min_version", servers.minVersion());
         out.put("update_required", ShopServerService.older(str(server, "version"), servers.minVersion()));
         out.put("server_time", OffsetDateTime.now(ZoneOffset.UTC).toString());

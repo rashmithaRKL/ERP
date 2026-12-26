@@ -91,12 +91,17 @@ class OnlineCakePortalTest extends PosTestSupport {
     }
 
     CakePortalCommands.Settings settings(String slugValue, boolean payhere, String transferMethod, Integer dailyLimit) {
+        return settings(slugValue, payhere, transferMethod, dailyLimit, register);
+    }
+
+    CakePortalCommands.Settings settings(
+            String slugValue, boolean payhere, String transferMethod, Integer dailyLimit, String registerId) {
         return new CakePortalCommands.Settings(
                 true,
                 slugValue,
                 null,
                 "Order 2 days ahead",
-                register,
+                registerId,
                 2,
                 60,
                 "1234567",
@@ -693,6 +698,83 @@ class OnlineCakePortalTest extends PosTestSupport {
                 .filter(l -> item.equals(l.get("item_id")))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    /** Accepts a submitted request and pays its deposit through PayHere: the request as it then stands. */
+    Map<String, Object> paid(Map<String, Object> sent) throws Exception {
+        String id = str(sent, "id");
+        accept(id);
+        pubOk("pay", Map.of("token", str(sent, "token")));
+        var intent = row("SELECT id FROM payment_intents WHERE tenant_id=? AND portal_request_id=?", t.id(), id);
+        notify(PaymentsFixture.notification(str(intent, "id"), "3200" + id.substring(0, 8), "4875.00", "LKR", "2"))
+                .andExpect(status().isOk());
+        return request(id);
+    }
+
+    String bookedBranch(Map<String, Object> request) {
+        return str(
+                row(
+                        "SELECT branch_of_warehouse(tenant_id,warehouse_id) AS branch,register_id FROM pos_pickup_orders WHERE tenant_id=? AND id=?",
+                        t.id(),
+                        request.get("pickup_id")),
+                "branch");
+    }
+
+    @Test
+    void anOnlineCakeBooksAtTheBranchOfTheRegisterThePortalUses() throws Exception {
+        // V132: a single-shop workspace books online cakes at its one default branch, as before.
+        enable();
+        var branches = list(get(admin, "/api/branches"), "branches");
+        String main = str(branches.getFirst(), "id");
+        var first = paid(submitted());
+        assertThat(first).containsEntry("status", "CONFIRMED");
+        assertThat(bookedBranch(first)).isEqualTo(main);
+
+        // A second shop with its own till: chosen as the portal's register, its cakes book there and are collected
+        // from its stock room; the default branch keeps the cakes booked before.
+        var created = ok(
+                admin,
+                "/api/branches",
+                new lk.dexlanka.erp.branches.BranchCommands.Branch(
+                        "MAHARAGAMA",
+                        "Maharagama shop",
+                        "SHOP",
+                        "52 High Level Road",
+                        "011 000 0050",
+                        Map.of("mon", new lk.dexlanka.erp.branches.BranchCommands.Hours("07:00", "20:00")),
+                        "MH",
+                        null));
+        String shop = str(created, "id");
+        String till = str(
+                ok(
+                        manager,
+                        "/api/pos/registers",
+                        new PosCommands.Register(
+                                "MH-CAKES",
+                                "Maharagama cakes",
+                                str(created, "stockWarehouseId"),
+                                "MH1",
+                                "80",
+                                "Header",
+                                "Footer",
+                                true,
+                                bd("10"),
+                                false,
+                                bd("500"),
+                                bd("10000"),
+                                true)),
+                "id");
+        ok(manager, BASE + "/settings", settings(slug, true, null, null, till));
+        var second = paid(submit(request(today.plusDays(4), "11:00")));
+        assertThat(second).containsEntry("status", "CONFIRMED");
+        assertThat(bookedBranch(second)).isEqualTo(shop);
+        assertThat(row(
+                        "SELECT register_id,warehouse_id FROM pos_pickup_orders WHERE tenant_id=? AND id=?",
+                        t.id(),
+                        second.get("pickup_id")))
+                .containsEntry("register_id", till)
+                .containsEntry("warehouse_id", created.get("stockWarehouseId"));
+        assertThat(bookedBranch(request(str(first, "id")))).isEqualTo(main);
     }
 
     @Test

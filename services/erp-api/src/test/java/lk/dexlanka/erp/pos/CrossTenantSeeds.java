@@ -3,6 +3,7 @@ package lk.dexlanka.erp.pos;
 import static lk.dexlanka.erp.platform.Store.str;
 
 import lk.dexlanka.erp.bakery.BakeryDemoSeed;
+import lk.dexlanka.erp.branches.BranchDemoSeed;
 import lk.dexlanka.erp.notifications.NotificationTestSupport;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
@@ -19,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * MB-1g test access: the Choice Of Collection sample workspace with everything its demo seeds add (V113 catalogue,
  * tills, sales, pickups and books; V119 photos; V124 notifications; V125 bake plan; V126 shop server; V127 payments;
- * V128 waste book), the
+ * V128 waste book; V132 second shop, branch order and transfer, wholesale customers), the
  * richest workspace the test database can hold, as the cross-tenant suite's target. Every seed is idempotent, and other
  * test classes share the same workspace.
  */
@@ -50,6 +51,7 @@ public final class CrossTenantSeeds {
                         status -> context.getBean(ShopServerDemoSeed.class).seedInto(tenant, "FRONT")));
         NotificationTestSupport.runDemoSeed(context);
         context.getBean(WasteDemoSeed.class).seed();
+        context.getBean(BranchDemoSeed.class).seed();
         return owner;
     }
 

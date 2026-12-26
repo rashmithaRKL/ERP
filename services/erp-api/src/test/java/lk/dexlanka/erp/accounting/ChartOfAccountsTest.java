@@ -73,6 +73,8 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         expectedAccounts.put("PAYMENT_PROVIDER_FEES", "EXPENSE");
         // V128: leftovers wasted at their lot cost.
         expectedAccounts.put("WASTE_EXPENSE", "EXPENSE");
+        // V132: branch transfer stock short or damaged on arrival, at its lot cost.
+        expectedAccounts.put("TRANSFER_LOSS", "EXPENSE");
         for (var e : expectedAccounts.entrySet()) {
             var a = account(e.getKey());
             assertThat(a.get("type")).as(e.getKey()).isEqualTo(e.getValue());
@@ -94,6 +96,8 @@ class ChartOfAccountsTest extends AccountingTestSupport {
         assertThat(account("BAD_DEBT_EXPENSE").get("parent_id"))
                 .isEqualTo(account("EXPENSES").get("id"));
         assertThat(account("WASTE_EXPENSE").get("parent_id"))
+                .isEqualTo(account("EXPENSES").get("id"));
+        assertThat(account("TRANSFER_LOSS").get("parent_id"))
                 .isEqualTo(account("EXPENSES").get("id"));
         assertThat(inventories.get("parent_id")).isEqualTo(account("ASSETS").get("id"));
         assertThat(inventories).containsEntry("postable", false).containsEntry("system", false);

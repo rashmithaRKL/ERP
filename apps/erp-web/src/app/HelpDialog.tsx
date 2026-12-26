@@ -269,6 +269,22 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           money lost by day, week or month, why and on which products, with a CSV export. A day of heavy waste
           never raises the bake plan as a sell-out.
         </p>
+        <p>
+          Branches (shops, planners, stores and finance): every shop and the central bakery is a branch with
+          its address, opening hours, receipt prefix, tills, stock and its own till prices. A workspace with
+          one shop sees no branch pickers. Each shop sends its order for tomorrow to the central bakery; a
+          submitted order counts on the central bake plan. A transfer leaves the sender when it is dispatched
+          and is in transit until the shop receives it; anything short or damaged needs a reason and is
+          written off at its cost. Print the dispatch note on the 80 mm printer or on A4. Performance shows
+          sales, margin, waste and transfer losses by branch.
+        </p>
+        <p>
+          Wholesale (sales, stores and finance): cafés and supermarkets get a price list with quantity breaks,
+          a credit limit and payment terms. An order over the limit is held until finance overrides it with a
+          reason. Standing orders (the same products on chosen weekdays) make each delivery day&apos;s order
+          at 2 pm the day before and count on the bake plan. The stores deliver under one delivery note;
+          finance invoices it and prints the customer&apos;s statement.
+        </p>
         <h3>What works offline</h3>
         <p>
           The till keeps selling when the internet or the server is down. While online it keeps an offline

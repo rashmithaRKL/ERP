@@ -38,7 +38,7 @@ Counts on 25 Dec 2026 (main at V129 plus V130).
 | `pos.ShopServerDemoSeed.heartbeat` | 1 min, demo only | the Choice Of Collection sample | `TenantScope.run` (`Demo shop server heartbeat`) | logged |
 | `edge.EdgeConfiguration.EdgeTicker.tick` | 10 s, shop-server mode only | none: `edge_*` tables of the installation (no workspace column) | none needed | logged; retried next tick |
 
-### Job handlers and outbox consumers (9, on 2 entry points)
+### Job handlers and outbox consumers (11, on 2 entry points)
 
 Every handler runs inside the job runner's `TenantScope.run(job.tenant_id, "JOB <kind>")`, so the job's workspace is
 the only one it can open; every outbox consumer is also a handler, so each event is delivered in the event's workspace
@@ -54,6 +54,7 @@ the only one it can open; every outbox consumer is also a handler, so each event
 | `notifications.NotificationOutboxConsumer` | outbox `NOTIFICATIONS` | event's workspace |
 | `notifications.NotificationShopServerConsumer` | outbox shop server alerts | event's workspace |
 | `waste.ExpiryWatch` | V128 `WASTE_EXPIRY_SCAN`, 07:00 Asia/Colombo | the job's workspace, all its companies (a system actor without a company) |
+| `wholesale.StandingOrderJob` | V132 `WHOLESALE_STANDING_ORDERS`, 14:00 Asia/Colombo (tomorrow's orders) | the job's workspace, one company at a time (a system actor in each company with active standing orders) |
 | `notifications.NotificationStockExpiryConsumer` | V128 outbox `STOCK_EXPIRING` to the owner | event's workspace |
 | `notifications.NotificationCakePortalConsumer` | V131 outbox `CAKE_REQUEST_*` (consumer `NOTIFICATIONS_CAKE_PORTAL`): the owner's new-request message and the customer's received, accepted, change-proposed and declined messages with the status link | event's workspace; the request is read by the event's reference in it |
 
@@ -65,7 +66,7 @@ the only one it can open; every outbox consumer is also a handler, so each event
 | `operations.Readiness` probe | none needed: `SELECT 1` and the Flyway history only |
 | `platform.DatabaseSessions` (V129 session store), Tomcat's background expiry | none needed: deletes expired `http_sessions` rows, a platform table |
 
-### Startup hooks (9, plus 48 demo seeds)
+### Startup hooks (9, plus 50 demo seeds)
 
 | Hook | Context |
 | --- | --- |

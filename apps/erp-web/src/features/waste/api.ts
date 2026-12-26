@@ -253,11 +253,11 @@ const get =
   ({ signal }: { signal: AbortSignal }) =>
     request<T>(url, undefined, undefined, { signal });
 
-export function useLeftovers(date: string, enabled = true) {
+export function useLeftovers(date: string, enabled = true, warehouseId = '') {
   return useQuery({
-    queryKey: [WASTE, 'leftovers', date],
+    queryKey: [WASTE, 'leftovers', date, ...(warehouseId ? [warehouseId] : [])],
     enabled,
-    queryFn: get<Leftovers>('/waste/leftovers' + qs({ date })),
+    queryFn: get<Leftovers>('/waste/leftovers' + qs({ date, warehouseId })),
   });
 }
 
@@ -277,10 +277,10 @@ export function useWasteSettings() {
   return useQuery({ queryKey: [WASTE, 'settings'], queryFn: get<WasteSettings>('/waste/settings') });
 }
 
-export function useReport(from: string, to: string, group: string) {
+export function useReport(from: string, to: string, group: string, warehouseId = '') {
   return useQuery({
-    queryKey: [WASTE, 'report', from, to, group],
-    queryFn: get<Report>('/waste/report' + qs({ from, to, group })),
+    queryKey: [WASTE, 'report', from, to, group, ...(warehouseId ? [warehouseId] : [])],
+    queryFn: get<Report>('/waste/report' + qs({ from, to, group, warehouseId })),
   });
 }
 

@@ -1,4 +1,4 @@
-import type { BakerySummary, Row, User, WasteSummary } from '../../lib/api';
+import type { BakerySummary, BranchesSummary, Row, User, WasteSummary } from '../../lib/api';
 import { fmt, num } from '../../lib/format';
 import { isStockedType } from '../products/itemMaster';
 import { canNavigate, pageModule } from '../subscription/modules';
@@ -50,6 +50,26 @@ export const BUSINESS_LINKS = [
 
 export function businessLinks(user: User) {
   return BUSINESS_LINKS.filter((link) => canNavigate(user, link));
+}
+
+/** V132: the active branches the overview filters by, or none in simple mode (one branch: no filter is shown). */
+export function branchChoices(branches: BranchesSummary | undefined) {
+  if (!branches || branches.simple) return [];
+  return branches.list.filter((b) => b.active);
+}
+
+/** V132: the overview's branch line: tomorrow's branch orders still to submit and the transfers on the road. */
+export function branchLine(branches: BranchesSummary | undefined) {
+  if (!branches || branches.simple) return null;
+  const drafts = num(branches.orders_tomorrow.find((o) => o.status === 'DRAFT')?.n);
+  const submitted = num(branches.orders_tomorrow.find((o) => o.status === 'SUBMITTED')?.n);
+  const transit = num(branches.in_transit);
+  if (!drafts && !submitted && !transit) return null;
+  const parts = [];
+  if (submitted) parts.push(`${fmt(submitted)} branch ${submitted === 1 ? 'order' : 'orders'} for tomorrow`);
+  if (drafts) parts.push(`${fmt(drafts)} still in draft`);
+  if (transit) parts.push(`${fmt(transit)} ${transit === 1 ? 'transfer' : 'transfers'} in transit`);
+  return { title: 'Branches', body: parts.join(' · '), tone: drafts || transit ? 'amber' : 'neutral' };
 }
 
 /** V125: the bake plan and margins pages the overview links to (their routes' roles). */

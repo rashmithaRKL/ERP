@@ -51,7 +51,15 @@ public final class AccountingCommands {
             @DecimalMin("0") @Digits(integer = 12, fraction = 2)
             BigDecimal credit,
 
-            @Size(max = 200) String memo) {}
+            @Size(max = 200) String memo,
+            // V132: optional dimensions of the line (a branch, department and cost centre of the session company).
+            @Size(max = 64) String branchId,
+            @Size(max = 64) String departmentId,
+            @Size(max = 64) String costCentreId) {
+        public Line(String account, BigDecimal debit, BigDecimal credit, String memo) {
+            this(account, debit, credit, memo, null, null, null);
+        }
+    }
 
     /**
      * A manual journal (create, or full replacement of a draft): the posting date (yyyy-MM-dd, the accounting date of

@@ -308,6 +308,29 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             Read.all("/api/waste/report?group=week"),
                             Read.all("/api/waste/records"),
                             Read.all("/api/waste/settings"))),
+            // V132: branches, branch orders and transfers, stock and performance by branch; finance reads dimensions.
+            new Page(
+                    "/branches",
+                    Set.of("ADMIN", "SALES", "PLANNER", "WAREHOUSE", "FINANCE"),
+                    f -> List.of(
+                            Read.all("/api/branches"),
+                            Read.all("/api/branches/stock"),
+                            Read.all("/api/branches/orders"),
+                            Read.all("/api/branches/demand?date=" + f.to()),
+                            Read.all("/api/branches/transfers"),
+                            Read.all("/api/branches/performance?from=" + f.from() + "&to=" + f.to()),
+                            Read.only("/api/branches/dimensions", "ADMIN", "FINANCE"))),
+            // V132: wholesale customers, price lists, standing orders and orders; the statement is the shop's and
+            // finance's.
+            new Page(
+                    "/wholesale",
+                    Set.of("ADMIN", "SALES", "WAREHOUSE", "FINANCE"),
+                    f -> List.of(
+                            Read.all("/api/wholesale"),
+                            Read.all("/api/wholesale/price-lists"),
+                            Read.all("/api/wholesale/customers"),
+                            Read.all("/api/wholesale/standing-orders"),
+                            Read.all("/api/wholesale/orders?date=" + f.to()))),
             new Page(
                     "/payables",
                     Set.of("ADMIN", "FINANCE", "PLANNER", "WAREHOUSE"),
@@ -409,6 +432,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/bake-plan",
                             "/margins",
                             "/waste",
+                            "/branches",
+                            "/wholesale",
                             "/payables",
                             "/workforce",
                             "/settings")),
@@ -438,6 +463,7 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/bake-plan",
                             "/margins",
                             "/waste",
+                            "/branches",
                             "/payables",
                             "/workforce",
                             "/settings")),
@@ -455,6 +481,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/traceability",
                             "/machines",
                             "/products",
+                            "/branches",
+                            "/wholesale",
                             "/payables",
                             "/workforce",
                             "/settings")),
@@ -501,6 +529,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/bake-plan",
                             "/margins",
                             "/waste",
+                            "/branches",
+                            "/wholesale",
                             "/workforce",
                             "/settings")),
             Map.entry(
@@ -551,6 +581,8 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                             "/pos",
                             "/margins",
                             "/waste",
+                            "/branches",
+                            "/wholesale",
                             "/payables",
                             "/workforce",
                             "/settings")),

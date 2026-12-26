@@ -475,8 +475,22 @@ public class Store {
                         new JournalLine(credit, BigDecimal.ZERO, money(amount), null)));
     }
 
-    /** V24: one line of a multi-line journal entry; exactly one of {@code debit} and {@code credit} is positive. */
-    public record JournalLine(String account, BigDecimal debit, BigDecimal credit, String memo) {}
+    /**
+     * V24: one line of a multi-line journal entry; exactly one of {@code debit} and {@code credit} is positive. V132: the
+     * branch, department and cost centre the line is for (optional dimensions, null = none).
+     */
+    public record JournalLine(
+            String account,
+            BigDecimal debit,
+            BigDecimal credit,
+            String memo,
+            String branchId,
+            String departmentId,
+            String costCentreId) {
+        public JournalLine(String account, BigDecimal debit, BigDecimal credit, String memo) {
+            this(account, debit, credit, memo, null, null, null);
+        }
+    }
 
     /**
      * V24: posts a balanced multi-line entry dated {@code postingDate} and returns its id. {@code source} is {@link
@@ -525,7 +539,7 @@ public class Store {
         var values = new ArrayList<String>();
         var args = new ArrayList<Object>();
         for (var l : lines) {
-            values.add("(?,?,?,?,?,?,?)");
+            values.add("(?,?,?,?,?,?,?,?,?,?)");
             args.add(id());
             args.add(a.tenant());
             args.add(entry);
@@ -533,9 +547,12 @@ public class Store {
             args.add(money(l.debit() == null ? BigDecimal.ZERO : l.debit()));
             args.add(money(l.credit() == null ? BigDecimal.ZERO : l.credit()));
             args.add(l.memo() == null || l.memo().isBlank() ? null : l.memo().strip());
+            args.add(l.branchId());
+            args.add(l.departmentId());
+            args.add(l.costCentreId());
         }
         db.update(
-                "INSERT INTO journal_lines(id,tenant_id,entry_id,account,debit,credit,memo) VALUES "
+                "INSERT INTO journal_lines(id,tenant_id,entry_id,account,debit,credit,memo,branch_id,department_id,cost_centre_id) VALUES "
                         + String.join(",", values),
                 args.toArray());
         return entry;

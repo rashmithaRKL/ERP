@@ -442,8 +442,9 @@ class PosController {
             Authentication a,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
-            @RequestParam(required = false) String registerId) {
-        return query.report(Actor.of(a), from, to, registerId);
+            @RequestParam(required = false) String registerId,
+            @RequestParam(required = false) String branchId) {
+        return query.report(Actor.of(a), from, to, registerId, branchId);
     }
 
     @GetMapping("/export/report")

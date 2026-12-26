@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import lk.dexlanka.erp.branches.BranchDirectory;
 import lk.dexlanka.erp.catalog.UnitService;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
@@ -30,12 +31,14 @@ public class PosSetupService {
     private final PosAccess access;
     private final WarehouseScope scope;
     private final UnitService units;
+    private final BranchDirectory branches;
 
-    PosSetupService(Store s, PosAccess access, WarehouseScope scope, UnitService units) {
+    PosSetupService(Store s, PosAccess access, WarehouseScope scope, UnitService units, BranchDirectory branches) {
         this.s = s;
         this.access = access;
         this.scope = scope;
         this.units = units;
+        this.branches = branches;
     }
 
     private static boolean blank(String v) {
@@ -72,6 +75,13 @@ public class PosSetupService {
         a.allow(PosAccess.MANAGERS);
         return s.once(a, key, "pos-register", c, () -> {
             warehouse(a, c.warehouseId());
+            // V132: a branch with its own receipt prefix numbers the receipts of its registers under it.
+            var branch = branches.ofWarehouse(a.tenant(), c.warehouseId());
+            if (branch != null && branch.get("receipt_prefix") != null)
+                require(
+                        c.receiptPrefix().startsWith(str(branch, "receipt_prefix")),
+                        "Registers of " + branch.get("name") + " use receipt prefixes starting with "
+                                + branch.get("receipt_prefix"));
             require(
                     s.list("SELECT 1 FROM pos_registers WHERE tenant_id=? AND code=?", a.tenant(), c.code())
                             .isEmpty(),
@@ -393,6 +403,11 @@ public class PosSetupService {
                 label = c.chargeCode();
             }
             if (!blank(c.registerId())) access.register(a, c.registerId(), false);
+            // V132: a branch price is for every till of the branch; a register price already names one till.
+            if (!blank(c.branchId())) {
+                require(blank(c.registerId()), "A price is for one register or one branch, not both");
+                require(branches.byId(a.tenant(), c.branchId()) != null, "Branch not found");
+            }
             if (!blank(c.taxCodeId()))
                 s.one("SELECT id FROM tax_codes WHERE tenant_id=? AND id=?", a.tenant(), c.taxCodeId());
             boolean open = Boolean.TRUE.equals(c.openPrice());
@@ -414,8 +429,8 @@ public class PosSetupService {
             s.db().update(
                             """
                             INSERT INTO pos_price_entries(id,tenant_id,kind,item_id,unit,charge_code,name,register_id,price,open_price,
-                                min_price,max_price,tax_code_id,income_account,effective_from,effective_to,created_by,updated_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                min_price,max_price,tax_code_id,income_account,effective_from,effective_to,created_by,updated_by,branch_id)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             id,
                             a.tenant(),
                             c.kind(),
@@ -433,7 +448,8 @@ public class PosSetupService {
                             from,
                             to,
                             a.id(),
-                            a.id());
+                            a.id(),
+                            blank(c.branchId()) ? null : c.branchId());
             s.audit(
                     a,
                     "POS_PRICE_SAVED",

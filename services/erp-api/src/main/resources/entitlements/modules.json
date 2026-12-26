@@ -42,7 +42,7 @@
     {
       "code": "INVENTORY",
       "label": "Inventory",
-      "description": "Stock on hand by lot, the stock ledger, adjustments with approval, cycle counts (stocktakes), stock valuation and the release of quarantined lots (inspections of purchase receipts, opening stock and returns). Bakeries: the daily bake plan, recipes and recipe margins with alerts. Food shops: leftovers and waste at cost, markdown rules at the till, expiry alerts and the waste report.",
+      "description": "Stock on hand by lot, the stock ledger, adjustments with approval, cycle counts (stocktakes), stock valuation and the release of quarantined lots (inspections of purchase receipts, opening stock and returns). Bakeries: the daily bake plan, recipes and recipe margins with alerts. Food shops: leftovers and waste at cost, markdown rules at the till, expiry alerts and the waste report. Branches: shops under a company with their own tills, receipt prefixes and prices, stock by branch, daily branch orders to the central bakery, branch transfers at cost (in transit, received short or damaged with reasons), and sales, margin and waste by branch.",
       "group": "Stock",
       "core": false,
       "requires": [],
@@ -51,12 +51,14 @@
         "/quality",
         "/bake-plan",
         "/margins",
-        "/waste"
+        "/waste",
+        "/branches"
       ],
       "api": [
         "/api/inventory/**",
         "/api/bakery/**",
         "/api/waste/**",
+        "/api/branches/**",
         "/api/serials/**",
         "/api/items/*/movements",
         "/api/quality/inspections/**",
@@ -72,7 +74,8 @@
         "serials",
         "replenishment",
         "bakery",
-        "waste"
+        "waste",
+        "branches"
       ]
     },
     {
@@ -355,24 +358,27 @@
     {
       "code": "POS",
       "label": "Point of sale",
-      "description": "Counter sales at registers: price book and quick keys, till sessions with blind close and over/short, split tenders, on-account and store-credit sales, returns, post-voids, supervisor overrides, printed receipts and sales reports. Bakeries: the online cake order page with deposits.",
+      "description": "Counter sales at registers: price book and quick keys, till sessions with blind close and over/short, split tenders, on-account and store-credit sales, returns, post-voids, supervisor overrides, printed receipts and sales reports. Wholesale: price lists with quantity breaks, wholesale customers with credit limits and terms, standing daily orders, delivery notes, invoices and statements. Bakeries: the online cake order page with deposits.",
       "group": "Sales & POS",
       "core": false,
       "requires": [
         "INVENTORY"
       ],
       "pages": [
-        "/pos"
+        "/pos",
+        "/wholesale"
       ],
       "api": [
-        "/api/pos/**"
+        "/api/pos/**",
+        "/api/wholesale/**"
       ],
       "except": [],
       "state": [
         "pos",
         "pos_transfers",
         "shop_servers",
-        "cake_portal"
+        "cake_portal",
+        "wholesale"
       ]
     }
   ]

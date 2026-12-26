@@ -121,7 +121,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (280)
+## Tenant-owned tables (294)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -151,6 +151,12 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `bank_statement_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | yes | financial | V80 | Personal: counterparty names in bank descriptions. |
 | `bom_lines` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | workspace | V1 |  |
 | `boms` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | workspace | V1 |  |
+| `branch_order_lines` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (MB-28c, company of its order). |
+| `branch_orders` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (MB-28c). A shop's daily order to its central bakery for one delivery day (one open order per branch and day); submitted orders feed the central's bake plan. |
+| `branch_transfer_lines` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V132 | Company-owned (MB-28c, company of its transfer). Sent, received, short and damaged quantities with the reason for a loss. |
+| `branch_transfer_lots` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V132 | Company-owned (MB-28c, company of its line). The source, in-transit and received lot of each quantity sent (traceability across branches). |
+| `branch_transfers` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V132 | Company-owned (MB-28c). Stock moved between branches at cost: dispatched into the receiver's in-transit warehouse, received with short and damaged quantities written off (Dr TRANSFER_LOSS). |
+| `branches` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (MB-28b). A shop or outlet of a company at one site (one branch per site; the site trigger adds it): address, opening hours, receipt prefix, stock and in-transit warehouses, the central bakery that supplies it; one default per workspace (simple mode while there is one). |
 | `cake_portal_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V131 | The timeline of an online cake request (submitted, accepted, change proposed and answered, declined, pay link, transfer reported, confirmed), append-only; the customer's status page shows it. |
 | `cake_portal_photos` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | workspace | V131 | Up to three reference photos per online cake request (JPEG, PNG or WebP, at most 300 KB each), in the database like the V119 product photos. A customer's photo can show people. |
 | `cake_portal_products` | tenant-owned | reference | `tenant_id` | enforced | truncate, undeletable | no | workspace | V131 | The cakes orderable online and their price list (sizes with a base price; shapes, flavours, fillings and icings with extras); switched off, never deleted. |
@@ -161,6 +167,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `capas` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V12 |  |
 | `companies` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | workspace | V121 | MB-28a legal companies inside a workspace; the primary company (`id = tenant_id`) is created by the `a0_tenant_primary_company` trigger on `tenants` (which runs in the new workspace's context) and holds every row from before V121. Never deleted, deactivated instead. A permission scope, not an RLS boundary: the policy is the plain section 5 one on `tenant_id`. |
 | `company_memberships` | tenant-owned | security | `tenant_id` | enforced | guarded | no | workspace | V121 | MB-28a user x company with the role held there; the home-company row mirrors `users.role` (triggers on `users`). Read by `SessionGuard` on every request inside the request's tenant context, like `users`. |
+| `cost_centres` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (MB-28b). Optional dimension that journal lines can carry, optionally of one branch and department. |
 | `costing_work_center_rates` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V81 |  |
 | `customer_credit_note_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V26 |  |
 | `customer_credit_notes` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V26 |  |
@@ -173,6 +180,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `customer_write_offs` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V46 |  |
 | `defect_codes` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V12 |  |
 | `deliveries` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
+| `departments` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (MB-28b). Optional dimension that journal lines can carry, optionally of one branch. |
 | `document_snapshot_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V100 |  |
 | `document_snapshots` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | yes | financial | V100 | Personal: party name, e-mail, phone, billing address, tax id (posted, immutable). Legal copy of the posted document; kept with the financial records. |
 | `downtime_events` | tenant-owned | business | `tenant_id` | enforced | guarded | no | workspace | V11 |  |
@@ -311,6 +319,8 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `pos_sessions` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V84 |  |
 | `pos_transfer_settings` | tenant-owned | reference | `tenant_id` | enforced | truncate, guarded | no | workspace | V118 | Turned off, never deleted. |
 | `pos_void_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V84 |  |
+| `price_list_lines` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V132 | One unit price per product and quantity break (from `min_quantity` on). |
+| `price_lists` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V132 | Workspace-level like the price book. A wholesale price list. |
 | `production_actuals` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
 | `purchase_order_lines` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V6 |  |
 | `purchase_orders` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V1 |  |
@@ -360,6 +370,8 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `skills` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `standard_cost_lines` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V81 |  |
 | `standard_cost_versions` | tenant-owned | reference | `tenant_id` | enforced | guarded | no | financial | V81 |  |
+| `standing_order_lines` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (company of its standing order). |
+| `standing_orders` | tenant-owned | business | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned. A wholesale customer's repeating order on chosen weekdays; the 14:00 job makes tomorrow's orders. |
 | `stock_adjustment_lines` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V5 |  |
 | `stock_adjustments` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | financial | V5 |  |
 | `stock_balances` | tenant-owned | business | `tenant_id` | enforced | truncate | no | financial | V1 |  |
@@ -399,6 +411,8 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `waste_record_lines` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V128 | Company-owned (MB-28a, company of its record). WASTE (stock out at lot cost, with a reason), MARKDOWN (carried over at a day-old rule's percentage) or KEEP (still good, one more day); a lot is carried over once. |
 | `waste_records` | tenant-owned | history | `tenant_id` | enforced | — | no | financial | V128 | Company-owned (MB-28a). A day's leftovers at a shop (stock and journal posted: Dr WASTE_EXPENSE / Cr inventory) or an IMPORTED paper waste book (no postings), with its totals. |
 | `waste_settings` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V128 | One row per workspace (absent = defaults): the shop warehouse, expiry alert days, heavy-waste share for the bake plan forecast, markdown hint time and margin. |
+| `wholesale_customers` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V132 | Company-owned (MB-28b). A customer sold to wholesale: its price list and supplying branch (credit limit and terms stay on the partner). |
+| `wholesale_orders` | tenant-owned | business | `tenant_id` | enforced | — | no | financial | V132 | Company-owned (company of its sales order). A wholesale sales order's delivery day, branch, credit hold and manager override, delivery note and invoice. |
 | `wht_certificates` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | yes | financial | V41 | Personal: supplier name and tax id. |
 | `work_center_calendars` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `workforce_settings` | tenant-owned | reference | `tenant_id` | enforced | — | no | hr | V82 |  |

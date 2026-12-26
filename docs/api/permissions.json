@@ -4,12 +4,12 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 896,
-    "permissions": 667,
-    "read": 68,
-    "action": 477,
-    "state": 52,
-    "page": 29,
+    "endpoints": 940,
+    "permissions": 701,
+    "read": 71,
+    "action": 504,
+    "state": 54,
+    "page": 31,
     "field": 4,
     "approval": 7,
     "platform": 30
@@ -4255,6 +4255,238 @@
       "roles": [ "ADMIN", "SALES" ]
     } ]
   }, {
+    "id": "branches.dimensions.read",
+    "kind": "read",
+    "description": "Branches → Departments and cost centres (V132)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/branches/dimensions]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/branches/dimensions",
+      "handler": "BranchController#dimensions",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#dimensions",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "branches.read",
+    "kind": "read",
+    "description": "Branches (V132)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/branches/**]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/branches",
+      "handler": "BranchController#list",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#branches",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/demand",
+      "handler": "BranchController#demand",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#demand",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/orders",
+      "handler": "BranchController#orders",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#orders",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/orders/{id}",
+      "handler": "BranchController#order",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#order",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ],
+      "roleLogic": [ "BranchQuery#order" ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/performance",
+      "handler": "BranchController#performance",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#performance",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/stock",
+      "handler": "BranchController#stock",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#stock",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/transfers",
+      "handler": "BranchController#transfers",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#transfers",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/transfers/{id}",
+      "handler": "BranchController#transfer",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#transfer",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ],
+      "roleLogic": [ "BranchQuery#transfer" ]
+    }, {
+      "method": "GET",
+      "path": "/api/branches/{id}",
+      "handler": "BranchController#branch",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchQuery#branch",
+        "roles": [ "FINANCE", "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.read",
+    "kind": "read",
+    "description": "Wholesale (V132)",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "WAREHOUSE", "SALES", "FINANCE" ],
+    "source": "ReadAccess.RULES [/api/wholesale/**]",
+    "fieldClasses": [ "SALES_PRICE" ],
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/wholesale",
+      "handler": "WholesaleController#overview",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleQuery#overview",
+        "roles": [ "FINANCE", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/wholesale/customers",
+      "handler": "WholesaleController#customers",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleQuery#customers",
+        "roles": [ "FINANCE", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/wholesale/customers/{id}/statement",
+      "handler": "WholesaleController#statement",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleQuery#statement",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(\"SALES\", \"FINANCE\")"
+      } ],
+      "roles": [ "ADMIN", "SALES", "FINANCE" ]
+    }, {
+      "method": "GET",
+      "path": "/api/wholesale/orders",
+      "handler": "WholesaleController#orders",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleQuery#orders",
+        "roles": [ "FINANCE", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/wholesale/orders/{id}",
+      "handler": "WholesaleController#orderDetail",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleQuery#order",
+        "roles": [ "FINANCE", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/wholesale/price-lists",
+      "handler": "WholesaleController#priceLists",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleQuery#priceLists",
+        "roles": [ "FINANCE", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    }, {
+      "method": "GET",
+      "path": "/api/wholesale/standing-orders",
+      "handler": "WholesaleController#standingOrders",
+      "module": "POS",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleQuery#standingOrders",
+        "roles": [ "FINANCE", "SALES", "WAREHOUSE" ],
+        "detail": "allow(READERS)"
+      } ]
+    } ]
+  }, {
     "id": "workforce.timesheets.read",
     "kind": "read",
     "description": "Workforce → Timesheets (supervisors)",
@@ -6944,6 +7176,319 @@
         "at": "BomService#updateDraft",
         "roles": [ "PLANNER" ],
         "detail": "allow(\"PLANNER\")"
+      } ]
+    } ]
+  }, {
+    "id": "branches.cost_centres.create",
+    "kind": "action",
+    "description": "POST /api/branches/cost-centres",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/cost-centres",
+      "handler": "BranchController#createCostCentre",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchService#createDimension",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "branches.cost_centres.update",
+    "kind": "action",
+    "description": "POST /api/branches/cost-centres/{id}",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/cost-centres/{id}",
+      "handler": "BranchController#updateCostCentre",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchService#updateDimension",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "branches.create",
+    "kind": "action",
+    "description": "POST /api/branches",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches",
+      "handler": "BranchController#create",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "BranchService#create",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "branches.departments.create",
+    "kind": "action",
+    "description": "POST /api/branches/departments",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/departments",
+      "handler": "BranchController#createDepartment",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchService#createDimension",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "branches.departments.update",
+    "kind": "action",
+    "description": "POST /api/branches/departments/{id}",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/departments/{id}",
+      "handler": "BranchController#updateDepartment",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchService#updateDimension",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "branches.orders.cancel",
+    "kind": "action",
+    "description": "POST /api/branches/orders/{id}/cancel",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/orders/{id}/cancel",
+      "handler": "BranchController#cancelOrder",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchOrderService#cancel",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.orders.create",
+    "kind": "action",
+    "description": "POST /api/branches/orders",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/orders",
+      "handler": "BranchController#createOrder",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchOrderService#create",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.orders.submit",
+    "kind": "action",
+    "description": "POST /api/branches/orders/{id}/submit",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/orders/{id}/submit",
+      "handler": "BranchController#submit",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchOrderService#submit",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.orders.update",
+    "kind": "action",
+    "description": "POST /api/branches/orders/{id}",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/orders/{id}",
+      "handler": "BranchController#updateOrder",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchOrderService#update",
+        "roles": [ "PLANNER", "SALES" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.prices.create",
+    "kind": "action",
+    "description": "POST /api/branches/{id}/prices",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/{id}/prices",
+      "handler": "BranchController#price",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchService#price",
+        "roles": [ "SALES" ],
+        "detail": "allow(\"SALES\")"
+      } ]
+    } ]
+  }, {
+    "id": "branches.transfers.cancel",
+    "kind": "action",
+    "description": "POST /api/branches/transfers/{id}/cancel",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/transfers/{id}/cancel",
+      "handler": "BranchController#cancelTransfer",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchTransferService#cancel",
+        "roles": [ "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.transfers.create",
+    "kind": "action",
+    "description": "POST /api/branches/transfers",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/transfers",
+      "handler": "BranchController#createTransfer",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchTransferService#create",
+        "roles": [ "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.transfers.dispatch",
+    "kind": "action",
+    "description": "POST /api/branches/transfers/{id}/dispatch",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/transfers/{id}/dispatch",
+      "handler": "BranchController#dispatch",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchTransferService#dispatch",
+        "roles": [ "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.transfers.receive",
+    "kind": "action",
+    "description": "POST /api/branches/transfers/{id}/receive",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/transfers/{id}/receive",
+      "handler": "BranchController#receive",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "BranchTransferService#receive",
+        "roles": [ "PLANNER", "SALES", "WAREHOUSE" ],
+        "detail": "allow(ROLES)"
+      } ]
+    } ]
+  }, {
+    "id": "branches.update",
+    "kind": "action",
+    "description": "POST /api/branches/{id}",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/branches/{id}",
+      "handler": "BranchController#update",
+      "module": "INVENTORY",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "BranchService#update",
+        "detail": "allow()"
       } ]
     } ]
   }, {
@@ -13854,6 +14399,259 @@
       } ]
     } ]
   }, {
+    "id": "wholesale.customers.create",
+    "kind": "action",
+    "description": "POST /api/wholesale/customers",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/customers",
+      "handler": "WholesaleController#saveCustomer",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#saveCustomer",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(\"SALES\", \"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.orders.cancel",
+    "kind": "action",
+    "description": "POST /api/wholesale/orders/{id}/cancel",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/orders/{id}/cancel",
+      "handler": "WholesaleController#cancel",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#cancel",
+        "roles": [ "SALES" ],
+        "detail": "allow(SELLERS)"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.orders.confirm",
+    "kind": "action",
+    "description": "POST /api/wholesale/orders/{id}/confirm",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/orders/{id}/confirm",
+      "handler": "WholesaleController#confirm",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#confirm",
+        "roles": [ "SALES" ],
+        "detail": "allow(SELLERS)"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.orders.create",
+    "kind": "action",
+    "description": "POST /api/wholesale/orders",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/orders",
+      "handler": "WholesaleController#order",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#order",
+        "roles": [ "SALES" ],
+        "detail": "allow(SELLERS)"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.orders.deliver.create",
+    "kind": "action",
+    "description": "POST /api/wholesale/orders/{id}/deliver",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "WAREHOUSE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/orders/{id}/deliver",
+      "handler": "WholesaleController#deliver",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "WAREHOUSE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#deliver",
+        "roles": [ "WAREHOUSE" ],
+        "detail": "allow(\"WAREHOUSE\")"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.orders.invoice.create",
+    "kind": "action",
+    "description": "POST /api/wholesale/orders/{id}/invoice",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/orders/{id}/invoice",
+      "handler": "WholesaleController#invoice",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#invoice",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.orders.override",
+    "kind": "action",
+    "description": "POST /api/wholesale/orders/{id}/override",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/orders/{id}/override",
+      "handler": "WholesaleController#override",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#override",
+        "roles": [ "FINANCE" ],
+        "detail": "allow(\"FINANCE\")"
+      } ],
+      "roleLogic": [ "WholesaleService#override" ]
+    } ]
+  }, {
+    "id": "wholesale.price_lists.create",
+    "kind": "action",
+    "description": "POST /api/wholesale/price-lists",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/price-lists",
+      "handler": "WholesaleController#createPriceList",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#createPriceList",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(\"SALES\", \"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.price_lists.update",
+    "kind": "action",
+    "description": "POST /api/wholesale/price-lists/{id}",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES", "FINANCE" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/price-lists/{id}",
+      "handler": "WholesaleController#updatePriceList",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES", "FINANCE" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#updatePriceList",
+        "roles": [ "FINANCE", "SALES" ],
+        "detail": "allow(\"SALES\", \"FINANCE\")"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.standing_orders.create",
+    "kind": "action",
+    "description": "POST /api/wholesale/standing-orders",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/standing-orders",
+      "handler": "WholesaleController#createStandingOrder",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#createStandingOrder",
+        "roles": [ "SALES" ],
+        "detail": "allow(SELLERS)"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.standing_orders.run.create",
+    "kind": "action",
+    "description": "POST /api/wholesale/standing-orders/run",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/standing-orders/run",
+      "handler": "WholesaleController#run",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#run",
+        "roles": [ "SALES" ],
+        "detail": "allow(SELLERS)"
+      } ]
+    } ]
+  }, {
+    "id": "wholesale.standing_orders.update",
+    "kind": "action",
+    "description": "POST /api/wholesale/standing-orders/{id}",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "SALES" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/wholesale/standing-orders/{id}",
+      "handler": "WholesaleController#updateStandingOrder",
+      "module": "POS",
+      "access": "workspace",
+      "roles": [ "ADMIN", "SALES" ],
+      "checks": [ {
+        "kind": "roles",
+        "at": "WholesaleService#updateStandingOrder",
+        "roles": [ "SALES" ],
+        "detail": "allow(SELLERS)"
+      } ]
+    } ]
+  }, {
     "id": "workforce.attendance.clock_in",
     "kind": "action",
     "description": "POST /api/workforce/attendance/clock-in",
@@ -14420,6 +15218,14 @@
     "hiddenAs": "empty list",
     "stateKey": "boms"
   }, {
+    "id": "state.branches.read",
+    "kind": "state",
+    "description": "/api/state section branches",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "branches"
+  }, {
     "id": "state.cake_portal.read",
     "kind": "state",
     "description": "/api/state section cake_portal",
@@ -14759,6 +15565,14 @@
     "source": "ReadAccess.STATE",
     "stateKey": "waste"
   }, {
+    "id": "state.wholesale.read",
+    "kind": "state",
+    "description": "/api/state section wholesale",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "WAREHOUSE", "SALES", "FINANCE" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "wholesale"
+  }, {
     "id": "state.workforce.read",
     "kind": "state",
     "description": "/api/state section workforce",
@@ -15027,6 +15841,22 @@
     "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
     "path": "/waste"
   }, {
+    "id": "page.branches.open",
+    "kind": "page",
+    "description": "Open Branches (/branches)",
+    "modules": [ "INVENTORY" ],
+    "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "SALES", "FINANCE" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/branches"
+  }, {
+    "id": "page.wholesale.open",
+    "kind": "page",
+    "description": "Open Wholesale (/wholesale)",
+    "modules": [ "POS" ],
+    "roles": [ "ADMIN", "WAREHOUSE", "SALES", "FINANCE" ],
+    "source": "apps/erp-web/src/app/routes.tsx (navigation), ReadAccess.PAGES (server)",
+    "path": "/wholesale"
+  }, {
     "id": "page.payables.open",
     "kind": "page",
     "description": "Open Payables (/payables)",
@@ -15058,7 +15888,7 @@
     "roles": [ "ADMIN", "PLANNER", "FINANCE" ],
     "source": "FieldAccess.ROLES",
     "fieldClass": "COST",
-    "fields": [ "attended_cost", "conversion_cost", "cost_amount", "estimated_cost", "finished_cost", "hourly_rate", "idle_cost", "input_value", "labourRate", "labour_cost", "labour_rate", "machine_cost", "margin_amount", "material_cost", "output_value", "parts_cost", "postProductionScrapValue", "productive_cost", "reworkCost", "reworkInputValue", "scrapValue", "scrap_cost", "singleLevelCost", "total_cost", "wip_cost" ],
+    "fields": [ "attended_cost", "branch_cogs", "branch_margin", "branch_margin_pct", "conversion_cost", "cost_amount", "estimated_cost", "finished_cost", "hourly_rate", "idle_cost", "input_value", "labourRate", "labour_cost", "labour_rate", "machine_cost", "margin_amount", "material_cost", "output_value", "parts_cost", "postProductionScrapValue", "productive_cost", "reworkCost", "reworkInputValue", "scrapValue", "scrap_cost", "singleLevelCost", "total_cost", "wip_cost" ],
     "scopedFields": [ "/api/costing/** *.actual", "/api/costing/** *.actual_cost", "/api/costing/** *.actual_price", "/api/costing/** *.actual_unit_cost", "/api/costing/** *.amount", "/api/costing/** *.average_cost", "/api/costing/** *.by_type", "/api/costing/** *.cost_per_unit", "/api/costing/** *.item_standard_cost", "/api/costing/** *.last_purchase_price", "/api/costing/** *.lot_size_variance", "/api/costing/** *.overhead_cost", "/api/costing/** *.overhead_efficiency", "/api/costing/** *.overhead_per_hour", "/api/costing/** *.overhead_per_unit", "/api/costing/** *.overhead_rate", "/api/costing/** *.overhead_spending", "/api/costing/** *.price", "/api/costing/** *.rate", "/api/costing/** *.rate_variance", "/api/costing/** *.run_efficiency", "/api/costing/** *.setup_efficiency", "/api/costing/** *.standard", "/api/costing/** *.standard_price", "/api/costing/** *.standard_rate", "/api/costing/** *.standard_unit_cost", "/api/costing/** *.substitution_variance", "/api/costing/** *.unexplained", "/api/costing/** *.usage_variance", "/api/costing/** *.variance", "/api/costing/** *.yield_variance", "/api/maintenance/work-orders/* labour.cost", "/api/maintenance/work-orders/* labour.rate", "/api/performance/** postProduction.value", "/api/state unfavourable.variance" ]
   }, {
     "id": "field.stock_value.view",
@@ -15068,7 +15898,7 @@
     "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "FINANCE" ],
     "source": "FieldAccess.ROLES",
     "fieldClass": "STOCK_VALUE",
-    "fields": [ "gross_value", "lot_unit_cost", "net_value", "quarantine_value", "rejected_value", "released_value", "reserved_value", "standard_cost", "stock_value", "total_value", "unitCost", "unit_cost", "value_amount", "value_decrease", "value_delta", "value_increase", "variance_value" ]
+    "fields": [ "dispatched_value", "gross_value", "loss_value", "lot_unit_cost", "net_value", "quarantine_value", "received_value", "rejected_value", "released_value", "reserved_value", "standard_cost", "stock_value", "total_value", "unitCost", "unit_cost", "value_amount", "value_decrease", "value_delta", "value_increase", "variance_value" ]
   }, {
     "id": "field.purchase_price.view",
     "kind": "field",
@@ -15088,7 +15918,7 @@
     "source": "FieldAccess.ROLES",
     "fieldClass": "SALES_PRICE",
     "fields": [ "base_unit_price", "credit_amount", "credit_limit", "discount_total", "entered_unit_price", "line_total", "revenue_amount", "subtotal", "unit_price" ],
-    "scopedFields": [ "/api/sales/orders/* credit.exposure", "/api/sales/orders/* credit.limit", "/api/sales/orders/* credit.open_orders", "/api/sales/orders/* credit.receivables", "/api/sales/orders/* overrides.exposure" ]
+    "scopedFields": [ "/api/sales/orders/* credit.exposure", "/api/sales/orders/* credit.limit", "/api/sales/orders/* credit.open_orders", "/api/sales/orders/* credit.receivables", "/api/sales/orders/* overrides.exposure", "/api/wholesale/** credit.exposure", "/api/wholesale/** credit.limit", "/api/wholesale/** credit.open_orders", "/api/wholesale/** credit.receivables" ]
   }, {
     "id": "approval.manufacturing_order.approve",
     "kind": "approval",
@@ -15744,6 +16574,9 @@
     }, {
       "path": "/api/waste/suggestions",
       "roles": [ "ADMIN", "SALES" ]
+    }, {
+      "path": "/api/wholesale/customers/{id}/statement",
+      "roles": [ "ADMIN", "SALES", "FINANCE" ]
     } ],
     "pageMismatches": [ ]
   }

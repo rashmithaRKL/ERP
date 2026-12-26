@@ -21,7 +21,9 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Store,
   Trash2,
+  Truck,
   TrendingUp,
   UsersRound,
   Workflow,
@@ -67,6 +69,8 @@ const CostingPage = lazyPage(() => import('../pages/CostingPage'));
 const BakePlanPage = lazyPage(() => import('../pages/BakePlanPage'));
 const MarginsPage = lazyPage(() => import('../pages/MarginsPage'));
 const WastePage = lazyPage(() => import('../pages/WastePage'));
+const BranchesPage = lazyPage(() => import('../pages/BranchesPage'));
+const WholesalePage = lazyPage(() => import('../pages/WholesalePage'));
 const RoutingsPage = lazyPage(() => import('../pages/RoutingsPage'));
 const SalesPage = lazyPage(() => import('../pages/SalesPage'));
 const SchedulePage = lazyPage(() => import('../pages/SchedulePage'));
@@ -514,6 +518,30 @@ const tenantRoutes: PageRoute[] = [
     page: WastePage,
     description:
       "The day's leftovers wasted, marked down or kept, markdown rules at the till, stock near its expiry and the money lost to waste.",
+    exportRows: null,
+  },
+  {
+    path: '/branches',
+    label: 'Branches',
+    icon: Store,
+    // V132: shops and the central bakery, branch orders, transfers in transit, stock and sales by branch.
+    roles: ['ADMIN', 'SALES', 'PLANNER', 'WAREHOUSE', 'FINANCE'],
+    group: 'BUSINESS',
+    page: BranchesPage,
+    description:
+      "Every shop and the central bakery: tomorrow's branch orders, transfers in transit and received, stock and sales, margin and waste by branch.",
+    exportRows: null,
+  },
+  {
+    path: '/wholesale',
+    label: 'Wholesale',
+    icon: Truck,
+    // V132: trade customers with price lists and credit limits, standing orders, delivery notes and invoices.
+    roles: ['ADMIN', 'SALES', 'WAREHOUSE', 'FINANCE'],
+    group: 'BUSINESS',
+    page: WholesalePage,
+    description:
+      'Cafés and supermarkets on price lists and credit terms: standing daily orders, deliveries with their notes, invoices and statements.',
     exportRows: null,
   },
   {

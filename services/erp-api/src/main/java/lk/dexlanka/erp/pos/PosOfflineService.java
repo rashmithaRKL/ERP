@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lk.dexlanka.erp.branches.BranchDirectory;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.serials.SerialFormat;
@@ -73,6 +74,7 @@ public class PosOfflineService {
     private final ObjectMapper json;
     private final TransactionTemplate nested;
     private final Markdowns markdowns;
+    private final BranchDirectory branches;
 
     PosOfflineService(
             Store s,
@@ -80,9 +82,11 @@ public class PosOfflineService {
             PosSaleService sales,
             ObjectMapper json,
             PlatformTransactionManager transactions,
-            Markdowns markdowns) {
+            Markdowns markdowns,
+            BranchDirectory branches) {
         this.s = s;
         this.markdowns = markdowns;
+        this.branches = branches;
         this.access = access;
         this.sales = sales;
         this.json = json;
@@ -152,6 +156,8 @@ public class PosOfflineService {
                 "header_text",
                 "footer_text")) reg.put(k, register.get(k));
         content.put("register", reg);
+        // V132: the branch the till sells for (its receipt header and opening hours), null without one.
+        content.put("branch", branches.brief(t, warehouse));
         content.put("session", session);
         content.put("business_date", date.toString());
         content.put(
@@ -174,9 +180,10 @@ public class PosOfflineService {
                 LEFT JOIN item_categories cat ON cat.tenant_id=i.tenant_id AND cat.id=i.category_id
                 WHERE e.tenant_id=? AND e.active AND e.effective_from<=? AND (e.effective_to IS NULL OR e.effective_to>=?)
                   AND (e.register_id=? OR e.register_id IS NULL)
+                  AND (e.branch_id IS NULL OR e.branch_id=branch_of_warehouse(e.tenant_id,?))
                   AND (i.id IS NULL OR (i.active AND i.sold_at_pos AND i.lifecycle_status<>'BLOCKED'))
                 ORDER BY e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''),(e.register_id IS NULL),
-                         e.effective_from DESC,e.created_at DESC,e.id
+                         (e.branch_id IS NULL),e.effective_from DESC,e.created_at DESC,e.id
                 LIMIT ?""",
                 warehouse,
                 date,
@@ -186,6 +193,7 @@ public class PosOfflineService {
                 date,
                 date,
                 registerId,
+                warehouse,
                 MAX_ITEMS + 1);
         require(
                 items.size() <= MAX_ITEMS,

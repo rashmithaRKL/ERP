@@ -55,6 +55,8 @@ export type Suggestion = {
   forecast: Num;
   buffer_pct: Num;
   orders_quantity: Num;
+  /** V132: the part of `orders_quantity` that is not cake orders: branch orders, wholesale and standing orders. */
+  other_orders?: { label: string; quantity: Num }[];
   on_hand: Num;
   need: Num;
   suggested_quantity: Num;
