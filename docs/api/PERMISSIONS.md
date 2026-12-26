@@ -32,11 +32,11 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 875 |
-| permissions | 649 |
-| read | 67 |
-| action | 461 |
-| state | 51 |
+| endpoints | 896 |
+| permissions | 667 |
+| read | 68 |
+| action | 477 |
+| state | 52 |
 | page | 29 |
 | field | 4 |
 | approval | 7 |
@@ -46,17 +46,17 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 67 | 461 | 51 | 29 | 4 | 7 | 0 |
-| PLANNER | 45 | 184 | 32 | 26 | 4 | 3 | 0 |
-| WAREHOUSE | 31 | 73 | 23 | 14 | 3 | 1 | 0 |
-| OPERATOR | 17 | 42 | 18 | 11 | 0 | 0 | 0 |
-| QUALITY | 18 | 58 | 19 | 10 | 0 | 0 | 0 |
-| SALES | 34 | 103 | 27 | 15 | 1 | 0 | 0 |
-| VIEWER | 20 | 29 | 19 | 13 | 0 | 0 | 0 |
-| MAINTENANCE | 18 | 39 | 18 | 12 | 0 | 0 | 0 |
-| FINANCE | 41 | 157 | 37 | 17 | 4 | 4 | 0 |
-| HR | 18 | 48 | 19 | 9 | 0 | 0 | 0 |
-| CASHIER | 8 | 55 | 3 | 1 | 1 | 0 | 0 |
+| ADMIN | 68 | 477 | 52 | 29 | 4 | 7 | 0 |
+| PLANNER | 45 | 191 | 32 | 26 | 4 | 3 | 0 |
+| WAREHOUSE | 31 | 80 | 23 | 14 | 3 | 1 | 0 |
+| OPERATOR | 17 | 49 | 18 | 11 | 0 | 0 | 0 |
+| QUALITY | 18 | 65 | 19 | 10 | 0 | 0 | 0 |
+| SALES | 35 | 118 | 28 | 15 | 1 | 0 | 0 |
+| VIEWER | 20 | 36 | 19 | 13 | 0 | 0 | 0 |
+| MAINTENANCE | 18 | 46 | 18 | 12 | 0 | 0 | 0 |
+| FINANCE | 42 | 165 | 38 | 17 | 4 | 4 | 0 |
+| HR | 18 | 55 | 19 | 9 | 0 | 0 | 0 |
+| CASHIER | 8 | 62 | 3 | 1 | 1 | 0 | 0 |
 | PLATFORM_OPERATOR (platform) | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
 
 ## Findings
@@ -90,7 +90,7 @@ them again.
 | `POST /api/workforce/leave/requests/{id}/cancel` | WorkforceController#cancelLeave | Every role cancels its own leave request; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 | `POST /api/workforce/timesheets/submit` | WorkforceController#submit | Every role submits its own timesheet; another employee's needs a supervisor role (WorkforceRules.supervisor) | WorkforceRules#supervisor |
 
-### Reads a service narrows below its `ReadAccess` rule (9)
+### Reads a service narrows below its `ReadAccess` rule (10)
 
 A service check below the read rule. With a condition, only the requests that meet it are narrowed;
 the rest answer the rule's roles.
@@ -98,6 +98,7 @@ the rest answer the rule's roles.
 | Endpoint | Effective roles | When |
 |---|---|---|
 | `GET /api/pos/deliveries/{id}` | ADMIN, SALES | every request |
+| `GET /api/pos/online-cakes/requests/{id}/statement-lines` | ADMIN, FINANCE | every request |
 | `GET /api/pos/pickups/calendar` | ADMIN, SALES | every request |
 | `GET /api/pos/pickups/monitor` | ADMIN, SALES | every request |
 | `GET /api/pos/pickups/monitor/{id}` | ADMIN, SALES | every request |
@@ -166,7 +167,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (51)
+## Workspace snapshot sections (`/api/state`) (52)
 
 | Permission | Module | Roles |
 |---|---|---|
@@ -178,6 +179,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.bom_costs.read` | MANUFACTURING | ADMIN, PLANNER |
 | `state.bom_lines.read` | MANUFACTURING | ADMIN, PLANNER (others: empty list) |
 | `state.boms.read` | MANUFACTURING | ADMIN, PLANNER (others: empty list) |
+| `state.cake_portal.read` | POS | ADMIN, SALES, FINANCE |
 | `state.company.read` | CORE | every role |
 | `state.costing.read` | MANUFACTURING | ADMIN, PLANNER, VIEWER, FINANCE |
 | `state.dunning.read` | FINANCE | ADMIN, FINANCE |
@@ -222,7 +224,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (67)
+## Reads (`ReadAccess` rules) (68)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -232,6 +234,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `assistant.read` | Ask ERP | CORE | every role but CASHIER | `GET /api/assistant/reports/{id}/pdf`<br>`GET /api/assistant/settings` |
 | `pos.till.read` | Point of sale → Till | POS | ADMIN, SALES, CASHIER | `GET /api/pos/approvers`<br>`GET /api/pos/bank-transfer-methods`<br>`GET /api/pos/catalog`<br>`GET /api/pos/customers`<br>`GET /api/pos/insights/details`<br>`GET /api/pos/insights/items`<br>`GET /api/pos/lankaqr`<br>`GET /api/pos/lookup`<br>`GET /api/pos/offline/pack`<br>`GET /api/pos/pickups`<br>`GET /api/pos/pickups/calendar` (ADMIN, SALES)<br>`GET /api/pos/pickups/monitor` (ADMIN, SALES)<br>`GET /api/pos/pickups/production` (ADMIN, SALES)<br>`GET /api/pos/pickups/{id}`<br>`GET /api/pos/scan`<br>`GET /api/pos/till` |
 | `pos.sessions.read` | Point of sale → Sessions, Receipts (cashier: own) | POS | ADMIN, SALES, FINANCE, CASHIER | `GET /api/pos/bank-transfers`<br>`GET /api/pos/bank-transfers/{id}`<br>`GET /api/pos/cod-collections`<br>`GET /api/pos/cod-couriers`<br>`GET /api/pos/export/sales`<br>`GET /api/pos/returns`<br>`GET /api/pos/returns/{id}`<br>`GET /api/pos/sales`<br>`GET /api/pos/sales/{id}`<br>`GET /api/pos/sales/{id}/receipt-messages`<br>`GET /api/pos/sessions`<br>`GET /api/pos/sessions/{id}`<br>`GET /api/pos/sessions/{id}/activity` |
+| `pos.online_cakes.read` | Point of sale → Online cakes (V131) | POS | ADMIN, SALES, FINANCE | `GET /api/pos/online-cakes/products`<br>`GET /api/pos/online-cakes/requests`<br>`GET /api/pos/online-cakes/requests/{id}`<br>`GET /api/pos/online-cakes/requests/{id}/statement-lines` (ADMIN, FINANCE)<br>`GET /api/pos/online-cakes/settings` |
 | `pos.read` | Point of sale → setup and reports | POS | ADMIN, SALES, FINANCE | `GET /api/pos/card-settlements`<br>`GET /api/pos/card-settlements/preview`<br>`GET /api/pos/cod-remittances`<br>`GET /api/pos/cod-remittances/{id}`<br>`GET /api/pos/deliveries/outstanding`<br>`GET /api/pos/deliveries/{id}` (ADMIN, SALES)<br>`GET /api/pos/export/report`<br>`GET /api/pos/offline/sales`<br>`GET /api/pos/payment-methods`<br>`GET /api/pos/pickups/monitor/{id}` (ADMIN, SALES)<br>`GET /api/pos/prices`<br>`GET /api/pos/quick-keys`<br>`GET /api/pos/registers`<br>`GET /api/pos/reports/summary`<br>`GET /api/pos/shop-servers`<br>`GET /api/pos/shop-servers/{id}` |
 | `payments.settings.read` | Administration → Payments (V127) | CORE | ADMIN, FINANCE | `GET /api/payments/settings` |
 | `payments.payouts.read` | Point of sale → Online payments → Payouts (V127) | CORE | ADMIN, FINANCE | `GET /api/payments/payouts` |
@@ -294,7 +297,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (461)
+## Actions (477)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -572,6 +575,15 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.offline.sales.post` | POS | ADMIN, SALES | `POST /api/pos/offline/sales/{id}/post` | `PosOfflineService#post allow(PosAccess.MANAGERS)` |
 | `pos.offline.sales.resolve` | POS | ADMIN, SALES | `POST /api/pos/offline/sales/{id}/resolve` | `PosOfflineService#resolve allow(PosAccess.MANAGERS)` |
 | `pos.offline.status.update` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/offline/status` | `PosOfflineService#status allow(PosAccess.TILL)` |
+| `pos.online_cakes.products.create` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/products` | `CakePortalSetup#createProduct allow(EDITORS)` |
+| `pos.online_cakes.products.update` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/products/{id}` | `CakePortalSetup#updateProduct allow(EDITORS)` |
+| `pos.online_cakes.requests.accept.create` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/requests/{id}/accept` | `CakePortalRequests#accept allow(EDITORS)` |
+| `pos.online_cakes.requests.cancel` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/requests/{id}/cancel` | `CakePortalRequests#cancel allow(EDITORS)` |
+| `pos.online_cakes.requests.decline.create` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/requests/{id}/decline` | `CakePortalRequests#decline allow(EDITORS)` |
+| `pos.online_cakes.requests.propose.create` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/requests/{id}/propose` | `CakePortalRequests#propose allow(EDITORS)` |
+| `pos.online_cakes.requests.verify_transfer.create` | POS | ADMIN, FINANCE | `POST /api/pos/online-cakes/requests/{id}/verify-transfer` | `CakePortalRequests#verifyTransfer allow(REVIEWER)` |
+| `pos.online_cakes.settings.rotate_link.create` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/settings/rotate-link` | `CakePortalSetup#rotate allow(EDITORS)` |
+| `pos.online_cakes.settings.update` | POS | ADMIN, SALES | `POST /api/pos/online-cakes/settings` | `CakePortalSetup#save allow(EDITORS)` |
 | `pos.overrides.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/overrides` | `PosOverrideService#grant allow(PosAccess.TILL)` |
 | `pos.parked.cancel` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/parked/{id}/cancel` | `PosSaleService#cancelParked allow(PosAccess.TILL)` |
 | `pos.parked.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/parked` | `PosSaleService#park allow(PosAccess.TILL)` |
@@ -606,6 +618,13 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `pos.shop_servers.pairing_code.create` | POS | ADMIN | `POST /api/pos/shop-servers/{id}/pairing-code` | `ShopServerService#pairingCode allow()` |
 | `pos.shop_servers.revoke.create` | POS | ADMIN | `POST /api/pos/shop-servers/{id}/revoke` | `ShopServerService#revoke allow()` |
 | `pos.voids.create` | POS | ADMIN, SALES, CASHIER | `POST /api/pos/voids` | `PosSaleService#voidEvent allow(PosAccess.TILL)` |
+| `public.cake_portal.pay.create` | CORE | every role | `POST /api/public/cake-portal/pay` (public) | *(none)* |
+| `public.cake_portal.quote` | CORE | every role | `POST /api/public/cake-portal/quote` (public) | *(none)* |
+| `public.cake_portal.requests.create` | CORE | every role | `POST /api/public/cake-portal/requests` (public) | *(none)* |
+| `public.cake_portal.respond.create` | CORE | every role | `POST /api/public/cake-portal/respond` (public) | *(none)* |
+| `public.cake_portal.shop.create` | CORE | every role | `POST /api/public/cake-portal/shop` (public) | *(none)* |
+| `public.cake_portal.status.update` | CORE | every role | `POST /api/public/cake-portal/status` (public) | *(none)* |
+| `public.cake_portal.transfer.create` | CORE | every role | `POST /api/public/cake-portal/transfer` (public) | *(none)* |
 | `public.payments.payhere.notify` | CORE | every role | `POST /api/public/payments/payhere/notify` (public) | *(none)* |
 | `public.payments.simulate.create` | CORE | every role | `POST /api/public/payments/simulate` (public) | *(none)* |
 | `public.payments.view.create` | CORE | every role | `POST /api/public/payments/view` (public) | *(none)* |

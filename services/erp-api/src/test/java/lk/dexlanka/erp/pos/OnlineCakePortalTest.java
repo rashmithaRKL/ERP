@@ -388,7 +388,8 @@ class OnlineCakePortalTest extends PosTestSupport {
         String first = str(submitted(), "id");
         accept(first);
         var page = pubOk("shop", shopRef());
-        assertThat(map(page, "rules").get("full_days").toString()).contains(today.plusDays(3).toString());
+        assertThat(map(page, "rules").get("full_days").toString())
+                .contains(today.plusDays(3).toString());
         assertThat(str(
                         json(pub("requests", request(today.plusDays(3), "16:00"))
                                 .andExpect(status().isConflict())),

@@ -123,7 +123,10 @@ class TenantContextUsageTest {
             Map.entry("waste/ExpiryWatch.java", "V128 07:00 expiry scan: the job's workspace, all its companies"),
             Map.entry(
                     "notifications/NotificationStockExpiryConsumer.java",
-                    "V128 STOCK_EXPIRING to the owner: the event's workspace"));
+                    "V128 STOCK_EXPIRING to the owner: the event's workspace"),
+            Map.entry(
+                    "notifications/NotificationCakePortalConsumer.java",
+                    "V131 online cake requests to the owner and the customer: the event's workspace"));
 
     /** Every file that starts a thread or hands work to an executor. */
     static final Map<String, Route> THREADS = Map.ofEntries(
