@@ -8,6 +8,7 @@ import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,7 +70,7 @@ public class ShopServerDemoSeed implements ApplicationRunner {
     void heartbeat() {
         if (!demo) return;
         String tenant = client();
-        if (tenant != null) TenantContext.run(tenant, () -> beat(tenant));
+        if (tenant != null) TenantScope.run(tenant, "Demo shop server heartbeat", () -> beat(tenant));
     }
 
     private String client() {

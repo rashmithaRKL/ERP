@@ -9,7 +9,7 @@ import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
 import lk.dexlanka.erp.platform.Store;
-import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import lk.dexlanka.erp.platform.WorkspaceLookup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,7 +89,7 @@ public class CakeRBakersRename implements ApplicationRunner {
         if (s.list("SELECT 1 FROM tenants WHERE id=? AND demo AND name IN (?,?)", t, OLD_NAME, DemoAccounts.CLIENT)
                 .isEmpty()) return 0;
         try {
-            Integer changed = TenantContext.call(t, () -> tx.execute(status -> renameIn(t)));
+            Integer changed = TenantScope.call(t, "Sample client rename", () -> tx.execute(status -> renameIn(t)));
             if (changed != null && changed > 0)
                 log.info("Renamed {} rows of the sample client to {}", changed, DemoAccounts.CLIENT);
             return changed == null ? 0 : changed;

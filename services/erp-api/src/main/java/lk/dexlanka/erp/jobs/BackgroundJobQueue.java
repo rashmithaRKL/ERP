@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -93,7 +93,8 @@ public class BackgroundJobQueue {
 
     /**
      * MB-1c: the workspaces with a due job come from V120's {@code platform_job_workspaces} (the most overdue first);
-     * each claim attempt is its own transaction under that workspace's row-level security context.
+     * each claim attempt is its own transaction under that workspace's row-level security context (MB-1e: a
+     * {@link TenantScope}).
      */
     Optional<Lease> claim(Set<String> kinds) {
         if (kinds.isEmpty()) return Optional.empty();
@@ -103,7 +104,7 @@ public class BackgroundJobQueue {
                 String.join(",", kinds),
                 MAX_WORKSPACES_PER_CLAIM);
         for (String workspace : workspaces) {
-            var lease = TenantContext.call(workspace, () -> claims.execute(status -> claimIn(kinds)));
+            var lease = TenantScope.call(workspace, "Job worker", () -> claims.execute(status -> claimIn(kinds)));
             if (lease != null && lease.isPresent()) return lease;
         }
         return Optional.empty();
@@ -152,11 +153,14 @@ public class BackgroundJobQueue {
         return lease;
     }
 
-    /** Keeps the job row locked while the handler and completion record commit together. */
-    /** Runs under the job's workspace context (MB-1c), so the handler's own statements do too. */
+    /**
+     * Keeps the job row locked while the handler and completion record commit together. Runs in the job's workspace
+     * (MB-1c), so the handler's own statements do too; MB-1e: a {@link TenantScope} bound to it, so the handler cannot
+     * act for another workspace.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void run(Lease lease, BackgroundJobHandler handler) {
-        TenantContext.run(lease.tenantId(), () -> runIn(lease, handler));
+        TenantScope.run(lease.tenantId(), "JOB " + lease.kind(), () -> runIn(lease, handler));
     }
 
     private void runIn(Lease lease, BackgroundJobHandler handler) {
@@ -181,7 +185,7 @@ public class BackgroundJobQueue {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void failed(Lease lease) {
-        TenantContext.run(lease.tenantId(), () -> failedIn(lease));
+        TenantScope.run(lease.tenantId(), "JOB " + lease.kind(), () -> failedIn(lease));
     }
 
     private void failedIn(Lease lease) {

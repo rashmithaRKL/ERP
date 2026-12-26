@@ -20,7 +20,7 @@ import lk.dexlanka.erp.licensing.LicenceEvaluator.Inputs;
 import lk.dexlanka.erp.licensing.LicenceEvaluator.State;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
-import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,6 +46,8 @@ public class LicenceService {
     static final String SYSTEM_NAME = "System (licensing)";
     static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Colombo");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    /** The worker name of the licence bookkeeping in logs (MB-1e). */
+    private static final String WORKER = "Licence bookkeeping";
 
     private final Store s;
     private final KeyRing keys;
@@ -328,14 +330,17 @@ public class LicenceService {
      * with the real clock. Never blocks data access.
      */
     void tickAll() {
-        // MB-1c: one transaction per company, under its row-level security context.
-        for (String tenant : s.db().queryForList("SELECT id FROM tenants ORDER BY id", String.class))
-            TenantContext.run(tenant, () -> tx.executeWithoutResult(t -> tick(tenant)));
+        // MB-1c: one transaction per company, under its row-level security context. MB-1e: one company's failure no
+        // longer ends the run for the companies after it.
+        TenantScope.forEachTenant(
+                s.db().queryForList("SELECT id FROM tenants ORDER BY id", String.class),
+                WORKER,
+                tenant -> tx.executeWithoutResult(t -> tickIn(tenant)));
     }
 
     /** {@link #tickAll} for one company (tests use it with a fixed clock), under its context. */
     void tick(String tenant) {
-        TenantContext.run(tenant, () -> tickIn(tenant));
+        TenantScope.run(tenant, WORKER, () -> tickIn(tenant));
     }
 
     private void tickIn(String tenant) {
@@ -396,7 +401,7 @@ public class LicenceService {
      */
     void syncUserLimits() {
         // MB-1c: the companies with a licence or a limit come from V120's platform_licensed_workspaces.
-        for (String workspace : licensedWorkspaces()) TenantContext.run(workspace, () -> syncUserLimit(workspace));
+        TenantScope.forEachTenant(licensedWorkspaces(), WORKER, this::syncUserLimit);
     }
 
     /** V120 {@code platform_licensed_workspaces}: companies with a current licence or an enforced user limit. */
@@ -625,8 +630,8 @@ public class LicenceService {
     List<String> tenantsToCheckOnline(Instant now) {
         var due = new ArrayList<String>();
         for (String workspace : licensedWorkspaces())
-            due.addAll(TenantContext.call(
-                    workspace, () -> s.db().queryForList("""
+            due.addAll(TenantScope.call(
+                    workspace, WORKER, () -> s.db().queryForList("""
                                     SELECT st.tenant_id FROM licence_status st
                                     JOIN licences l ON l.tenant_id=st.tenant_id AND l.status='CURRENT' AND l.online_check_url IS NOT NULL
                                     WHERE st.tenant_id=? AND st.online_next_check_at IS NOT NULL AND st.online_next_check_at<=?""", String.class, workspace, Timestamp.from(now))));

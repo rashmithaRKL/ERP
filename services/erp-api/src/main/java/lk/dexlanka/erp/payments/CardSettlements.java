@@ -7,14 +7,17 @@ import static lk.dexlanka.erp.platform.Store.str;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * V127 card terminal end-of-day settlement (MB-27d card lifecycle): the terminal's batch total and count for a register
@@ -52,7 +55,7 @@ public class CardSettlements {
     @Transactional(readOnly = true)
     public Map<String, Object> preview(Actor a, String registerId, String businessDate) {
         a.allow(ROLES);
-        LocalDate day = LocalDate.parse(businessDate);
+        LocalDate day = day(businessDate);
         var register =
                 s.one("SELECT id,code,name FROM pos_registers WHERE tenant_id=? AND id=?", a.tenant(), registerId);
         var till = till(a, registerId, day);
@@ -76,8 +79,8 @@ public class CardSettlements {
     @Transactional(readOnly = true)
     public Map<String, Object> list(Actor a, String from, String to, String registerId) {
         a.allow(ROLES);
-        LocalDate end = to == null || to.isBlank() ? Store.today() : LocalDate.parse(to);
-        LocalDate start = from == null || from.isBlank() ? end.minusDays(30) : LocalDate.parse(from);
+        LocalDate end = to == null || to.isBlank() ? Store.today() : day(to);
+        LocalDate start = from == null || from.isBlank() ? end.minusDays(30) : day(from);
         var args = new ArrayList<Object>();
         args.add(a.tenant());
         args.add(start);
@@ -176,6 +179,15 @@ public class CardSettlements {
             out.put("difference", difference);
             return out;
         });
+    }
+
+    /** A day from a query parameter: 400, not 500, when it is not a date. */
+    private static LocalDate day(String value) {
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid date (YYYY-MM-DD)");
+        }
     }
 
     private Map<String, Object> till(Actor a, String registerId, LocalDate day) {

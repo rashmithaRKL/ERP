@@ -550,6 +550,11 @@ class PosPaymentsTest extends PosTestSupport {
         assertThat(dec(preview.get("till_total"))).isEqualByComparingTo("60.00");
         assertThat(preview).containsEntry("till_count", 1);
         assertThat(preview.get("terminals")).isEqualTo(List.of("TID1"));
+        // V130: a day that is not a date is the caller's mistake (it used to be a 500).
+        mvc.perform(MockMvcRequestBuilders.get(
+                                "/api/pos/card-settlements/preview?registerId=" + register + "&businessDate=today")
+                        .with(as(manager)))
+                .andExpect(status().isBadRequest());
 
         var batch = new PaymentsCommands.CardSettlement(register, day, "TID1", "000123", bd("60.00"), 1, null);
         post(cashier, "/api/pos/card-settlements", batch).andExpect(status().isForbidden());
