@@ -271,7 +271,11 @@ class RoleAccessMatrixTest extends RoutingTestBase {
                                     "ADMIN",
                                     "SALES",
                                     "FINANCE"),
-                            Read.only("/api/tax/codes", "ADMIN", "SALES", "FINANCE"))),
+                            Read.only("/api/tax/codes", "ADMIN", "SALES", "FINANCE"),
+                            // V131: Online cakes (the order page's settings, cakes and requests).
+                            Read.only("/api/pos/online-cakes/settings", "ADMIN", "SALES", "FINANCE"),
+                            Read.only("/api/pos/online-cakes/products", "ADMIN", "SALES", "FINANCE"),
+                            Read.only("/api/pos/online-cakes/requests", "ADMIN", "SALES", "FINANCE"))),
             // V125: the bakery's daily bake plan (planners and the shop manager) and recipe margins (also finance).
             new Page(
                     "/bake-plan",
