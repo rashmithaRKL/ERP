@@ -147,7 +147,8 @@ final class CakePricing {
             String wanted = c.of(group);
             require(!blank(wanted), "Choose the " + singular(group));
             JsonNode found = null;
-            for (JsonNode o : list) if (o.path("code").asText().equals(wanted.strip())) found = o;
+            String code = wanted.strip().toUpperCase(java.util.Locale.ROOT);
+            for (JsonNode o : list) if (o.path("code").asText().equals(code)) found = o;
             require(found != null, "That " + singular(group) + " is not on the price list");
             BigDecimal amount = money(new BigDecimal(
                     found.path(group.equals("sizes") ? "price" : "extra").asText("0")));

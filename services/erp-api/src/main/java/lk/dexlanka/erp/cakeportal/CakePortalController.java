@@ -9,7 +9,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,7 +41,7 @@ class CakePortalController {
         return setup.view(Actor.of(a));
     }
 
-    @PutMapping("/pos/online-cakes/settings")
+    @PostMapping("/pos/online-cakes/settings")
     Map<String, Object> saveSettings(
             Authentication a,
             @Valid @RequestBody CakePortalCommands.Settings body,
@@ -68,7 +67,7 @@ class CakePortalController {
         return setup.createProduct(Actor.of(a), body, key);
     }
 
-    @PutMapping("/pos/online-cakes/products/{id}")
+    @PostMapping("/pos/online-cakes/products/{id}")
     Map<String, Object> updateProduct(
             Authentication a,
             @PathVariable String id,

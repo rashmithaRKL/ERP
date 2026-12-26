@@ -276,8 +276,14 @@ CREATE POLICY tenant_isolation ON cake_portal_events
 
 -- ------------------------------------------------------------------ payment intents: the portal deposit
 ALTER TABLE payment_intents ADD COLUMN portal_request_id text;
+-- The foreign key's validation reads both tables as the owner; row-level security is lifted for that statement only
+-- (as V121 did for its keys) and forced again straight after.
+ALTER TABLE payment_intents NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE cake_portal_requests NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE payment_intents ADD CONSTRAINT payment_intents_portal_request_fk
   FOREIGN KEY (tenant_id, portal_request_id) REFERENCES cake_portal_requests(tenant_id, id);
+ALTER TABLE payment_intents FORCE ROW LEVEL SECURITY;
+ALTER TABLE cake_portal_requests FORCE ROW LEVEL SECURITY;
 ALTER TABLE payment_intents DROP CONSTRAINT payment_intents_purpose_check;
 ALTER TABLE payment_intents ADD CONSTRAINT payment_intents_purpose_check
   CHECK (purpose IN ('DEPOSIT', 'INVOICE', 'POS_SALE', 'PORTAL_DEPOSIT'));
