@@ -64,15 +64,7 @@ class PackagedWebConfiguration implements WebMvcConfigurer {
         // V127: /pay is the customer's payment link page (no session). V131: /order (the share link) and /cake-order
         // (the customer's status page) too.
         var routes = new HashSet<>(Set.of(
-                INDEX,
-                "/operator",
-                "/operator/",
-                "/pay",
-                "/pay/",
-                "/order",
-                "/order/",
-                "/cake-order",
-                "/cake-order/"));
+                INDEX, "/operator", "/operator/", "/pay", "/pay/", "/order", "/order/", "/cake-order", "/cake-order/"));
         for (String page : modules.pages()) {
             if (!page.matches("/(?:[a-z][a-z0-9-]*)?") || "/api".equals(page) || "/error".equals(page)) {
                 throw new IllegalStateException("Invalid packaged web route: " + page);
