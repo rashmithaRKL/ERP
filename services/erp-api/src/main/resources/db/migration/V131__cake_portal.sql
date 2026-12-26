@@ -294,7 +294,7 @@ DECLARE
   n integer := 0;
 BEGIN
   FOR r IN SELECT conname FROM pg_constraint
-           WHERE conrelid = 'public.payment_intents'::regclass AND contype = 'c'
+           WHERE conrelid = 'payment_intents'::regclass AND contype = 'c'
              AND pg_get_constraintdef(oid) LIKE '%PAYHERE%'
              AND pg_get_constraintdef(oid) LIKE '%token_hash IS NOT NULL%' LOOP
     EXECUTE format('ALTER TABLE payment_intents DROP CONSTRAINT %I', r.conname);
