@@ -169,8 +169,12 @@ public class BranchTransferService {
                         SELECT l.id,l.number,l.status,l.unit_cost,l.created_at,l.expiry_date,b.quantity-b.reserved AS available
                         FROM lots l JOIN stock_balances b ON b.tenant_id=l.tenant_id AND in_company(b.company_id) AND b.lot_id=l.id
                         WHERE l.tenant_id=? AND in_company(l.company_id) AND l.item_id=? AND l.warehouse_id=? AND l.status='RELEASED'
-                          AND b.quantity-b.reserved>0 AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND """ + RecallHolds.free("l") + """
-                         ORDER BY l.expiry_date NULLS LAST,l.created_at,l.id FOR UPDATE OF b""", a.tenant(), line.get("item_id"), source, Store.today());
+                          AND b.quantity-b.reserved>0 AND (l.expiry_date IS NULL OR l.expiry_date>=?) AND """ + " " + RecallHolds.free("l") + " " + """
+                         ORDER BY l.expiry_date NULLS LAST,l.created_at,l.id FOR UPDATE OF b""",
+                        a.tenant(),
+                        line.get("item_id"),
+                        source,
+                        Store.today());
                 BigDecimal available =
                         lots.stream().map(r -> dec(r.get("available"))).reduce(BigDecimal.ZERO, BigDecimal::add);
                 require(
