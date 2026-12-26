@@ -291,14 +291,15 @@ public class PaymentIntents {
         return withLink(a, result);
     }
 
-    /** An open intent in the shape {@link #issue} returns. */
+    /** An open intent in the shape {@link #issue} returns, marked {@code reused}. */
     private Map<String, Object> reissued(Actor a, String id) {
         var i = s.one(
-                "SELECT id,number,amount,currency,status FROM payment_intents WHERE tenant_id=? AND id=?",
+                "SELECT id,number,amount,currency,status FROM payment_intents WHERE tenant_id=? AND in_company(payment_intents.company_id) AND id=?",
                 a.tenant(),
                 id);
         var out = new LinkedHashMap<String, Object>(i);
         out.put("sandbox", payhere.sandbox());
+        out.put("reused", true);
         return out;
     }
 

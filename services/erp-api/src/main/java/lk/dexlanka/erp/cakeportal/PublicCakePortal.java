@@ -200,15 +200,9 @@ public class PublicCakePortal {
                     Boolean.TRUE.equals(settings.get("payhere")) && intents.onlineReady(shop),
                     "This shop does not take online payments now; pay by bank transfer or contact the shop");
             String id = str(r, "id");
-            boolean open = !s.list(
-                            "SELECT 1 FROM payment_intents WHERE tenant_id=? AND portal_request_id=? AND status IN ('CREATED','PENDING','FAILED')"
-                                    + " AND expires_at>clock_timestamp()",
-                            workspace,
-                            id)
-                    .isEmpty();
             var link = intents.portalDepositLink(
                     shop, id, str(r, "partner_id"), dec(r.get("deposit_amount")), str(r, "number"));
-            if (!open)
+            if (!Boolean.TRUE.equals(link.get("reused")))
                 requests.event(customer, id, "PAY_LINK", null, null, "Online payment " + link.get("number"), null);
             var out = new LinkedHashMap<String, Object>();
             out.put("link", link.get("link"));
