@@ -35179,7 +35179,7 @@
                   },
                   "options": {
                     "type": "object",
-                    "description": "`{sizes: [{code, label, price}], shapes|flavours|fillings: [{code, label, extra}], icings: [{code, label, extra, colour?}]}`"
+                    "description": "`{sizes: [{code, label, price, quantity?}] (quantity: how many of the linked item one cake of the size is, for the bake plan; 1 when absent), shapes|flavours|fillings: [{code, label, extra}], icings: [{code, label, extra, colour?}]}`"
                   },
                   "active": {
                     "type": "boolean"
@@ -35260,7 +35260,7 @@
                   },
                   "options": {
                     "type": "object",
-                    "description": "`{sizes: [{code, label, price}], shapes|flavours|fillings: [{code, label, extra}], icings: [{code, label, extra, colour?}]}`"
+                    "description": "`{sizes: [{code, label, price, quantity?}] (quantity: how many of the linked item one cake of the size is, for the bake plan; 1 when absent), shapes|flavours|fillings: [{code, label, extra}], icings: [{code, label, extra, colour?}]}`"
                   },
                   "active": {
                     "type": "boolean"

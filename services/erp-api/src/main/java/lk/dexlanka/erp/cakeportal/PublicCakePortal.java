@@ -5,6 +5,8 @@ import static lk.dexlanka.erp.platform.Store.id;
 import static lk.dexlanka.erp.platform.Store.require;
 import static lk.dexlanka.erp.platform.Store.str;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -103,6 +105,7 @@ public class PublicCakePortal {
                     dec(settings.get("message_price")),
                     ((Number) settings.get("message_max")).intValue());
             var out = new LinkedHashMap<String, Object>(quote.toMap());
+            out.remove("quantity");
             out.put("deposit", CakePortalRequests.deposit(settings, quote.total()));
             return out;
         });
@@ -267,7 +270,7 @@ public class PublicCakePortal {
             m.put("name", p.get("name"));
             m.put("description", p.get("description"));
             m.put("lead_days", p.get("lead_days") == null ? rules.leadDays() : p.get("lead_days"));
-            m.put("options", p.get("options"));
+            m.put("options", CakePricing.forCustomer((JsonNode) p.get("options")));
             Integer lead = p.get("lead_days") == null ? null : ((Number) p.get("lead_days")).intValue();
             var earliest = CakeDates.earliest(rules, lead, now);
             m.put("earliest", earliest == null ? null : earliest.toString());
@@ -409,7 +412,9 @@ public class PublicCakePortal {
         out.put("number", r.get("number"));
         out.put("status", status);
         out.put("product_name", r.get("product_name"));
-        out.put("selection", setup.parse(r.get("selection").toString()));
+        var selection = setup.parse(r.get("selection").toString());
+        if (selection instanceof ObjectNode o) o.remove("quantity");
+        out.put("selection", selection);
         out.put("message", r.get("message"));
         out.put("notes", r.get("notes"));
         out.put("pickup_at", r.get("pickup_local"));

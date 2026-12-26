@@ -19,8 +19,10 @@ import java.util.regex.Pattern;
  * V131 portal price list: a product's options and what a customer's choice costs. The server prices every quote and
  * request from the owner's list; a browser only shows the same sum ({@code apps/erp-web/src/features/cakePortal/price.ts}).
  *
- * <p>A product's options: {@code sizes} (at least one; each with a base {@code price}) and optional {@code shapes},
- * {@code flavours}, {@code fillings} and {@code icings} (each with an {@code extra}, an icing also with a {@code colour}).
+ * <p>A product's options: {@code sizes} (at least one; each with a base {@code price} and optionally a {@code quantity},
+ * how much of the product's linked item one cake of that size is in the item's base unit, 1 when not given: the bake
+ * plan counts it) and optional {@code shapes}, {@code flavours}, {@code fillings} and {@code icings} (each with an {@code
+ * extra}, an icing also with a {@code colour}).
  * When a group has choices the customer picks one. The total is the size's price, the chosen extras and the message
  * price when there is a message on the cake.
  */
@@ -30,6 +32,7 @@ final class CakePricing {
 
     static final BigDecimal MAX_PRICE = new BigDecimal("10000000");
     static final BigDecimal MAX_EXTRA = new BigDecimal("1000000");
+    static final BigDecimal MAX_QUANTITY = new BigDecimal("1000");
     private static final Pattern CODE = Pattern.compile("^[A-Z0-9][A-Z0-9-]{0,11}$");
     private static final Pattern COLOUR = Pattern.compile("^#[0-9a-fA-F]{6}$");
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -53,7 +56,8 @@ final class CakePricing {
     /** One priced part of the cake: its group, code, label and amount. */
     record Part(String group, String code, String label, BigDecimal amount, String colour) {}
 
-    record Quote(List<Part> parts, BigDecimal message, BigDecimal total) {
+    /** {@code quantity}: the size's quantity of the linked item (1 when the size names none). */
+    record Quote(List<Part> parts, BigDecimal message, BigDecimal total, BigDecimal quantity) {
         Map<String, Object> toMap() {
             var out = new LinkedHashMap<String, Object>();
             var rows = new ArrayList<Map<String, Object>>();
@@ -69,6 +73,7 @@ final class CakePricing {
             out.put("parts", rows);
             out.put("message_price", message);
             out.put("total", total);
+            out.put("quantity", quantity);
             return out;
         }
 
@@ -121,6 +126,14 @@ final class CakePricing {
                 row.put("code", code);
                 row.put("label", label);
                 row.put(size ? "price" : "extra", amount);
+                if (size && o.hasNonNull("quantity")) {
+                    BigDecimal quantity = quantity(o.get("quantity"));
+                    require(
+                            quantity != null && quantity.signum() > 0 && quantity.compareTo(MAX_QUANTITY) <= 0,
+                            "The quantity of " + label
+                                    + " must be above zero and at most 1,000, with up to 3 decimals");
+                    row.put("quantity", quantity);
+                }
                 if (group.equals("icings") && o.hasNonNull("colour")) {
                     String colour = o.get("colour").asText("").strip();
                     require(COLOUR.matcher(colour).matches(), "Give the icing colour as #rrggbb");
@@ -138,6 +151,7 @@ final class CakePricing {
     static Quote quote(JsonNode options, Choice c, BigDecimal messagePrice, int messageMax) {
         var parts = new ArrayList<Part>();
         BigDecimal total = BigDecimal.ZERO;
+        BigDecimal quantity = BigDecimal.ONE;
         for (String group : GROUPS) {
             JsonNode list = options.path(group);
             if (!list.isArray() || list.isEmpty()) {
@@ -159,6 +173,8 @@ final class CakePricing {
                     amount,
                     found.hasNonNull("colour") ? found.get("colour").asText() : null));
             total = total.add(amount);
+            if (group.equals("sizes") && found.hasNonNull("quantity"))
+                quantity = new BigDecimal(found.get("quantity").asText());
         }
         String message = c.message() == null ? "" : c.message().strip();
         require(
@@ -168,7 +184,16 @@ final class CakePricing {
                         : "The message can be at most " + messageMax + " characters");
         BigDecimal messageAmount = message.isEmpty() ? BigDecimal.ZERO.setScale(2) : money(messagePrice);
         total = money(total.add(messageAmount));
-        return new Quote(List.copyOf(parts), messageAmount, total);
+        return new Quote(List.copyOf(parts), messageAmount, total, quantity);
+    }
+
+    /** The options as the signed-out order page shows them: the sizes without the owner's quantities. */
+    static JsonNode forCustomer(JsonNode options) {
+        if (options == null || !options.isObject()) return options;
+        var out = options.deepCopy();
+        if (out.path("sizes").isArray())
+            for (JsonNode size : out.get("sizes")) if (size.isObject()) ((ObjectNode) size).remove("quantity");
+        return out;
     }
 
     /** The deposit on a price: the percentage (rounded to the cent, at least Rs. 1) or the fixed amount, never more. */
@@ -190,6 +215,19 @@ final class CakePricing {
             BigDecimal d =
                     v.isNumber() ? v.decimalValue() : new BigDecimal(v.asText().strip());
             return d.scale() > 2 ? null : money(d);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** A positive number with up to 3 decimals, without trailing zeros; null when it is not one. */
+    private static BigDecimal quantity(JsonNode v) {
+        try {
+            BigDecimal d =
+                    v.isNumber() ? v.decimalValue() : new BigDecimal(v.asText().strip());
+            return d.stripTrailingZeros().scale() > 3
+                    ? null
+                    : new BigDecimal(d.stripTrailingZeros().toPlainString());
         } catch (NumberFormatException e) {
             return null;
         }

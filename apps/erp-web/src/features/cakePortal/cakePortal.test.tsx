@@ -345,6 +345,10 @@ describe('the shop side', () => {
     expect(parseOptions('1kg | 1 kg | 4500\n\n', 'sizes')).toEqual([
       { code: '1KG', label: '1 kg', price: '4500' },
     ]);
+    // A size's quantity of the linked item (what the bake plan counts) round-trips as the fourth field.
+    const sizes = parseOptions('2KG | 2 kg | 9000 | 2', 'sizes');
+    expect(sizes).toEqual([{ code: '2KG', label: '2 kg', price: '9000', quantity: '2' }]);
+    expect(optionsText({ sizes }, 'sizes')).toBe('2KG | 2 kg | 9000 | 2');
   });
 
   it('prints a QR poster with the shop name escaped', () => {

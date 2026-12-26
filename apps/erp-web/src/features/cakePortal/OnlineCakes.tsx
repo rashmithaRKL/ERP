@@ -912,20 +912,24 @@ function ProductsPanel({ view, editor }: { view: SetupView; editor: boolean }) {
 }
 
 const GROUP_LABEL: Record<Group, string> = {
-  sizes: 'Sizes (price)',
+  sizes: 'Sizes (price, quantity of the linked item)',
   shapes: 'Shapes (extra)',
   flavours: 'Flavours (extra)',
   fillings: 'Fillings (extra)',
   icings: 'Icing colours (extra, colour)',
 };
 
-/** One option per line: `CODE | Label | amount` (icings also `| #rrggbb`). */
+/** One option per line: `CODE | Label | amount` (sizes also `| quantity`, icings `| #rrggbb`). */
 export function optionsText(options: Options, group: Group) {
   return (options[group] ?? [])
     .map((o) =>
-      [o.code, o.label, text(group === 'sizes' ? o.price : o.extra), ...(o.colour ? [o.colour] : [])].join(
-        ' | ',
-      ),
+      [
+        o.code,
+        o.label,
+        text(group === 'sizes' ? o.price : o.extra),
+        ...(o.colour ? [o.colour] : []),
+        ...(group === 'sizes' && o.quantity != null && o.quantity !== '' ? [text(o.quantity)] : []),
+      ].join(' | '),
     )
     .join('\n');
 }
@@ -935,11 +939,12 @@ export function parseOptions(lines: string, group: Group): OptionRow[] {
     .split('\n')
     .map((line) => line.split('|').map((part) => part.trim()))
     .filter((parts) => parts.some(Boolean))
-    .map(([code = '', label = '', amount = '', colour]) => ({
+    .map(([code = '', label = '', amount = '', fourth]) => ({
       code: code.toUpperCase(),
       label,
       ...(group === 'sizes' ? { price: amount } : { extra: amount || '0' }),
-      ...(group === 'icings' && colour ? { colour } : {}),
+      ...(group === 'icings' && fourth ? { colour: fourth } : {}),
+      ...(group === 'sizes' && fourth ? { quantity: fourth } : {}),
     }));
 }
 
@@ -950,7 +955,7 @@ function ProductDialog({ product, onClose }: { product: StaffProduct | null; onC
   return (
     <PosDialog
       title={product ? `Edit ${product.name}` : 'Add a cake'}
-      subtitle="One option per line: CODE | Name | amount. Icing colours can add | #rrggbb."
+      subtitle="One option per line: CODE | Name | amount. A size can add | quantity (how many of the linked item the bake plan counts, e.g. 2 for a 2 kg cake of a 1 kg item); an icing colour | #rrggbb."
       submit="Save cake"
       wide
       onClose={onClose}

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.imageio.ImageIO;
+import lk.dexlanka.erp.bakery.BakeryCommands;
 import lk.dexlanka.erp.banking.BankingCommands;
 import lk.dexlanka.erp.cakeportal.CakePortalCommands;
 import lk.dexlanka.erp.cakeportal.CakePortalTestSupport;
@@ -571,6 +573,126 @@ class OnlineCakePortalTest extends PosTestSupport {
                         r.get("number")))
                 .isEqualTo(1);
         pub("pay", Map.of("token", token)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void aPaidOnlineCakeCountsInTheNextDaysBakePlanAsItsItemAndSize() throws Exception {
+        // A 1 kg cake on the bake plan (a planned recipe); the portal's birthday cake is linked to it, its 2 kg size is
+        // two of them, and it needs no notice.
+        Actor planner = createUser(t.id(), "PLANNER");
+        String flour = item("RM-FLOUR-131", "Wheat flour", "RAW_MATERIAL", "kg", "240");
+        String cake = item("CK-BDAY-1KG", "Birthday cake 1 kg", "FINISHED_GOOD", "pcs", "900");
+        ok(
+                planner,
+                "/api/bakery/recipes",
+                new BakeryCommands.Recipe(
+                        cake,
+                        bd("4"),
+                        bd("1"),
+                        bd("0"),
+                        bd("0"),
+                        3,
+                        "Cakes",
+                        true,
+                        null,
+                        List.of(new BakeryCommands.RecipeLine(flour, bd("1"))),
+                        null));
+        var sized = JSON.readTree(OPTIONS.replace("\"price\":9000}", "\"price\":9000,\"quantity\":2}"));
+        String linked = str(
+                ok(
+                        manager,
+                        BASE + "/products",
+                        new CakePortalCommands.Product(
+                                "BDAY-1KG", "Birthday cake 1 kg", "Sponge", cake, 0, sized, true, 2)),
+                "id");
+        enable();
+        LocalDate tomorrow = today.plusDays(1);
+        var body = request(tomorrow, "10:00");
+        body.put("productId", linked);
+        var sent = submit(body);
+        String id = str(sent, "id");
+        String token = str(sent, "token");
+        // The owner's quantity stays off the customer's pages.
+        assertThat(map(statusPage(token), "selection")).doesNotContainKey("quantity");
+        var page = pubOk("shop", shopRef());
+        assertThat(list(page, "products").stream()
+                        .filter(p -> linked.equals(p.get("id")))
+                        .findFirst()
+                        .orElseThrow()
+                        .toString())
+                .doesNotContain("quantity");
+
+        String plan = "/api/bakery/plan?date=" + tomorrow;
+        assertThat(dec(planLine(get(manager, plan), cake).get("orders_quantity")))
+                .isZero();
+        accept(id);
+        // Accepted but unpaid: not an order yet.
+        assertThat(dec(planLine(get(manager, plan), cake).get("orders_quantity")))
+                .isZero();
+        pubOk("pay", Map.of("token", token));
+        var intent = row("SELECT id FROM payment_intents WHERE tenant_id=? AND portal_request_id=?", t.id(), id);
+        notify(PaymentsFixture.notification(str(intent, "id"), "320027150531", "4875.00", "LKR", "2"))
+                .andExpect(status().isOk());
+        var r = request(id);
+        assertThat(r).containsEntry("status", "CONFIRMED");
+        // Paid: two 1 kg cakes for tomorrow, as a counter cake order of two would show; not on the day after.
+        var line = planLine(get(manager, plan), cake);
+        assertThat(dec(line.get("orders_quantity"))).isEqualByComparingTo("2");
+        assertThat(str(line, "reason")).contains("orders 2");
+        assertThat(dec(planLine(get(manager, "/api/bakery/plan?date=" + tomorrow.plusDays(1)), cake)
+                        .get("orders_quantity")))
+                .isZero();
+
+        // Collected: no longer an order, and the day's results count it as two cakes sold.
+        String pickup = str(r, "pickup_id");
+        String production = "/api/pos/pickups/" + pickup + "/production";
+        int version = ((Number) row("SELECT version FROM pos_pickup_orders WHERE tenant_id=? AND id=?", t.id(), pickup)
+                        .get("version"))
+                .intValue();
+        ok(manager, production, Map.of("expectedVersion", version, "fulfilmentStatus", "IN_PRODUCTION"));
+        ok(manager, production, Map.of("expectedVersion", version + 1, "fulfilmentStatus", "READY"));
+        var cart = new PosCommands.Cart(
+                str(r, "partner_id"),
+                List.of(new PosCommands.Line(
+                        null, OnlineCakeOrders.CHARGE, null, BigDecimal.ONE, bd("9750.00"), null, null)),
+                null,
+                null,
+                null);
+        String sale = str(
+                sale(ok(
+                        cashier,
+                        "/api/pos/sales",
+                        new PosCommands.Complete(
+                                session, cart, List.of(cash("4875.00")), bd("9750.00"), null, null, pickup))),
+                "id");
+        assertThat(dec(planLine(get(manager, plan), cake).get("orders_quantity")))
+                .isZero();
+        LocalDate yesterday = today.minusDays(1);
+        withTriggersOff(db ->
+                db.update("UPDATE pos_sales SET business_date=? WHERE tenant_id=? AND id=?", yesterday, t.id(), sale));
+        ok(
+                manager,
+                "/api/bakery/plans",
+                new BakeryCommands.ConfirmPlan(
+                        yesterday.toString(),
+                        null,
+                        "Online cake",
+                        List.of(new BakeryCommands.PlanLine(cake, bd("2"))),
+                        null));
+        var past = list(get(manager, "/api/bakery/results"), "plans").getFirst();
+        var sold = list(past, "lines").stream()
+                .filter(l -> cake.equals(l.get("item_id")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(dec(sold.get("sold_quantity"))).isEqualByComparingTo("2");
+        assertThat(dec(sold.get("leftover_quantity"))).isZero();
+    }
+
+    static Map<String, Object> planLine(Map<String, Object> plan, String item) {
+        return list(plan, "suggestions").stream()
+                .filter(l -> item.equals(l.get("item_id")))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test

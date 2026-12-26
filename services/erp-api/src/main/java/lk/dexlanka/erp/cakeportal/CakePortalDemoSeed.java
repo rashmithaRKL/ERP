@@ -137,9 +137,9 @@ public class CakePortalDemoSeed implements ApplicationRunner {
         if (transfer == null && !payhere) return false;
 
         String fudge = product(owner, "CHOC-FUDGE", "Chocolate fudge cake", choc, null, 1, """
-                {"sizes":[{"code":"1KG","label":"1 kg (8–10 people)","price":5200},
-                          {"code":"1-5KG","label":"1.5 kg (12–15 people)","price":7600},
-                          {"code":"2KG","label":"2 kg (16–20 people)","price":9900}],
+                {"sizes":[{"code":"1KG","label":"1 kg (8–10 people)","price":5200,"quantity":1},
+                          {"code":"1-5KG","label":"1.5 kg (12–15 people)","price":7600,"quantity":1.5},
+                          {"code":"2KG","label":"2 kg (16–20 people)","price":9900,"quantity":2}],
                  "shapes":[{"code":"ROUND","label":"Round","extra":0},{"code":"SQUARE","label":"Square","extra":0},
                            {"code":"HEART","label":"Heart","extra":500}],
                  "fillings":[{"code":"GANACHE","label":"Chocolate ganache","extra":0},
@@ -148,15 +148,15 @@ public class CakePortalDemoSeed implements ApplicationRunner {
                            {"code":"WHITE","label":"White","extra":0,"colour":"#ffffff"},
                            {"code":"PINK","label":"Pink","extra":300,"colour":"#f4a7b9"}]}""");
         product(owner, "RED-VELVET", "Red velvet cake", velvet, null, 2, """
-                {"sizes":[{"code":"1KG","label":"1 kg (8–10 people)","price":5800},
-                          {"code":"2KG","label":"2 kg (16–20 people)","price":11200}],
+                {"sizes":[{"code":"1KG","label":"1 kg (8–10 people)","price":5800,"quantity":1},
+                          {"code":"2KG","label":"2 kg (16–20 people)","price":11200,"quantity":2}],
                  "shapes":[{"code":"ROUND","label":"Round","extra":0},{"code":"HEART","label":"Heart","extra":500}],
                  "fillings":[{"code":"CREAM-CHEESE","label":"Cream cheese","extra":0}],
                  "icings":[{"code":"WHITE","label":"Cream cheese white","extra":0,"colour":"#fdf6ec"},
                            {"code":"RED","label":"Velvet red","extra":200,"colour":"#b03a2e"}]}""");
         String ribbons = product(owner, "RIBBON", "Ribbon cake", ribbon, null, 3, """
-                {"sizes":[{"code":"1KG","label":"1 kg (8–10 people)","price":3400},
-                          {"code":"2KG","label":"2 kg (16–20 people)","price":6600}],
+                {"sizes":[{"code":"1KG","label":"1 kg (8–10 people)","price":3400,"quantity":1},
+                          {"code":"2KG","label":"2 kg (16–20 people)","price":6600,"quantity":2}],
                  "flavours":[{"code":"VANILLA","label":"Vanilla","extra":0},{"code":"CHOC","label":"Chocolate","extra":200},
                              {"code":"COFFEE","label":"Coffee","extra":200}],
                  "icings":[{"code":"WHITE","label":"White buttercream","extra":0,"colour":"#ffffff"},
@@ -164,8 +164,8 @@ public class CakePortalDemoSeed implements ApplicationRunner {
                            {"code":"GREEN","label":"Mint green","extra":0,"colour":"#a9dfbf"},
                            {"code":"BLUE","label":"Baby blue","extra":0,"colour":"#aed6f1"}]}""");
         String wedding = product(owner, "WEDDING", "Tiered wedding cake", tiered, 7, 4, """
-                {"sizes":[{"code":"2T-3KG","label":"2 tiers, 3 kg (40 people)","price":25500},
-                          {"code":"3T-5KG","label":"3 tiers, 5 kg (70 people)","price":42500}],
+                {"sizes":[{"code":"2T-3KG","label":"2 tiers, 3 kg (40 people)","price":25500,"quantity":3},
+                          {"code":"3T-5KG","label":"3 tiers, 5 kg (70 people)","price":42500,"quantity":5}],
                  "shapes":[{"code":"ROUND","label":"Round","extra":0},{"code":"SQUARE","label":"Square","extra":2000}],
                  "flavours":[{"code":"VANILLA","label":"Vanilla","extra":0},{"code":"CHOC","label":"Chocolate","extra":0},
                              {"code":"BUTTER","label":"Butter","extra":0}],

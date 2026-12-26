@@ -13,6 +13,8 @@ export type OptionRow = {
   price?: string | number;
   extra?: string | number;
   colour?: string;
+  /** A size's quantity of the cake's linked item (the bake plan counts it); 1 when not given. */
+  quantity?: string | number;
 };
 export type Options = Partial<Record<Group, OptionRow[]>>;
 

@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -67,6 +68,29 @@ class CakePortalRulesTest {
                                 json(
                                         "{\"sizes\":[{\"code\":\"A\",\"label\":\"A\",\"price\":1}],\"icings\":[{\"code\":\"I\",\"label\":\"I\",\"extra\":0,\"colour\":\"red\"}]}")))
                 .hasMessageContaining("#rrggbb");
+    }
+
+    @Test
+    void aSizeNamesHowMuchOfTheLinkedItemTheBakePlanCounts() throws Exception {
+        var options = CakePricing.normalize(json("""
+                {"sizes":[{"code":"1KG","label":"1 kg","price":5200},
+                          {"code":"2KG","label":"2 kg","price":9900,"quantity":"2.000"},
+                          {"code":"3KG","label":"3 kg","price":14000,"quantity":1.5}]}"""));
+        assertThat(options.get("sizes").get(0).has("quantity")).isFalse();
+        assertThat(options.get("sizes").get(1).get("quantity").decimalValue()).isEqualByComparingTo("2");
+        var choice = (java.util.function.Function<String, CakePricing.Quote>) size -> CakePricing.quote(
+                options, new CakePricing.Choice(size, null, null, null, null, ""), BigDecimal.ZERO, 40);
+        assertThat(choice.apply("1KG").quantity()).isEqualByComparingTo("1");
+        assertThat(choice.apply("2KG").quantity()).isEqualByComparingTo("2");
+        assertThat(choice.apply("3KG").toMap().get("quantity")).isEqualTo(new BigDecimal("1.5"));
+        // The customer's page never sees it.
+        assertThat(CakePricing.forCustomer(options).toString()).doesNotContain("quantity");
+        assertThat(options.toString()).contains("quantity");
+        for (String bad : List.of("0", "-1", "1001", "1.2345", "\"two\""))
+            assertThatThrownBy(() -> CakePricing.normalize(json(
+                            "{\"sizes\":[{\"code\":\"A\",\"label\":\"A\",\"price\":1,\"quantity\":" + bad + "}]}")))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("quantity of A");
     }
 
     @Test
