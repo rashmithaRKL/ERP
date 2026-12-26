@@ -173,12 +173,14 @@ class PosPricing {
                 SELECT * FROM pos_price_entries
                 WHERE tenant_id=? AND kind=? AND active AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)
                   AND (register_id=? OR register_id IS NULL)
+                  AND (branch_id IS NULL OR branch_id=(SELECT branch_of_warehouse(r.tenant_id,r.warehouse_id) FROM pos_registers r WHERE r.tenant_id=pos_price_entries.tenant_id AND r.id=?))
                   AND item_id IS NOT DISTINCT FROM ? AND unit IS NOT DISTINCT FROM ? AND charge_code IS NOT DISTINCT FROM ?
-                ORDER BY (register_id IS NULL),effective_from DESC,created_at DESC,id LIMIT 1""",
+                ORDER BY (register_id IS NULL),(branch_id IS NULL),effective_from DESC,created_at DESC,id LIMIT 1""",
                 a.tenant(),
                 itemId != null ? "ITEM" : "CHARGE",
                 date,
                 date,
+                registerId,
                 registerId,
                 itemId,
                 itemId != null ? unit : null,

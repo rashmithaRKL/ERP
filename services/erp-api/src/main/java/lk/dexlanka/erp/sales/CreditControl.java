@@ -228,6 +228,23 @@ public class CreditControl {
         throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
     }
 
+    /**
+     * V132 wholesale: the customer's credit position with {@code addition} on top (limit, open receivables and orders
+     * other than {@code excludeOrder}, exposure, over the limit, on hold, and {@code blocked}), whatever the policy.
+     * {@code lock} serializes credit decisions per customer (inside a command only).
+     */
+    public Map<String, Object> position(
+            Actor a, String customerId, String excludeOrder, BigDecimal addition, boolean lock) {
+        var customer = s.one(
+                "SELECT * FROM partners WHERE tenant_id=? AND id=? AND type='CUSTOMER'" + (lock ? " FOR UPDATE" : ""),
+                a.tenant(),
+                customerId);
+        var x = exposure(a.tenant(), customer, excludeOrder, addition);
+        var out = x.toMap();
+        out.put("blocked", x.blocked());
+        return out;
+    }
+
     private Map<String, Object> override(String tenant, String order, String stage) {
         var rows = s.list("""
                 SELECT o.*,u.name AS approved_by_name FROM sales_credit_overrides o JOIN users u ON u.id=o.approved_by

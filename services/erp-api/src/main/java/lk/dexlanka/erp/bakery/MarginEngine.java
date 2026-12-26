@@ -232,7 +232,7 @@ class MarginEngine {
                 JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id AND e.unit=i.uom
                 WHERE e.tenant_id=? AND e.kind='ITEM' AND e.active AND e.item_id=ANY(string_to_array(?,','))
                   AND e.effective_from<=? AND (e.effective_to IS NULL OR e.effective_to>=?)
-                ORDER BY e.item_id,(e.register_id IS NULL) DESC,e.effective_from DESC,e.created_at DESC,e.id""", a.tenant(), String.join(",", itemIds), today, today);
+                ORDER BY e.item_id,(e.register_id IS NULL) DESC,(e.branch_id IS NULL) DESC,e.effective_from DESC,e.created_at DESC,e.id""", a.tenant(), String.join(",", itemIds), today, today);
         if (rows.isEmpty()) return out;
         var inclusive = s.list(
                 "SELECT prices_include_tax FROM pos_registers WHERE tenant_id=? AND active ORDER BY code,id LIMIT 1",

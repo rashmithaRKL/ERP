@@ -262,9 +262,10 @@ public class PosQuery {
                 """ + ItemQuery.CATEGORY_ROOT + """
                 WHERE e.tenant_id=? AND e.active AND e.effective_from<=? AND (e.effective_to IS NULL OR e.effective_to>=?)
                   AND (e.register_id=? OR e.register_id IS NULL) AND (i.id IS NULL OR (i.active AND i.sold_at_pos))
+                  AND (e.branch_id IS NULL OR e.branch_id=branch_of_warehouse(e.tenant_id,?))
                   AND (lower(COALESCE(i.name,e.name)) LIKE ? OR lower(COALESCE(i.sku,e.charge_code)) LIKE ?
                        OR EXISTS (SELECT 1 FROM item_barcodes b WHERE b.tenant_id=e.tenant_id AND b.item_id=e.item_id AND b.barcode=?))
-                ORDER BY e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''),(e.register_id IS NULL),e.effective_from DESC
+                ORDER BY e.kind,COALESCE(e.item_id,e.charge_code),COALESCE(e.unit,''),(e.register_id IS NULL),(e.branch_id IS NULL),e.effective_from DESC
                 LIMIT ?""",
                 register.get("warehouse_id"),
                 date,
@@ -274,6 +275,7 @@ public class PosQuery {
                 date,
                 date,
                 registerId,
+                register.get("warehouse_id"),
                 like,
                 like,
                 q == null ? "" : q.strip(),
@@ -717,6 +719,9 @@ public class PosQuery {
         limit(limit);
         var w = new Where();
         if (!blank(registerId)) w.and("e.register_id=?", registerId);
+        // V132: another company's branch prices are not this company's business.
+        w.and(
+                "(e.branch_id IS NULL OR EXISTS (SELECT 1 FROM branches b WHERE b.tenant_id=e.tenant_id AND in_company(b.company_id) AND b.id=e.branch_id))");
         if (!blank(q)) {
             String like = "%" + q.strip().toLowerCase() + "%";
             w.and("(lower(COALESCE(i.name,e.name)) LIKE ? OR lower(COALESCE(i.sku,e.charge_code)) LIKE ?)", like, like);
@@ -731,7 +736,8 @@ public class PosQuery {
                 SELECT e.id,e.kind,e.item_id,i.sku,COALESCE(i.name,e.name) AS name,e.unit,e.charge_code,e.register_id,
                        r.code AS register_code,e.price AS unit_price,e.open_price,e.min_price,e.max_price,t.code AS tax_code,
                        e.income_account,e.effective_from::text AS effective_from,e.effective_to::text AS effective_to,e.active,
-                       (e.active AND e.effective_from<=? AND (e.effective_to IS NULL OR e.effective_to>=?)) AS current
+                       (e.active AND e.effective_from<=? AND (e.effective_to IS NULL OR e.effective_to>=?)) AS current,
+                       e.branch_id,(SELECT b.name FROM branches b WHERE b.tenant_id=e.tenant_id AND in_company(b.company_id) AND b.id=e.branch_id) AS branch_name
                 FROM pos_price_entries e LEFT JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
                 LEFT JOIN pos_registers r ON r.tenant_id=e.tenant_id AND r.id=e.register_id
                 LEFT JOIN tax_codes t ON t.tenant_id=e.tenant_id AND t.id=e.tax_code_id
@@ -765,6 +771,11 @@ public class PosQuery {
      * refunds), per cashier, the till sessions with their over/short, overrides used and void events.
      */
     public Map<String, Object> report(Actor a, String from, String to, String registerId) {
+        return report(a, from, to, registerId, null);
+    }
+
+    /** V132: {@code branchId} narrows the report to the registers at the branch's site (the overview's filter). */
+    public Map<String, Object> report(Actor a, String from, String to, String registerId, String branchId) {
         a.allow(PosAccess.BACK_OFFICE);
         LocalDate f = blank(from) ? Store.today().minusDays(6) : LocalDate.parse(from);
         LocalDate t = blank(to) ? Store.today() : LocalDate.parse(to);
@@ -772,6 +783,10 @@ public class PosQuery {
         require(f.plusDays(366).isAfter(t), "Choose at most a year");
         var w = registerScope(a, "g");
         if (!blank(registerId)) w.and("g.id=?", registerId);
+        if (!blank(branchId))
+            w.and(
+                    "g.warehouse_id IN (SELECT wh.id FROM branches b JOIN warehouses wh ON wh.tenant_id=b.tenant_id AND wh.factory_id=b.site_id WHERE b.tenant_id=g.tenant_id AND in_company(b.company_id) AND b.id=?)",
+                    branchId);
         var out = new LinkedHashMap<String, Object>();
         out.put("from", f.toString());
         out.put("to", t.toString());

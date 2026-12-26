@@ -170,7 +170,43 @@ public final class PosCommands {
             @Size(max = 80) String taxCodeId,
             @Pattern(regexp = ACCOUNT) String incomeAccount,
             @NotBlank @Pattern(regexp = DATE) String effectiveFrom,
-            @Pattern(regexp = DATE) String effectiveTo) {}
+            @Pattern(regexp = DATE) String effectiveTo,
+            // V132: the price for every till of one branch (a register's own entry still wins); null = every branch.
+            @Size(max = 80) String branchId) {
+        /** The V84 shape: a workspace-wide or register price. */
+        public PriceEntry(
+                String kind,
+                String itemId,
+                String unit,
+                String chargeCode,
+                String name,
+                String registerId,
+                BigDecimal price,
+                Boolean openPrice,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                String taxCodeId,
+                String incomeAccount,
+                String effectiveFrom,
+                String effectiveTo) {
+            this(
+                    kind,
+                    itemId,
+                    unit,
+                    chargeCode,
+                    name,
+                    registerId,
+                    price,
+                    openPrice,
+                    minPrice,
+                    maxPrice,
+                    taxCodeId,
+                    incomeAccount,
+                    effectiveFrom,
+                    effectiveTo,
+                    null);
+        }
+    }
 
     /** Ends a price-book entry: the last day it applies (inclusive), or deactivates it when {@code effectiveTo} is null. */
     public record EndPrice(@Pattern(regexp = DATE) String effectiveTo) {}

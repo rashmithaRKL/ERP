@@ -205,7 +205,14 @@ public class ManualJournalService {
 
     // ------------------------------------------------------------------ helpers
 
-    private record Line(String account, BigDecimal debit, BigDecimal credit, String memo) {}
+    private record Line(
+            String account,
+            BigDecimal debit,
+            BigDecimal credit,
+            String memo,
+            String branchId,
+            String departmentId,
+            String costCentreId) {}
 
     /** Validates draft lines: chart accounts that are active and postable, exactly one positive side to the cent. */
     private List<Line> lines(Actor a, List<AccountingCommands.Line> input) {
@@ -221,9 +228,36 @@ public class ManualJournalService {
                     l.account().strip(),
                     money(dr),
                     money(cr),
-                    l.memo() == null ? "" : l.memo().strip()));
+                    l.memo() == null ? "" : l.memo().strip(),
+                    dimension(a, "branches", l.branchId(), where + "branch"),
+                    dimension(a, "departments", l.departmentId(), where + "department"),
+                    dimension(a, "cost_centres", l.costCentreId(), where + "cost centre")));
         }
         return out;
+    }
+
+    /** V132: an optional dimension of a line: an active branch, department or cost centre of the session company. */
+    private String dimension(Actor a, String table, String id, String what) {
+        if (id == null || id.isBlank()) return null;
+        var rows = switch (table) {
+            case "branches" ->
+                s.list(
+                        "SELECT active FROM branches b WHERE b.tenant_id=? AND in_company(b.company_id) AND b.id=?",
+                        a.tenant(),
+                        id);
+            case "departments" ->
+                s.list(
+                        "SELECT active FROM departments d WHERE d.tenant_id=? AND in_company(d.company_id) AND d.id=?",
+                        a.tenant(),
+                        id);
+            default ->
+                s.list(
+                        "SELECT active FROM cost_centres c WHERE c.tenant_id=? AND in_company(c.company_id) AND c.id=?",
+                        a.tenant(),
+                        id);
+        };
+        require(!rows.isEmpty() && Boolean.TRUE.equals(rows.getFirst().get("active")), what + ": choose an active one");
+        return id;
     }
 
     private void writeLines(Actor a, String id, List<Line> lines) {
@@ -232,7 +266,7 @@ public class ManualJournalService {
         for (int i = 0; i < lines.size(); i++) {
             var l = lines.get(i);
             s.db().update(
-                            "INSERT INTO manual_journal_lines(id,tenant_id,journal_id,line_no,account,debit,credit,memo) VALUES(?,?,?,?,?,?,?,?)",
+                            "INSERT INTO manual_journal_lines(id,tenant_id,journal_id,line_no,account,debit,credit,memo,branch_id,department_id,cost_centre_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                             Store.id(),
                             a.tenant(),
                             id,
@@ -240,7 +274,10 @@ public class ManualJournalService {
                             l.account(),
                             l.debit(),
                             l.credit(),
-                            l.memo());
+                            l.memo(),
+                            l.branchId(),
+                            l.departmentId(),
+                            l.costCentreId());
             debit = debit.add(l.debit());
             credit = credit.add(l.credit());
         }
@@ -270,7 +307,13 @@ public class ManualJournalService {
         for (var r : rows) {
             AccountingRules.postable(s, a.tenant(), str(r, "account"), "Line " + r.get("line_no") + ": ");
             out.add(new Store.JournalLine(
-                    str(r, "account"), dec(r.get("debit")), dec(r.get("credit")), str(r, "memo")));
+                    str(r, "account"),
+                    dec(r.get("debit")),
+                    dec(r.get("credit")),
+                    str(r, "memo"),
+                    (String) r.get("branch_id"),
+                    (String) r.get("department_id"),
+                    (String) r.get("cost_centre_id")));
         }
         s.openPeriod(a, LocalDate.parse(j.get("posting_date").toString()));
         return out;

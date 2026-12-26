@@ -47,6 +47,7 @@ class TenantContextUsageTest {
             Map.entry("notifications/NotificationDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
             Map.entry("bakery/BakeryDemoSeed.java", "demo seed: the Choice Of Collection bake plan and recipes"),
             Map.entry("waste/WasteDemoSeed.java", "demo seed: the Choice Of Collection waste book and markdowns"),
+            Map.entry("branches/BranchDemoSeed.java", "demo seed: the Choice Of Collection branches and wholesale"),
             Map.entry("pos/ShopServerEdgeService.java", "V126 shop server: the workspace its credential or code names"),
             Map.entry("pos/ShopServerDemoSeed.java", "demo seed and heartbeat: the Choice Of Collection workspace"),
             Map.entry("pos/CakeRBakersPaymentsDemoSeed.java", "demo seed: the Choice Of Collection workspace"),
@@ -117,6 +118,9 @@ class TenantContextUsageTest {
             Map.entry("notifications/NotificationOutboxConsumer.java", "V124 notifications: the event's workspace"),
             Map.entry("notifications/NotificationShopServerConsumer.java", "V126 shop server alert: the event's"),
             Map.entry("waste/ExpiryWatch.java", "V128 07:00 expiry scan: the job's workspace, all its companies"),
+            Map.entry(
+                    "wholesale/StandingOrderJob.java",
+                    "V132 14:00 standing orders: the job's workspace, one company at a time"),
             Map.entry(
                     "notifications/NotificationStockExpiryConsumer.java",
                     "V128 STOCK_EXPIRING to the owner: the event's workspace"));

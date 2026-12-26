@@ -349,7 +349,8 @@ public class AccountingQuery {
                 FROM manual_journals j WHERE j.tenant_id=? AND in_company(j.company_id) AND j.id=?""", a.tenant(), id));
         j.put("lines", s.list("""
                 SELECT l.id,l.line_no,l.account,g.id AS account_id,g.name AS account_name,g.type AS account_type,
-                       g.active AS account_active,g.postable AS account_postable,l.debit,l.credit,l.memo
+                       g.active AS account_active,g.postable AS account_postable,l.debit,l.credit,l.memo,
+                       l.branch_id,l.department_id,l.cost_centre_id
                 FROM manual_journal_lines l
                 LEFT JOIN gl_accounts g ON g.tenant_id=l.tenant_id AND g.code=l.account
                 WHERE l.tenant_id=? AND in_company(l.company_id) AND l.journal_id=? ORDER BY l.line_no""", a.tenant(), id));

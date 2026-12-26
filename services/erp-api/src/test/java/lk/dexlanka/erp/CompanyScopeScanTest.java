@@ -46,11 +46,18 @@ class CompanyScopeScanTest {
      * is one per workspace, so a closed or closing year of any company locks it. V127: payment and payout numbers and
      * payout references are unique per workspace, so their availability checks read every company; a provider
      * notification and the signed-out payment page find a payment by its id or link token whatever company it belongs
-     * to (the notification then runs in the payment's company).
+     * to (the notification then runs in the payment's company). V132: branch codes and receipt prefixes, branch order,
+     * transfer, transit lot, standing order and delivery note numbers are unique per workspace, so their checks read
+     * every company; a customer is a wholesale customer of one company (refused for another); the standing-order job
+     * finds the companies with standing orders, then runs in each.
      */
     private static final Map<String, Integer> TENANT_WIDE = Map.ofEntries(
             Map.entry("admin/ImportService.java|import_batches", 1),
             Map.entry("accounting/YearEndQuery.java|fiscal_years", 1),
+            Map.entry("branches/BranchOrderService.java|branch_orders", 1),
+            Map.entry("branches/BranchService.java|branches", 2),
+            Map.entry("branches/BranchTransferService.java|branch_transfers", 1),
+            Map.entry("branches/BranchTransferService.java|lots", 1),
             Map.entry("accounting/YearEndService.java|fiscal_years", 1),
             Map.entry("admin/ImportJobService.java|import_batches", 1),
             Map.entry("admin/OpeningStockImport.java|lots", 1),
@@ -82,6 +89,10 @@ class CompanyScopeScanTest {
             Map.entry("scheduling/ScheduleInputs.java|manufacturing_orders", 4),
             Map.entry("scheduling/ScheduleInputs.java|mo_operation_time_logs", 1),
             Map.entry("scheduling/ScheduleInputs.java|mo_operations", 3),
+            Map.entry("wholesale/StandingOrderJob.java|standing_orders", 1),
+            Map.entry("wholesale/WholesaleService.java|standing_orders", 1),
+            Map.entry("wholesale/WholesaleService.java|wholesale_customers", 1),
+            Map.entry("wholesale/WholesaleService.java|wholesale_orders", 1),
             Map.entry("workforce/Timesheets.java|mo_operation_time_logs", 1));
 
     private static final String KEYWORDS =

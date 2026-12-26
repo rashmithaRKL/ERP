@@ -83,6 +83,10 @@ public final class FieldAccess {
             Map.entry("attended_cost", Group.COST),
             Map.entry("productive_cost", Group.COST),
             Map.entry("idle_cost", Group.COST),
+            // V132 sales, margin and waste by branch: the cost of what each branch sold and its margin
+            Map.entry("branch_cogs", Group.COST),
+            Map.entry("branch_margin", Group.COST),
+            Map.entry("branch_margin_pct", Group.COST),
             // inventory value
             Map.entry("standard_cost", Group.STOCK_VALUE),
             Map.entry("unit_cost", Group.STOCK_VALUE),
@@ -101,6 +105,10 @@ public final class FieldAccess {
             Map.entry("released_value", Group.STOCK_VALUE),
             Map.entry("quarantine_value", Group.STOCK_VALUE),
             Map.entry("rejected_value", Group.STOCK_VALUE),
+            // V132 branch transfers at cost: sent, received in good order, and short or damaged
+            Map.entry("dispatched_value", Group.STOCK_VALUE),
+            Map.entry("received_value", Group.STOCK_VALUE),
+            Map.entry("loss_value", Group.STOCK_VALUE),
             // supplier prices
             Map.entry("base_unit_cost", Group.PURCHASE_PRICE),
             Map.entry("po_unit_cost", Group.PURCHASE_PRICE),
@@ -181,6 +189,11 @@ public final class FieldAccess {
             new Scoped("/api/sales/orders/*", "credit", "open_orders", Group.SALES_PRICE),
             new Scoped("/api/sales/orders/*", "credit", "limit", Group.SALES_PRICE),
             new Scoped("/api/sales/orders/*", "overrides", "exposure", Group.SALES_PRICE),
+            // V132: a wholesale customer's or order's credit position, like a sales order's
+            new Scoped("/api/wholesale/**", "credit", "exposure", Group.SALES_PRICE),
+            new Scoped("/api/wholesale/**", "credit", "receivables", Group.SALES_PRICE),
+            new Scoped("/api/wholesale/**", "credit", "open_orders", Group.SALES_PRICE),
+            new Scoped("/api/wholesale/**", "credit", "limit", Group.SALES_PRICE),
             // V81: the costing state key's largest unfavourable variances
             new Scoped("/api/state", "unfavourable", "variance", Group.COST),
             // V111: a reorder suggestion's unit_price is the supplier's price, not a customer price

@@ -17,6 +17,7 @@ import lk.dexlanka.erp.forecasting.DailyDemandForecaster;
 import lk.dexlanka.erp.forecasting.DailyDemandForecaster.Observation;
 import lk.dexlanka.erp.platform.Store;
 import lk.dexlanka.erp.traceability.RecallHolds;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,12 +40,15 @@ class BakePlanner {
     private final RecipeBook book;
     private final BakerySettings settings;
     private final MarginEngine engine;
+    private final ObjectProvider<BakeDemand> demand;
 
-    BakePlanner(Store s, RecipeBook book, BakerySettings settings, MarginEngine engine) {
+    BakePlanner(
+            Store s, RecipeBook book, BakerySettings settings, MarginEngine engine, ObjectProvider<BakeDemand> demand) {
         this.s = s;
         this.book = book;
         this.settings = settings;
         this.engine = engine;
+        this.demand = demand;
     }
 
     /** The plan day's calendar entry or null. */
@@ -102,6 +106,18 @@ class BakePlanner {
         var soldOut = soldOut(tenant, warehouse, days);
         var heavyWaste = heavyWaste(tenant, warehouse, days, sales);
         var orders = orders(tenant, warehouse, date);
+        // V132: branch and wholesale orders for the day count with the cake orders.
+        var other = new HashMap<String, List<Map<String, Object>>>();
+        demand.orderedStream().forEach(source -> {
+            for (var d : source.demand(tenant, warehouse, date)) {
+                if (d.quantity() == null || d.quantity().signum() <= 0) continue;
+                orders.merge(d.itemId(), d.quantity(), BigDecimal::add);
+                var row = new LinkedHashMap<String, Object>();
+                row.put("label", d.label());
+                row.put("quantity", d.quantity());
+                other.computeIfAbsent(d.itemId(), k -> new ArrayList<>()).add(row);
+            }
+        });
         var onHand = onHand(tenant, warehouse, date);
         var dayEntry = calendar(tenant, date);
         BigDecimal multiplier = dayEntry == null ? BigDecimal.ONE : dec(dayEntry.get("multiplier"));
@@ -150,6 +166,7 @@ class BakePlanner {
             m.put("forecast", suggestion.forecast());
             m.put("buffer_pct", suggestion.bufferPct());
             m.put("orders_quantity", suggestion.orders());
+            m.put("other_orders", other.getOrDefault(item, List.of()));
             m.put("on_hand", suggestion.onHand());
             m.put("need", suggestion.need());
             m.put("suggested_quantity", suggestion.suggested());
