@@ -71,7 +71,7 @@ class CakePortalDemoSeedTest extends IntegrationTestBase {
                     .extracting(p -> p.get("code"))
                     .containsExactly("CHOC-FUDGE", "RED-VELVET", "RIBBON", "WEDDING");
             var requests = rows(
-                    "SELECT customer_name,status,pickup_id,paid_via FROM cake_portal_requests WHERE tenant_id=? ORDER BY created_at,id",
+                    "SELECT customer_name,status,pickup_id,paid_via FROM cake_portal_requests WHERE tenant_id=? ORDER BY pickup_at",
                     tenant);
             assertThat(requests)
                     .extracting(r -> r.get("customer_name") + " " + r.get("status"))
