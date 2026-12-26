@@ -3371,3 +3371,46 @@ How the routes behave:
 - **Account details.** `/auth/me` adds `emailVerified` and `workspaces`.
 - **Admin resets.** `reset-password` and `reset-mfa` answer 409 for a person who also belongs to another workspace.
 - **Lifetimes.** The server enforces sessions at 30 minutes idle and 12 hours absolute; an ended session answers 401.
+
+## V131 online cake orders (Phase C11)
+
+A shop's own cake order page with a deposit. Package `lk.dexlanka.erp.cakeportal` (`CakePortalController`,
+`CakePortalSetup`, `CakePortalRequests`, `PublicCakePortal`, `CakePricing`, `CakeDates`, `CakePhotos`,
+`CakePortalLinks`), `pos.OnlineCakeOrders` (the booking), `payments.PortalDeposits` (the PayHere hook),
+`notifications.NotificationCakePortalConsumer`. POS plan module. Every staff write takes an `Idempotency-Key`; 403
+(role), 404 (another workspace's record), 409 (rule, the message under `detail`).
+
+**Staff routes** (readers ADMIN, SALES, FINANCE; editors SALES and ADMIN; Finance verifies transfers)
+
+| Route | Roles | Body / query | Answer |
+|---|---|---|---|
+| `GET /api/pos/online-cakes/settings` | readers | — | `{configured, settings {enabled, slug, shop_name, intro, register_id, lead_days, max_days_ahead, open_days, opens_at, closes_at, slot_minutes, daily_limit, hourly_limit, deposit_kind, deposit_percent, deposit_fixed, message_max, message_price, payhere, transfer_method_id, bank_instructions, version}, slug_url, share_url, online_payments_ready, registers, transfer_methods, products}` |
+| `POST /api/pos/online-cakes/settings` | editors | `{enabled, slug? ([a-z0-9][a-z0-9-]{1,38}[a-z0-9]), shopName?, intro?, registerId?, leadDays (0–60), maxDaysAhead (1–365), openDays ("1234567", ISO weekdays), opensAt, closesAt (HH:mm), slotMinutes (15, 30 or 60), dailyLimit? (1–500), hourlyLimit (1–500), depositKind PERCENT\|FIXED, depositPercent (0 < p ≤ 100), depositFixed?, messageMax (0–120), messagePrice, payhere, transferMethodId? (a BANK method with V118 verification), bankInstructions?}` | the view. Turning the page on needs a register and at least one way to pay the deposit. 409 "Another shop already uses this order page address". Audit `CAKE_PORTAL_SETTINGS_SAVED` |
+| `POST /api/pos/online-cakes/settings/rotate-link` | editors | `{}` | `{share_version}`; the previous `/order#<token>` stops working. Audit `CAKE_PORTAL_LINK_ROTATED` |
+| `GET /api/pos/online-cakes/products` | readers | — | `{items}` |
+| `POST /api/pos/online-cakes/products`, `POST /api/pos/online-cakes/products/{id}` | editors | `{code, name, description?, itemId? (its photo shows on the page), leadDays? (0–60, else the shop's), options {sizes: [{code, label, price}] (≥ 1), shapes\|flavours\|fillings: [{code, label, extra}], icings: [{code, label, extra, colour? #rrggbb}]} (≤ 12 per group), active, sortOrder?}` | the cake. Codes are stored upper case. Audit `CAKE_PORTAL_PRODUCT_SAVED` |
+| `GET /api/pos/online-cakes/requests` | readers | `status?` (`REQUESTED`, `CHANGE_PROPOSED`, `AWAITING_DEPOSIT`, `CONFIRMED`, `DECLINED`, `CANCELLED`, `EXPIRED`: an open request past its pickup), `q?`, `after?`, `limit` 1–100 (50) | `{items, next, counts}` |
+| `GET /api/pos/online-cakes/requests/{id}` | readers | — | the request with `photos` (data URLs), `events`, `payments` (its PORTAL_DEPOSIT intents), `order` and `status_url` (to send the customer again) |
+| `GET /api/pos/online-cakes/requests/{id}/statement-lines` | FINANCE, ADMIN | — | unmatched credits on the transfer method's bank account inside the V118 match window, best first |
+| `POST …/requests/{id}/accept` | editors | `{note?}` | `AWAITING_DEPOSIT` with the deposit (percentage half up, at least Rs. 1, or the fixed amount, never above the price). 409 when the pickup has passed or the day is booked out. The customer is told (`CAKE_REQUEST_ACCEPTED`) |
+| `POST …/requests/{id}/decline` | editors | `{reason}` (3–400) | `DECLINED`; the reason goes to the customer |
+| `POST …/requests/{id}/propose` | editors | `{price?, pickupDate?, pickupTime?, note}` | `CHANGE_PROPOSED`; the customer accepts (→ `AWAITING_DEPOSIT` at the new price and time) or turns it down (→ `CANCELLED`) on the status page |
+| `POST …/requests/{id}/cancel` | editors | `{reason}` | `CANCELLED` (accepted, deposit not paid; an open payment link is closed) |
+| `POST …/requests/{id}/verify-transfer` | FINANCE, ADMIN | `{statementLineId, note?}` | `{id, status: CONFIRMED, receipt, order_id, order_number}`: the deposit is received as a customer advance (receipt Dr the bank / Cr `CUSTOMER_ADVANCES`), the statement line matched, and the cake order booked |
+
+**Public routes** (no session, POST with a CSRF token, no session cookie set; one 404 for an unknown, retired or
+switched-off address; per-address limits: reads 60 a minute, writes 10 a minute, requests 5 an hour)
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/public/cake-portal/shop` | `{slug}` or `{token}` | `{shop {name, intro, logo, color}, products [{id, code, name, description, lead_days, options, earliest, image}], rules {today, now, lead_days, max_days_ahead, open_days, opens_at, closes_at, slot_minutes, min_hours, full_days}, message {max, price}, deposit {kind, percent, fixed}, payments {payhere, bank_transfer}, ticket, currency}` |
+| `POST /api/public/cake-portal/quote` | `{shop, productId, size?, shape?, flavour?, filling?, icing?, message?}` | `{parts, message_price, total, deposit}` |
+| `POST /api/public/cake-portal/requests` | `{shop, ticket, website (must be empty), productId, size?, shape?, flavour?, filling?, icing?, message?, notes?, pickupDate, pickupTime, name, mobile (07X), email?, language en\|si\|ta, expectedTotal, photos (≤ 3 data URLs, JPEG/PNG/WebP ≤ 300 KB), key}` | `{id, number, token, status_url}`. 400 for a filled `website`; 409 for a ticket younger than 4 seconds or older than its validity, a total that differs from the server's price, a pickup time the rules refuse or a booked-out day; 429 past the address or shop limits. The owner is told (`OWNER_CAKE_REQUEST`), the customer receives the status link (`CAKE_REQUEST_RECEIVED`) |
+| `POST /api/public/cake-portal/status` | `{token}` | the request as the customer may see it (mobile masked), the proposal, how to pay and the history |
+| `POST /api/public/cake-portal/respond` | `{token, accept}` | `{status}` |
+| `POST /api/public/cake-portal/pay` | `{token}` | `{link, amount, sandbox}`: a `PORTAL_DEPOSIT` payment link (`/pay#<token>`). PayHere's success books the cake order with the deposit as its advance (`ONLINE_PAYMENT_CLEARING` → `CUSTOMER_ADVANCES`) |
+| `POST /api/public/cake-portal/transfer` | `{token, reference?}` | `{status}`; Finance then verifies it (`cake_portal.transfers_reported` in `/api/state`) |
+
+State key `cake_portal` (ADMIN, SALES, FINANCE): `{enabled, requested, change_proposed, awaiting_deposit,
+transfers_reported, oldest_requested}`. Pages: `/order/<slug>`, `/order#<share token>` and `/cake-order#<status
+token>` (served by the packaged web without a session).

@@ -1805,3 +1805,30 @@ A carry-over moves the lot's `expiry_date`. Partial index `lots_tenant_expiry` o
 the expiry scan. State key `waste` (13000). Background job `WASTE_EXPIRY_SCAN` (07:00 daily per workspace, booked by
 the settings and the scan). Outbox consumer `NOTIFICATIONS_STOCK_EXPIRY` (`STOCK_EXPIRING` → the owner's message).
 Audit `WASTE_RECORDED`, `WASTE_HISTORY_IMPORTED`, `MARKDOWN_RULE_SAVED`, `WASTE_SETTINGS_SAVED` and `STOCK_EXPIRING`.
+
+## Online cake orders (`V131__cake_portal.sql`, Phase C11)
+
+Five tenant-owned tables with the V120 tenant policy (enabled and forced); requests and their photos and history are
+permanent records.
+
+| Table | Contents |
+|---|---|
+| `cake_portal_settings` | One row per workspace: `enabled`, `slug` (unique across workspaces, the `/order/<slug>` address), `share_version` and `share_token_hash` (SHA-256 of the HMAC share token; a new version retires the old link), `shop_name`, `intro`, `register_id` (the shop whose cake orders the requests become), pickup rules (`lead_days`, `max_days_ahead`, `open_days` as ISO weekdays, `opens_at`, `closes_at`, `slot_minutes` 15/30/60), `daily_limit`, `hourly_limit`, the deposit (`deposit_kind` PERCENT or FIXED, `deposit_percent`, `deposit_fixed`), message rules (`message_max`, `message_price`), `payhere`, `transfer_method_id` (a V118 bank method) and `bank_instructions`. |
+| `cake_portal_products` | The cakes on the page: `code` (unique per workspace), `name`, `description`, `item_id` (its image shows on the page), `lead_days` (else the shop's), `options` (jsonb price list: `sizes` with `price`, `shapes`, `flavours`, `fillings`, `icings` with `extra` and an icing `colour`), `active`, `sort_order`. Never deleted. |
+| `cake_portal_requests` | One customer request: `number`, `status` (`REQUESTED`, `CHANGE_PROPOSED`, `AWAITING_DEPOSIT`, `CONFIRMED`, `DECLINED`, `CANCELLED`; an open one past its pickup reads `EXPIRED` without a write), the cake and `selection` as priced, `message`, `notes`, `pickup_at` (Colombo wall-clock time), the customer (`customer_name`, `customer_phone` E.164, `customer_email`, `language`), `quoted_total`, `price`, `deposit_amount`, the proposal (`proposed_price`, `proposed_pickup_at`, `proposal_note`, by and at), the decision (`decision_note`, by and at), `accepted_by`/`accepted_at` and `partner_id` (the customer, created or matched by phone on acceptance), `status_token_hash` (SHA-256 of the status token, unique), the customer's transfer report, and once confirmed `paid_via` (PAYHERE or BANK_TRANSFER), `receipt_id`, `pickup_id` (the cake order, once per order) and `statement_line_id` (once per line). `protect_cake_portal_request` fixes what was asked and the allowed moves (see `services/erp-api/README.md`). |
+| `cake_portal_photos` | Up to three reference photos per request: `position` 1–3, `content_type` (JPEG, PNG or WebP by the bytes), `image` (≤ 300 KB), `width`, `height`, `sha256`. Immutable. |
+| `cake_portal_events` | The request's history: `kind` (`SUBMITTED`, `ACCEPTED`, `PROPOSED`, `PROPOSAL_ACCEPTED`, `PROPOSAL_REJECTED`, `DECLINED`, `CANCELLED`, `PAY_LINK`, `TRANSFER_REPORTED`, `CONFIRMED`), from and to status, note, actor (null for the customer). Immutable. |
+
+`payment_intents` gains `portal_request_id` (foreign key to the request, fixed once set by `payment_intent_portal_fixed`)
+and the purpose `PORTAL_DEPOSIT` (exactly with a request), which a PayHere link may pay; one open link per request
+(`payment_intents_one_open_portal`). A success records the receipt into `ONLINE_PAYMENT_CLEARING` as the customer's
+advance and books the cake order; a bank transfer verified by Finance records it from the bank account. The booked
+order is an ordinary `pos_pickup_orders` row of kind `CAKE` with one open-price `ONLINE_CAKE` charge line.
+
+**Security.** Two `SECURITY DEFINER` functions find the workspace of the public pages: `workspace_of_cake_portal(slug,
+share_hash)` (enabled pages only) and `workspace_of_cake_request(token_hash)`; each reads through an owner-only
+`platform_access` `SELECT` policy on `cake_portal_settings` and `cake_portal_requests` ([RLS.md](../security/RLS.md)).
+State key `cake_portal` (13300). Outbox consumer `NOTIFICATIONS_CAKE_PORTAL`. Audit `CAKE_PORTAL_SETTINGS_SAVED`,
+`CAKE_PORTAL_LINK_ROTATED`, `CAKE_PORTAL_PRODUCT_SAVED` and `CAKE_REQUEST_RECEIVED`, `_ACCEPTED`, `_DECLINED`,
+`_CHANGE_PROPOSED`, `_CHANGE_ACCEPTED`, `_CHANGE_REJECTED`, `_CANCELLED`, `_TRANSFER_REPORTED`, `_TRANSFER_VERIFIED`,
+`_CONFIRMED`.

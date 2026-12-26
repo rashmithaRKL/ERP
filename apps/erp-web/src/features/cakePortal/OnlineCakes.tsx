@@ -740,7 +740,7 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
         <label>
           Pickup slot (minutes)
           <select name="slotMinutes" defaultValue={String(s.slot_minutes)}>
-            {[15, 20, 30, 45, 60].map((m) => (
+            {[15, 30, 60].map((m) => (
               <option key={m} value={m}>
                 {m}
               </option>

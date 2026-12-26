@@ -34940,6 +34940,1170 @@
           }
         }
       }
+    },
+    "/pos/online-cakes/settings": {
+      "get": {
+        "summary": "The online cake order page: settings, its links, registers, transfer methods and cakes (V131)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{configured, settings, slug_url, share_url, online_payments_ready, registers, transfer_methods, products}`"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/FINANCE, or the module is not in the plan"
+          },
+          "404": {
+            "description": "Request not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Save the order page settings: on or off, address, pickup rules, daily and hourly limits, deposit, message rules, PayHere and bank transfer (V131)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enabled",
+                  "leadDays",
+                  "maxDaysAhead",
+                  "openDays",
+                  "opensAt",
+                  "closesAt",
+                  "slotMinutes",
+                  "hourlyLimit",
+                  "depositKind",
+                  "depositPercent",
+                  "messageMax",
+                  "messagePrice",
+                  "payhere"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "shopName": {
+                    "type": "string"
+                  },
+                  "intro": {
+                    "type": "string"
+                  },
+                  "registerId": {
+                    "type": "string"
+                  },
+                  "leadDays": {
+                    "type": "integer"
+                  },
+                  "maxDaysAhead": {
+                    "type": "integer"
+                  },
+                  "openDays": {
+                    "type": "string",
+                    "description": "ISO weekdays 1–7, e.g. 234567"
+                  },
+                  "opensAt": {
+                    "type": "string"
+                  },
+                  "closesAt": {
+                    "type": "string"
+                  },
+                  "slotMinutes": {
+                    "type": "integer"
+                  },
+                  "dailyLimit": {
+                    "type": "integer"
+                  },
+                  "hourlyLimit": {
+                    "type": "integer"
+                  },
+                  "depositKind": {
+                    "type": "string",
+                    "enum": [
+                      "PERCENT",
+                      "FIXED"
+                    ]
+                  },
+                  "depositPercent": {
+                    "type": "number"
+                  },
+                  "depositFixed": {
+                    "type": "number"
+                  },
+                  "messageMax": {
+                    "type": "integer"
+                  },
+                  "messagePrice": {
+                    "type": "number"
+                  },
+                  "payhere": {
+                    "type": "boolean"
+                  },
+                  "transferMethodId": {
+                    "type": "string"
+                  },
+                  "bankInstructions": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved view; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "Another shop already uses the address, a register or transfer method not usable, or a fixed deposit without its amount, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/settings/rotate-link": {
+      "post": {
+        "summary": "A new share link; the previous one no longer opens the page (V131)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{share_version}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "Settings not saved yet, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/products": {
+      "get": {
+        "summary": "The cakes on the order page with their price lists (V131)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, code, name, description, item_id, item_sku, lead_days, options, active, sort_order, has_image}]}`"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/FINANCE, or the module is not in the plan"
+          },
+          "404": {
+            "description": "Request not found or unowned"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a cake with its sizes, shapes, flavours, fillings and icing colours (V131)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "name",
+                  "options",
+                  "active"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "itemId": {
+                    "type": "string"
+                  },
+                  "leadDays": {
+                    "type": "integer"
+                  },
+                  "options": {
+                    "type": "object",
+                    "description": "`{sizes: [{code, label, price}], shapes|flavours|fillings: [{code, label, extra}], icings: [{code, label, extra, colour?}]}`"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "sortOrder": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cake; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "A duplicate code, an empty size list or an option the price rules refuse, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/products/{id}": {
+      "post": {
+        "summary": "Change a cake on the order page (V131)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "name",
+                  "options",
+                  "active"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "itemId": {
+                    "type": "string"
+                  },
+                  "leadDays": {
+                    "type": "integer"
+                  },
+                  "options": {
+                    "type": "object",
+                    "description": "`{sizes: [{code, label, price}], shapes|flavours|fillings: [{code, label, extra}], icings: [{code, label, extra, colour?}]}`"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "sortOrder": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cake; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "A duplicate code or an option the price rules refuse, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests": {
+      "get": {
+        "summary": "Online cake requests, newest first, with counts per state (V131)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "REQUESTED|CHANGE_PROPOSED|AWAITING_DEPOSIT|CONFIRMED|DECLINED|CANCELLED|EXPIRED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Request number, customer name or phone",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Cursor: the last id of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–100 (default 50)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, number, status, product_name, customer_name, customer_phone, pickup_at, proposed_pickup_at, price, proposed_price, deposit_amount, created_at, transfer_reported_at, paid_via, order_number, photos}], next, counts}`"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/FINANCE, or the module is not in the plan"
+          },
+          "404": {
+            "description": "Request not found or unowned"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests/{id}": {
+      "get": {
+        "summary": "One online request: the cake, photos, customer, money, history and payments (V131)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request with `photos`, `events`, `payments`, `order` and `status_url`"
+          },
+          "403": {
+            "description": "Not ADMIN/SALES/FINANCE, or the module is not in the plan"
+          },
+          "404": {
+            "description": "Request not found or unowned"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests/{id}/statement-lines": {
+      "get": {
+        "summary": "Unmatched bank credits that could be this deposit, best first (V131, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{items: [{id, date, description, reference, amount, reference_matched, difference, within_tolerance, score}]}`"
+          },
+          "403": {
+            "description": "Not ADMIN/FINANCE, or the module is not in the plan"
+          },
+          "404": {
+            "description": "Request not found or unowned"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests/{id}/accept": {
+      "post": {
+        "summary": "Accept a request as sent: the deposit becomes payable and the customer is told (V131)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, status: AWAITING_DEPOSIT, deposit_amount}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "Not REQUESTED, the pickup time has passed or the day is booked out, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests/{id}/decline": {
+      "post": {
+        "summary": "Decline a request with the reason sent to the customer (V131)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, status: DECLINED}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "Not REQUESTED or CHANGE_PROPOSED, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests/{id}/propose": {
+      "post": {
+        "summary": "Propose another price and/or pickup time; the customer accepts it on the status page (V131)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "note"
+                ],
+                "properties": {
+                  "price": {
+                    "type": "number"
+                  },
+                  "pickupDate": {
+                    "type": "string"
+                  },
+                  "pickupTime": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, status: CHANGE_PROPOSED}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "Not REQUESTED or CHANGE_PROPOSED, nothing changed, or a pickup time the rules refuse, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests/{id}/cancel": {
+      "post": {
+        "summary": "Cancel an accepted request before its deposit is paid (V131)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, status: CANCELLED}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (SALES/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "Not AWAITING_DEPOSIT, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/pos/online-cakes/requests/{id}/verify-transfer": {
+      "post": {
+        "summary": "Verify the customer's bank transfer deposit against a statement credit: the request becomes a cake order with the deposit as its advance (V131, FINANCE)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "statementLineId"
+                ],
+                "properties": {
+                  "statementLineId": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, status: CONFIRMED, receipt, order_id, order_number}`; retry with same key returns prior result"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role/CSRF denied (FINANCE/ADMIN only)"
+          },
+          "404": {
+            "description": "Request or cake not found or unowned"
+          },
+          "409": {
+            "description": "Not AWAITING_DEPOSIT, the line already matched, the amount outside the tolerance or a closed period, or idempotency conflict"
+          }
+        }
+      }
+    },
+    "/public/cake-portal/shop": {
+      "post": {
+        "summary": "A shop's cake order page (no session; V131)",
+        "description": "The slug or the share token's SHA-256 is looked up through workspace_of_cake_portal (enabled pages only); everything is then read inside that workspace's row-level security. Returns the shop's name, logo and colour, the active cakes and price lists, pickup rules and booked-out days, the deposit rule, payment options and a signed form ticket. 60 requests a minute per address.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{shop, products, rules, message, deposit, payments, ticket, currency}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Unknown, retired or switched-off page or link (one answer for all)"
+          },
+          "429": {
+            "description": "Too many requests from this address"
+          }
+        }
+      }
+    },
+    "/public/cake-portal/quote": {
+      "post": {
+        "summary": "The server's price for a choice (no session; V131)",
+        "description": "The same price list and rules the request uses.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "shop",
+                  "productId"
+                ],
+                "properties": {
+                  "shop": {
+                    "type": "object",
+                    "description": "Which shop: `slug` (the /order/<slug> page) or `token` (the /order#<token> share link)",
+                    "properties": {
+                      "slug": {
+                        "type": "string"
+                      },
+                      "token": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "productId": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "string"
+                  },
+                  "shape": {
+                    "type": "string"
+                  },
+                  "flavour": {
+                    "type": "string"
+                  },
+                  "filling": {
+                    "type": "string"
+                  },
+                  "icing": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{parts, message_price, total, deposit}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Unknown, retired or switched-off page or link (one answer for all)"
+          },
+          "429": {
+            "description": "Too many requests from this address"
+          },
+          "409": {
+            "description": "A choice missing or not on the price list, or the message too long"
+          }
+        }
+      }
+    },
+    "/public/cake-portal/requests": {
+      "post": {
+        "summary": "Send a cake request (no session; V131)",
+        "description": "Spam guard without a CAPTCHA: a hidden `website` field that must stay empty, a signed form ticket at least a few seconds old, 5 requests an hour per address and the shop's own hourly limit. The server prices the cake again and refuses a total that differs from the one the page showed. Photos: up to three JPEG, PNG or WebP of at most 300 KB each, recognised by their bytes. Leaks no session cookie.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "shop",
+                  "ticket",
+                  "productId",
+                  "pickupDate",
+                  "pickupTime",
+                  "name",
+                  "mobile",
+                  "expectedTotal",
+                  "key"
+                ],
+                "properties": {
+                  "shop": {
+                    "type": "object",
+                    "description": "Which shop: `slug` (the /order/<slug> page) or `token` (the /order#<token> share link)",
+                    "properties": {
+                      "slug": {
+                        "type": "string"
+                      },
+                      "token": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "ticket": {
+                    "type": "string"
+                  },
+                  "website": {
+                    "type": "string"
+                  },
+                  "productId": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "string"
+                  },
+                  "shape": {
+                    "type": "string"
+                  },
+                  "flavour": {
+                    "type": "string"
+                  },
+                  "filling": {
+                    "type": "string"
+                  },
+                  "icing": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "pickupDate": {
+                    "type": "string"
+                  },
+                  "pickupTime": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "mobile": {
+                    "type": "string",
+                    "description": "A Sri Lankan mobile number (07X)"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "si",
+                      "ta"
+                    ]
+                  },
+                  "expectedTotal": {
+                    "type": "number"
+                  },
+                  "photos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "key": {
+                    "type": "string",
+                    "description": "The browser's retry key: a repeat returns the first answer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{id, number, token, status_url}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Unknown, retired or switched-off page or link (one answer for all)"
+          },
+          "429": {
+            "description": "Too many requests from this address"
+          },
+          "409": {
+            "description": "The page is out of date (ticket), the price changed, the pickup time is refused or the day is booked out"
+          }
+        }
+      }
+    },
+    "/public/cake-portal/status": {
+      "post": {
+        "summary": "The customer's status page (no session; V131)",
+        "description": "The token's SHA-256 is looked up through workspace_of_cake_request. Shows the request's state, cake, pickup, money, the proposal to answer, how to pay the deposit and the history; the mobile number is masked.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$, from the /cake-order#<token> fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{shop, currency, number, status, product_name, selection, message, notes, pickup_at, customer_name, customer_mobile, language, price, deposit_amount, order, paid, balance, proposal, decision_note, payments, timeline, photos}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Unknown, retired or switched-off page or link (one answer for all)"
+          },
+          "429": {
+            "description": "Too many requests from this address"
+          }
+        }
+      }
+    },
+    "/public/cake-portal/respond": {
+      "post": {
+        "summary": "Accept the shop's proposed change, or turn it down and cancel the request (no session; V131)",
+        "description": "",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "accept"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$, from the /cake-order#<token> fragment"
+                  },
+                  "accept": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{status}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Unknown, retired or switched-off page or link (one answer for all)"
+          },
+          "429": {
+            "description": "Too many requests from this address"
+          },
+          "409": {
+            "description": "No change to answer, or the proposed day is now booked out"
+          }
+        }
+      }
+    },
+    "/public/cake-portal/pay": {
+      "post": {
+        "summary": "A PayHere payment link for the deposit (no session; V131)",
+        "description": "Creates or reuses the request's open PORTAL_DEPOSIT payment intent; the customer pays on /pay#<token>. A success books the cake order with the deposit as its advance.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$, from the /cake-order#<token> fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{link, amount, sandbox}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Unknown, retired or switched-off page or link (one answer for all)"
+          },
+          "429": {
+            "description": "Too many requests from this address"
+          },
+          "409": {
+            "description": "Not awaiting a deposit, the pickup has passed, or the shop does not take online payments now"
+          }
+        }
+      }
+    },
+    "/public/cake-portal/transfer": {
+      "post": {
+        "summary": "\"I have transferred the deposit\": Finance then verifies it against the bank statement (no session; V131)",
+        "description": "",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "^[A-Za-z0-9_-]{40,64}$, from the /cake-order#<token> fragment"
+                  },
+                  "reference": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`{status}`"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "404": {
+            "description": "Unknown, retired or switched-off page or link (one answer for all)"
+          },
+          "429": {
+            "description": "Too many requests from this address"
+          },
+          "409": {
+            "description": "Not awaiting a deposit, or the shop does not take bank transfers"
+          }
+        }
+      }
     }
   },
   "components": {
