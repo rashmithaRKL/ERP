@@ -188,6 +188,8 @@ class AuthController {
                         Store.company(a)));
         result.put("companies", CompanySwitch.memberships(s, a));
         result.put("entitlements", entitlements.describe(a.tenant(), "ADMIN".equals(a.role())));
+        // V133 (D15): the shop type's pages and overview cards (null without a shop profile: everything shown).
+        result.put("shop", ShopFeatures.describe(s, a.tenant()));
         result.put("mustChangePassword", Boolean.TRUE.equals(account.get("must_change_password")));
         result.put("warehouseScoped", Boolean.TRUE.equals(account.get("warehouse_scoped")));
         result.put("lastLoginAt", account.get("last_login_at"));

@@ -171,6 +171,7 @@ public final class ReadAccess {
             // Administration (ADMIN) and the accounting periods FINANCE closes from Accounting.
             rule(union(ADMINISTRATION, ACCOUNTING_PAGE), "Accounting → Periods", "/api/admin/periods"),
             rule(ADMINISTRATION, "Administration → Industry packages (V83)", "/api/admin/industry-packages/**"),
+            rule(ADMINISTRATION, "Administration → Shop type (V133)", "/api/admin/start-pack/**"),
             rule(ADMINISTRATION, "Administration", "/api/admin/**", "/api/licence"),
             rule(ACCOUNTING_PAGE, "Accounting → Year-end (V79)", "/api/accounting/year-end/**"),
             rule(ACCOUNTING_PAGE, "Accounting", "/api/accounting/**"),
@@ -384,6 +385,8 @@ public final class ReadAccess {
             Map.entry("workforce", WORKFORCE_SUPERVISORS),
             // Administration → Industry packages applies; planners review the BOM and routing drafts it creates.
             Map.entry("industry_packages", roles("PLANNER")),
+            // V133: the first-run "Choose your shop type" step and the active sample products, for the owner.
+            Map.entry("start_pack", ADMINISTRATION),
             Map.entry("pos", roles("SALES", "FINANCE")),
             Map.entry("pos_transfers", roles("SALES", "FINANCE")), // V118: transfers awaiting verification
             Map.entry("shop_servers", roles("SALES", "FINANCE")), // V126: shop server status for the owner

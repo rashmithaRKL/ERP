@@ -63,6 +63,7 @@ public class IndustryPackageService {
     private final PlanService maintenancePlans;
     private final ChartService chart;
     private final ApprovalPolicyService policies;
+    private final ShopPackSteps shop;
 
     IndustryPackageService(
             Store s,
@@ -76,7 +77,8 @@ public class IndustryPackageService {
             RoutingService routings,
             PlanService maintenancePlans,
             ChartService chart,
-            ApprovalPolicyService policies) {
+            ApprovalPolicyService policies,
+            ShopPackSteps shop) {
         this.s = s;
         this.catalog = catalog;
         this.planner = planner;
@@ -89,6 +91,7 @@ public class IndustryPackageService {
         this.maintenancePlans = maintenancePlans;
         this.chart = chart;
         this.policies = policies;
+        this.shop = shop;
     }
 
     /** {@code POST /api/admin/industry-packages/{code}/versions/{version}/apply} (ADMIN). */
@@ -164,12 +167,14 @@ public class IndustryPackageService {
         String applicationId = Store.id();
         String number = s.number(a, "IPK");
         var objects = new ArrayList<Map<String, Object>>();
+        boolean profile = false;
         for (var e : plan.entries) {
             if (!PackagePlanner.CREATE.equals(e.status)) continue;
             String nested = nestedKey(key, e.key());
             String id;
             String label = e.code + " " + e.name;
             String status = null;
+            boolean sample = false;
             switch (e.section) {
                 case UNITS -> {
                     var u = (PackageDefinition.Unit) e.template;
@@ -198,25 +203,93 @@ public class IndustryPackageService {
                             ? null
                             : ref(plan, "CATEGORY:" + it.category().toLowerCase(Locale.ROOT));
                     String description =
-                            (it.description() == null ? "" : it.description().strip() + " ") + "Starter template from "
-                                    + d.name() + " " + d.version() + ".";
+                            (it.description() == null ? "" : it.description().strip() + " ")
+                                    + (it.isSample()
+                                            ? "Sample product from the " + d.name()
+                                                    + " start pack: remove it on Settings → Shop type."
+                                            : "Starter template from " + d.name() + " " + d.version() + ".");
+                    var rule = plan.entries.stream()
+                            .filter(x -> x.section == Section.REORDER_RULES
+                                    && x.code.equals(it.code())
+                                    && PackagePlanner.CREATE.equals(x.status))
+                            .findFirst();
+                    String unit = ref(plan, "UNIT:" + it.unit().toLowerCase(Locale.ROOT));
                     id = str(
                             items.create(
                                     a,
-                                    new CatalogCommands.Item(
-                                            it.code(),
-                                            it.name(),
-                                            it.type(),
-                                            ref(plan, "UNIT:" + it.unit().toLowerCase(Locale.ROOT)),
-                                            it.standardCost(),
-                                            BigDecimal.ZERO,
-                                            description,
-                                            category,
-                                            BigDecimal.ZERO,
-                                            0),
+                                    d.isShop()
+                                            ? new CatalogCommands.Item(
+                                                    it.code(),
+                                                    it.name(),
+                                                    it.type(),
+                                                    unit,
+                                                    it.standardCost(),
+                                                    rule.isPresent()
+                                                            ? PackagePlanner.zero(it.reorderLevel())
+                                                            : BigDecimal.ZERO,
+                                                    description,
+                                                    category,
+                                                    rule.isPresent()
+                                                            ? PackagePlanner.zero(it.reorderQuantity())
+                                                            : BigDecimal.ZERO,
+                                                    0,
+                                                    it.brand(),
+                                                    null,
+                                                    null,
+                                                    it.storage(),
+                                                    rule.isPresent() ? it.reorderPoint() : null,
+                                                    true,
+                                                    null)
+                                            : new CatalogCommands.Item(
+                                                    it.code(),
+                                                    it.name(),
+                                                    it.type(),
+                                                    unit,
+                                                    it.standardCost(),
+                                                    BigDecimal.ZERO,
+                                                    description,
+                                                    category,
+                                                    BigDecimal.ZERO,
+                                                    0),
                                     nested),
                             "id");
                     plan.refs.put("ITEM:" + it.code(), id);
+                    if (d.isShop()) shop.itemSetup(a, id, it, nested);
+                    sample = it.isSample();
+                }
+                case TAXES -> {
+                    id = shop.taxes(a, d.shop().taxRegimeVersion(), nested);
+                    label = "Sri Lanka VAT and SSCL codes, regime version "
+                            + d.shop().taxRegimeVersion();
+                }
+                case PRICES -> {
+                    var it = (PackageDefinition.Item) e.template;
+                    id = shop.price(a, ref(plan, "ITEM:" + it.code()), it, nested);
+                    label = it.code() + " Rs. "
+                            + it.salePrice()
+                                    .setScale(2, java.math.RoundingMode.HALF_UP)
+                                    .toPlainString();
+                }
+                case REORDER_RULES -> {
+                    var it = (PackageDefinition.Item) e.template;
+                    id = ref(plan, "ITEM:" + it.code());
+                    label = it.code() + " " + e.detail;
+                }
+                case TILL -> {
+                    id = shop.till(a, d.shop().receipt(), nested);
+                    label = PackagePlanner.TILL_CODE + " Main till";
+                }
+                case EXPIRY_ALERTS -> {
+                    var x = (PackageDefinition.ExpiryAlert) e.template;
+                    id = ref(plan, "CATEGORY:" + x.category().toLowerCase(Locale.ROOT));
+                    shop.expiryAlert(a, id, x.days(), nested);
+                    label = x.category() + " " + x.days() + " days";
+                }
+                case SHOP_PROFILE -> {
+                    // Written after the history row below (the profile refers to it).
+                    profile = true;
+                    id = a.tenant();
+                    label = d.name();
                 }
                 case WORK_CENTERS -> {
                     var w = (PackageDefinition.WorkCenterType) e.template;
@@ -384,6 +457,7 @@ public class IndustryPackageService {
             object.put("object_id", id);
             object.put("label", trim(label, 300));
             object.put("created_status", status);
+            object.put("sample", sample);
             objects.add(object);
         }
 
@@ -405,8 +479,7 @@ public class IndustryPackageService {
             var c = plan.counts(section);
             if (plan.entries.stream().anyMatch(e -> e.section == section)) counts.put(section.name(), c);
         }
-        var sections = (options.sections().isEmpty() ? List.of(Section.values()) : List.copyOf(options.sections()))
-                .stream().map(Section::name).toArray(String[]::new);
+        var sections = options.effective().stream().map(Section::name).toArray(String[]::new);
         var optionsJson = new LinkedHashMap<String, Object>();
         var mapping = new LinkedHashMap<String, Object>();
         plan.workCenters.forEach((type, choice) -> mapping.put(type, choice.mapping()));
@@ -437,8 +510,8 @@ public class IndustryPackageService {
             s.db().update(
                             """
                             INSERT INTO industry_package_objects(id,tenant_id,application_id,seq,section,template_code,object_kind,
-                              object_id,label,created_status)
-                            VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                              object_id,label,created_status,sample)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                             Store.id(),
                             a.tenant(),
                             applicationId,
@@ -448,7 +521,9 @@ public class IndustryPackageService {
                             o.get("object_kind"),
                             o.get("object_id"),
                             o.get("label"),
-                            o.get("created_status"));
+                            o.get("created_status"),
+                            o.get("sample"));
+        if (profile) shop.profile(a, d, applicationId);
         long drafts =
                 objects.stream().filter(o -> o.get("created_status") != null).count();
         s.audit(

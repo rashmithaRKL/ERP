@@ -37,6 +37,38 @@ final class PackageFormat {
     static final Set<String> UNIT_KINDS = Set.of("MASS", "VOLUME", "LENGTH", "AREA", "COUNT", "PACKAGE");
     static final Set<String> ITEM_TYPES =
             Set.of("RAW_MATERIAL", "SEMI_FINISHED", "FINISHED_GOOD", "PACKAGING", "SPARE_PART");
+    /** V133: the retail item types a shop start pack (format version 2) may also use (V104). */
+    static final Set<String> SHOP_ITEM_TYPES = Set.of(
+            "RAW_MATERIAL",
+            "SEMI_FINISHED",
+            "FINISHED_GOOD",
+            "PACKAGING",
+            "SPARE_PART",
+            "TRADING_GOOD",
+            "CONSUMABLE",
+            "SERVICE",
+            "NON_STOCK",
+            "MADE_TO_ORDER");
+    /** Types without stock: no reorder levels and no serial numbers. */
+    static final Set<String> UNSTOCKED_TYPES = Set.of("SERVICE", "NON_STOCK", "MADE_TO_ORDER");
+
+    static final Set<String> STORAGE = Set.of("AMBIENT", "CHILLED", "FROZEN");
+    static final Pattern SHOP_TYPE = Pattern.compile("[A-Z][A-Z_]{1,29}");
+    static final Pattern TAX_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_-]{0,29}");
+    static final Pattern REGIME_VERSION = Pattern.compile("\\d{4}\\.\\d{1,2}");
+    static final Pattern MODULE = Pattern.compile("[A-Z][A-Z_]{1,39}");
+    static final Set<String> ROLES = Set.of(
+            "ADMIN",
+            "PLANNER",
+            "WAREHOUSE",
+            "OPERATOR",
+            "QUALITY",
+            "SALES",
+            "VIEWER",
+            "MAINTENANCE",
+            "FINANCE",
+            "HR",
+            "CASHIER");
     static final Set<String> INSPECTION_TYPES = Set.of("INCOMING", "FINAL", "RETURN", "REWORK");
     static final Set<String> PRIORITIES = Set.of("NORMAL", "HIGH", "URGENT");
     static final Set<String> DOWNTIME_CATEGORIES = Set.of(
@@ -148,7 +180,10 @@ final class PackageFormat {
         }
 
         void check(String expectedCode, String expectedVersion) {
-            if (d.formatVersion() != 1) error("formatVersion", "must be 1");
+            if (d.formatVersion() != 1 && d.formatVersion() != 2) error("formatVersion", "must be 1 or 2");
+            else if (d.formatVersion() == 2 && d.shop() == null)
+                error("shop", "is required in format version 2 (a shop start pack)");
+            else if (d.formatVersion() == 1 && d.shop() != null) error("shop", "needs format version 2");
             if (!matches(PACKAGE_CODE, d.code())) error("code", "must be lower-case letters, digits and dashes");
             else if (expectedCode != null && !expectedCode.equals(d.code()))
                 error("code", "must match the folder name " + expectedCode);
@@ -175,6 +210,7 @@ final class PackageFormat {
             maintenancePlans();
             accounts();
             approvalPolicies();
+            shop();
         }
 
         private void units() {
@@ -220,7 +256,8 @@ final class PackageFormat {
                 if (!code(at + ".code", it.code(), CODE)) continue;
                 items.put(it.code(), it);
                 text(at + ".name", it.name(), 160, true);
-                if (!ITEM_TYPES.contains(it.type())) error(at + ".type", "must be one of " + sorted(ITEM_TYPES));
+                var types = d.formatVersion() == 2 ? SHOP_ITEM_TYPES : ITEM_TYPES;
+                if (!types.contains(it.type())) error(at + ".type", "must be one of " + sorted(types));
                 if (it.unit() == null || !unitDecimals.containsKey(it.unit()))
                     error(
                             at + ".unit",
@@ -229,6 +266,124 @@ final class PackageFormat {
                     error(at + ".category", "must name a package category");
                 money(at + ".standardCost", it.standardCost(), true);
                 text(at + ".description", it.description(), 2000, false);
+                shopItem(at, it);
+            }
+        }
+
+        /** V133: the till and retail fields of a shop item (format version 2 only). */
+        private void shopItem(String at, PackageDefinition.Item it) {
+            boolean retail = it.salePrice() != null
+                    || it.till() != null
+                    || it.sample() != null
+                    || it.taxCode() != null
+                    || it.hasReorderRule()
+                    || it.storage() != null
+                    || it.brand() != null
+                    || it.serialFormat() != null
+                    || it.warrantyMonths() != null
+                    || it.warrantyType() != null
+                    || it.prescription() != null
+                    || it.noDiscount() != null;
+            if (!retail) return;
+            if (d.formatVersion() != 2) {
+                error(at, "till and retail fields need format version 2 (a shop start pack)");
+                return;
+            }
+            boolean stocked = !UNSTOCKED_TYPES.contains(it.type());
+            if (it.salePrice() != null) {
+                money(at + ".salePrice", it.salePrice(), true);
+                if (it.salePrice().stripTrailingZeros().scale() > 2)
+                    error(at + ".salePrice", "has more than 2 decimals");
+            }
+            if (it.till() != null) {
+                text(at + ".till", it.till(), 40, true);
+                if (it.salePrice() == null) error(at + ".till", "needs a salePrice (a quick key sells a priced item)");
+            }
+            if (it.taxCode() != null && !matches(TAX_CODE, it.taxCode()))
+                error(at + ".taxCode", "must be a tax code such as VAT-STD or VAT-EXEMPT");
+            if (it.hasReorderRule()) {
+                if (!stocked) error(at, "a " + it.type() + " item keeps no reorder levels");
+                if (it.reorderLevel() != null) money(at + ".reorderLevel", it.reorderLevel(), true);
+                if (it.reorderQuantity() != null) money(at + ".reorderQuantity", it.reorderQuantity(), true);
+                if (it.reorderPoint() != null) {
+                    money(at + ".reorderPoint", it.reorderPoint(), true);
+                    if (it.reorderLevel() != null && it.reorderPoint().compareTo(it.reorderLevel()) < 0)
+                        error(at + ".reorderPoint", "must be at least the reorderLevel");
+                }
+                for (var v : new BigDecimal[] {it.reorderLevel(), it.reorderQuantity(), it.reorderPoint()})
+                    if (v != null && it.unit() != null) precision(at, it.unit(), v);
+            }
+            if (it.storage() != null && !STORAGE.contains(it.storage()))
+                error(at + ".storage", "must be one of " + sorted(STORAGE));
+            text(at + ".brand", it.brand(), 80, false);
+            if (it.serialFormat() != null) {
+                if (!Set.of("ANY", "IMEI").contains(it.serialFormat()))
+                    error(at + ".serialFormat", "must be ANY or IMEI");
+                if (!stocked) error(at + ".serialFormat", "only stocked items track serial numbers");
+                Integer decimals = it.unit() == null ? null : unitDecimals.get(it.unit());
+                if (decimals == null || decimals != 0)
+                    error(at + ".serialFormat", "needs a whole count unit such as pcs");
+            }
+            if ((it.warrantyMonths() == null) != (it.warrantyType() == null))
+                error(at + ".warrantyMonths", "give both warrantyMonths and warrantyType, or neither");
+            if (it.warrantyMonths() != null && (it.warrantyMonths() < 1 || it.warrantyMonths() > 120))
+                error(at + ".warrantyMonths", "must be 1 to 120");
+            if (it.warrantyType() != null && !Set.of("MANUFACTURER", "SELLER").contains(it.warrantyType()))
+                error(at + ".warrantyType", "must be MANUFACTURER or SELLER");
+            if (it.warrantyMonths() != null && it.serialFormat() == null)
+                error(at + ".warrantyMonths", "a warranty is registered per serial: give a serialFormat too");
+        }
+
+        /** V133: the shop block of a start pack. */
+        private void shop() {
+            var shop = d.shop();
+            if (shop == null) return;
+            if (!matches(SHOP_TYPE, shop.type())) error("shop.type", "must be upper-case letters and _ (e.g. GROCERY)");
+            text("shop.tagline", shop.tagline(), 200, true);
+            var features = new HashSet<String>();
+            for (String f : shop.features()) {
+                if (!lk.dexlanka.erp.platform.ShopFeatures.known(f))
+                    error("shop.features", f + " is not a shop feature");
+                if (!features.add(f)) error("shop.features", f + " appears twice");
+            }
+            for (String m : shop.modules()) if (!matches(MODULE, m)) error("shop.modules", m + " is not a module code");
+            var cards = new HashSet<String>();
+            for (String c : shop.overviewCards()) {
+                if (!lk.dexlanka.erp.platform.ShopFeatures.OVERVIEW_CARDS.contains(c))
+                    error("shop.overviewCards", c + " is not an overview card");
+                if (!cards.add(c)) error("shop.overviewCards", c + " appears twice");
+            }
+            if (shop.overviewCards().isEmpty()) error("shop.overviewCards", "must list at least one card");
+            if (shop.receipt() != null) {
+                text("shop.receipt.header", shop.receipt().header(), 400, false);
+                text("shop.receipt.footer", shop.receipt().footer(), 400, false);
+                var pct = shop.receipt().maxDiscountPct();
+                if (pct != null && (pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(100)) > 0))
+                    error("shop.receipt.maxDiscountPct", "must be 0 to 100");
+            }
+            var keys = new HashSet<String>();
+            for (int i = 0; i < shop.roles().size(); i++) {
+                var r = shop.roles().get(i);
+                String at = "shop.roles[" + i + "]";
+                if (!matches(SHOP_TYPE, r.key())) error(at + ".key", "must be upper-case letters and _");
+                else if (!keys.add(r.key())) error(at + ".key", r.key() + " appears twice");
+                text(at + ".label", r.label(), 40, true);
+                if (!ROLES.contains(r.role())) error(at + ".role", "must be one of " + sorted(ROLES));
+                text(at + ".description", r.description(), 200, true);
+            }
+            if (shop.roles().stream().noneMatch(r -> "ADMIN".equals(r.role())))
+                error("shop.roles", "must include the owner (role ADMIN)");
+            if (shop.taxRegimeVersion() != null && !matches(REGIME_VERSION, shop.taxRegimeVersion()))
+                error("shop.taxRegimeVersion", "must be a Sri Lanka regime version such as 2025.1");
+            var alerts = new HashSet<String>();
+            for (int i = 0; i < shop.expiryAlerts().size(); i++) {
+                var x = shop.expiryAlerts().get(i);
+                String at = "shop.expiryAlerts[" + i + "]";
+                if (x.category() == null || !categories.contains(x.category().toLowerCase(Locale.ROOT)))
+                    error(at + ".category", "must name a package category");
+                else if (!alerts.add(x.category().toLowerCase(Locale.ROOT)))
+                    error(at + ".category", x.category() + " appears twice");
+                if (x.days() == null || x.days() < 0 || x.days() > 365) error(at + ".days", "must be 0 to 365");
             }
         }
 
