@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import lk.dexlanka.erp.licensing.LicenceEvaluator.State;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.Store;
-import lk.dexlanka.erp.platform.TenantContext;
+import lk.dexlanka.erp.platform.TenantScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -71,6 +71,8 @@ class OnlineValidator {
             "message");
     private static final Pattern ACTION = Pattern.compile("OK|RENEW|REVOKE");
     private static final Logger log = LoggerFactory.getLogger(OnlineValidator.class);
+    /** The worker name in logs (MB-1e). */
+    private static final String WORKER = "Licence online check";
 
     /** Outcome of one check, as stored in {@code licence_status.online_last_result}. */
     record Result(String result, String message) {}
@@ -111,15 +113,14 @@ class OnlineValidator {
                 licence != null && licence.onlineCheckUrl() != null,
                 "The installed licence has no online check; it is validated offline only");
         String tenant = a.tenant();
-        background.execute(() -> TenantContext.run(tenant, () -> safely(tenant))); // MB-1c: a thread of its own
+        background.execute(() -> TenantScope.run(tenant, WORKER, () -> safely(tenant))); // MB-1e: a thread of its own
         return Map.of("queued", true);
     }
 
     /** Checks every company whose next check is due (scheduler thread). */
     void runDue() {
         if (!licences.settings().online().enabled()) return;
-        for (String tenant : licences.tenantsToCheckOnline(licences.now()))
-            TenantContext.run(tenant, () -> safely(tenant)); // MB-1c
+        TenantScope.forEachTenant(licences.tenantsToCheckOnline(licences.now()), WORKER, this::safely); // MB-1e
     }
 
     private void safely(String tenant) {

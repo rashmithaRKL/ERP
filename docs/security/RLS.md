@@ -48,7 +48,7 @@ Explicit scopes, all reviewed (`TenantContextUsageTest.EXPLICIT_SCOPES` is the l
 | Demo seeds | `@SeedsWorkspace(DemoPersonas.TENANT)` on the class; the Choice Of Collection seeds (`pos.CakeRBakersImageSeed`, `notifications.NotificationDemoSeed`, `platform.InvitationDemoSeed`) and trial seeds scope their own workspace, and so does the Choice Of Collection demo day rollover (`CakeRBakersDayRollover`, demo start and 00:01 Asia/Colombo; the workspace from `workspace_of_account`, demo tenants only). |
 | Sign-in, activation links, security events | `WorkspaceLookup` (`workspace_of_account`, `workspace_of_activation_token`), then a scope. V129: `Persons` lists a person's memberships (`person_memberships`) and reads each in its own scope; `Invitations` finds a link's workspace (`workspace_of_invitation_token`); `PasswordRecovery` scopes each membership. The person tables (`persons`, `person_sessions`, `person_tokens`, `person_recovery_codes`, `http_sessions`) are platform-owned and hold no workspace rows (`docs/security/SIGN_IN.md`). |
 | Public payment page and PayHere notify URL (V127) | `PublicPayments` (`workspace_of_payment_link` of the token's SHA-256) and `PaymentNotifications` (`workspace_of_payment_order`, asked only after the notification's `md5sig` matched), then a scope; no session. See [PAYMENTS.md](PAYMENTS.md). |
-| Background jobs, outbox, POS pickup expiry, licensing | Find workspaces with a definer function, then one transaction per workspace in its scope. |
+| Background jobs, outbox, POS pickup expiry, licensing | Find workspaces with a definer function, then one transaction per workspace in a `TenantScope` (MB-1e, V130), which binds the thread to that workspace. Inventory: [ASYNC_TENANCY.md](ASYNC_TENANCY.md). |
 
 A bean's call to its own method skips the advisors: an entry point without an `Actor` must scope itself.
 
@@ -112,8 +112,9 @@ updates existing workspace rows (a backfill) fails until it lifts `FORCE` for it
 - A request by a signed-in user: nothing to do.
 - A service method taking an `Actor`: nothing to do.
 - A scheduler, worker or anything else that spans workspaces: find the workspaces through a reviewed definer function,
-  then `TenantContext.run(workspace, …)` with one transaction per workspace, and add the file to
-  `TenantContextUsageTest`.
+  then `TenantScope.forEachTenant(workspaces, worker, …)` (or `TenantScope.run` for one) with one transaction per
+  workspace, and add the file to `TenantContextUsageTest` (`BACKGROUND_SCOPES` and its `SCHEDULED`, `JOB_HANDLERS`,
+  `THREADS` or `STARTUP` list). A job handler or outbox consumer needs nothing: the runner scopes it.
 - Before sign-in: `WorkspaceLookup`, then a scope.
 
 ## Testing
@@ -125,3 +126,21 @@ application connection. A test calling a service directly with a workspace id an
 context, malformed settings, a pool of one connection, the definer list, sign-in and the operator list;
 `tenancy.FailClosedTest` every tenant-owned table and view without a context, the security checks, and the advisor
 guards; `tenancy.TenantContextUsageTest` pins where scopes are opened.
+
+MB-1g (V130), the cross-tenant suite, against the Choice Of Collection sample with every demo seed (B) and a fresh workspace on
+every module with an administrator (A), one fixture for the family (`CrossTenantTestBase`):
+
+- `CrossTenantHttpTest`: every mapping Spring registers under `/api` and `/edge-api` (848 on 25 Dec 2026; a superset of
+  `.openapi/openapi.json`, which supplies the request schemas). B's own reads first calibrate each templated read on
+  an object B can open; then A reads every list (with every `...Id` filter set to B's ids), every templated read with
+  B's object, and sends every POST with B's ids in the path and in every `...Id` field of a body generated from the
+  OpenAPI schema. No answer may carry an id of B's, no request may answer 5xx, a read or write of B's proven object
+  must be refused, B's rows (count and hash per table) must not change, and no row in the database may reference a row
+  of another workspace through a foreign key.
+- `CrossTenantBoundaryTest`: the runtime role is `dexlanka_app`, not superuser, not `BYPASSRLS`, owns no table; A's
+  shop server credential reaches none of B's registers, blocks or sales, and credentials naming B's workspace or server
+  are unknown (401); B's photos (with `If-None-Match`, no 304 oracle), exports and documents carry nothing of B to A
+  (ids, its name, its users' e-mail addresses, its SKUs).
+- `AsyncTenantIsolationTest`: outbox, jobs and per-workspace loops ([ASYNC_TENANCY.md](ASYNC_TENANCY.md)).
+- Elsewhere: report PDFs (`AssistantReportTest`), the public payment page (`PosPaymentsTest`), companies inside one
+  workspace (`CompanyIsolationTest`, `CompanyLeakSweepTest`), the edge credential (`ShopServerTest`).

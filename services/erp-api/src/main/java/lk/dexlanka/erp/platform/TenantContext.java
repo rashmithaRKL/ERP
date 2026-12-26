@@ -17,8 +17,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * {@code app_current_tenant()} raises, so a missing context never reads as "no rows").
  *
  * <p>Explicit scopes outside an actor's method are a reviewed allow-list ({@code TenantContextUsageTest}): pre-sign-in
- * paths after {@link WorkspaceLookup} found the workspace, platform operator commands on one workspace, background
- * workers per claimed workspace, and the demo seeds.
+ * paths after {@link WorkspaceLookup} found the workspace, platform operator commands on one workspace, and the demo
+ * seeds. MB-1e: background work (schedulers, jobs, outbox consumers, worker threads) uses {@link TenantScope}, which
+ * also binds the thread to the workspace.
  */
 public final class TenantContext {
     private static final ThreadLocal<String> SCOPE = new ThreadLocal<>();
@@ -48,6 +49,7 @@ public final class TenantContext {
     /** Runs {@code work} with {@code tenant} as the workspace context and restores the previous scope afterwards. */
     public static <T> T call(String tenant, Supplier<T> work) {
         if (tenant == null || tenant.isBlank()) throw new IllegalArgumentException("A workspace id is required");
+        TenantScope.requireBound(tenant);
         String previous = SCOPE.get();
         if (Objects.equals(previous, tenant)) return work.get();
         SCOPE.set(tenant);
@@ -67,8 +69,12 @@ public final class TenantContext {
         });
     }
 
-    /** The scope of one method call that takes an {@link Actor} ({@link TenantContextConfig}); close restores. */
+    /**
+     * The scope of one method call that takes an {@link Actor} ({@link TenantContextConfig}); close restores. MB-1e:
+     * refused for another workspace while the thread's background work is bound to one ({@link TenantScope}).
+     */
     static Scope open(String tenant) {
+        TenantScope.requireBound(tenant);
         String previous = SCOPE.get();
         SCOPE.set(tenant);
         return () -> {

@@ -26,7 +26,9 @@ import org.springframework.security.access.AccessDeniedException;
  *       {@code Actor} argument). Actors come from the signed-in principal ({@link Actor#of}) or from server-side code
  *       acting for a workspace (jobs, seeds, the platform's commands), never from request input, so this only states
  *       on the connection what the code already filters by. During a workspace user's request the actor must belong
- *       to that user's workspace; anything else is refused. It is ordered first, ahead of {@code @Transactional};
+ *       to that user's workspace; anything else is refused, and so is (MB-1e) an actor of another workspace than the one
+ *       the thread's background work is bound to ({@link TenantScope}). It is ordered first, ahead of
+ *       {@code @Transactional};
  *   <li>every method of a bean annotated {@link SeedsWorkspace} runs in that workspace (the demo seeds);
  *   <li>a platform operator's method runs in the workspace named by its {@link WorkspaceId} parameter. It is refused
  *       in any request that is not a platform operator's (a workspace user's, an anonymous one); server-side code

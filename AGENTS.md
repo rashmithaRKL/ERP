@@ -84,6 +84,7 @@ If you find that the work you intended is already reserved, choose something els
 | V129 | Claude lead (MB-2a/2b/2c/2g sign-in, `signin`) | reserved 25 December 2026 | persons, invitations/recovery, DB session store and devices, MFA policy; state 13100–13199, demo seed ORDER + 1290 |
 | V130 | Claude lead (MB-1e/MB-1g tenancy hardening, `tenancy-hardening`) | reserved 25 December 2026 | async tenant context everywhere, cross-tenant suite; state 13200–13299 |
 | V131 | Claude lead (C11 customer cake design portal, `cake-portal`) | reserved 25 December 2026 | public cake builder with deposit; state 13300–13399, demo seed ORDER + 1310 |
+| V132 | Claude lead (C12 branches and wholesale, `branches`) | reserved 26 December 2026 | branches with central bakery and transfers, wholesale price lists and credit; state 13400–13499, demo seed ORDER + 1320 |
 | — (MB-1b, no slot) | Claude Code lead (carrying Codex's queue) | delivered 21 December 2026 (merged `eeb98ea`; 1,070 API tests, 0 failures, 2 skips; independent security review, findings fixed; real Docker run still to prove) | runtime/migration database role split: `compose.yaml`, `compose.hosted.yaml`, `infrastructure/docker/postgres/`, the `migrate` deploy step (`lk.dexlanka.erp.deploy.SchemaMigrate`, `db/callback/`), integration tests under the runtime role; branch `phase1-mb1b` |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)
