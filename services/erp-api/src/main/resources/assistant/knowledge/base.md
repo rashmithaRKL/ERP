@@ -588,6 +588,25 @@ Reports: Business overview, Sales, Purchasing, Inventory, Production, Quality, O
 Without a period the report covers the year to date. You only get reports for areas your role can open and your plan includes.
 
 ---
+id: base.ask-erp-languages
+title: Ask ERP in Sinhala, Singlish or English
+module: CORE
+page: /
+roles: ALL
+keywords: Sinhala, Singlish, සිංහල, language, ask in Sinhala, shop owner questions, example questions, phone, short answer
+---
+Ask ERP understands questions in Sinhala, in Singlish (Sinhala in English letters) and in English. The common shop questions are answered in the same language straight from your records, with amounts as Rs. 12,450, and need no AI model.
+
+Answered this way: today's or yesterday's sales and receipts, the cash difference at the till, top sellers, low stock, what expires this week, tomorrow's bake, cake orders due, waste this week, margin alerts, payments to verify, branch comparison and wholesale credit due.
+
+1. Choose Ask ERP in the top bar.
+2. Pick English, සිංහල or Singlish above the example questions and tap one, or type your own, for example අද විකුණුම් කීයද? or ada sales keeyada?
+3. Read the short answer. On a phone, choose Details for the figures.
+4. Choose a page under Open to see the records behind the answer.
+
+Other questions are answered in English, with a note in your language. You only get answers for the areas your role can open and your plan includes.
+
+---
 id: base.ask-erp-privacy
 title: What data Ask ERP can see
 module: CORE

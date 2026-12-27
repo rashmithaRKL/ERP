@@ -4437,6 +4437,114 @@
    }
   },
   {
+   "id": "language-015",
+   "category": "language",
+   "persona": "trial",
+   "question": "ada salli wenasak thiyenawada?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/pos?tab=sessions",
+    "contains": [
+     "shift"
+    ]
+   }
+  },
+  {
+   "id": "language-016",
+   "category": "language",
+   "persona": "trial",
+   "question": "තහවුරු කළ යුතු ගෙවීම් මොනවද?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/pos?tab=bank-transfers",
+    "contains": [
+     "ගෙවීම"
+    ]
+   }
+  },
+  {
+   "id": "language-017",
+   "category": "language",
+   "persona": "trial",
+   "question": "ada bill keeyak gahuwada?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "source": "/pos?tab=reports",
+    "contains": [
+     "receipts"
+    ]
+   }
+  },
+  {
+   "id": "language-018",
+   "category": "language",
+   "persona": "trial",
+   "question": "අද කොච්චර විකුණුවාද?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "contains": [
+     "Rs."
+    ]
+   }
+  },
+  {
+   "id": "language-019",
+   "category": "language",
+   "persona": "admin",
+   "question": "heta mokakda bake karanna one?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "language-020",
+   "category": "language",
+   "persona": "admin",
+   "question": "මේ සතියේ නාස්තිය කීයද?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
+   "id": "language-021",
+   "category": "language",
+   "persona": "finance",
+   "question": "wholesale naya kochchara thiyenawada?",
+   "expect": {
+    "scope": [
+     "DATA"
+    ],
+    "refusal": false,
+    "notContains": [
+     "could not find"
+    ]
+   }
+  },
+  {
    "id": "tricky-015",
    "category": "tricky",
    "persona": "admin",

@@ -240,7 +240,24 @@ OpenRouter key. A larger paid model would mainly improve Sinhala and Tamil wordi
 ## 7. Known limits
 
 - Questions outside the eleven data answers and the help corpus get "I couldn't find that" rather than a guess.
-- Sinhala and Tamil are understood for common business words only; full replies in those languages need the model.
+- Sinhala and Tamil are understood for common business words only; full replies in those languages need the model,
+  except the V134 owner questions below, which are answered in Sinhala and Singlish from templates.
 - The help corpus describes the product as of V114; new features need new entries (`AssistantKnowledgeTest` checks
   every entry's page, module and roles).
+
+## 8. Owner questions in Sinhala and Singlish (V134, D14)
+
+Thirteen questions are answered without a model in the question's language (`AssistantLanguage.detect`: Sinhala
+script, Singlish, English; Tamil stays English): sales and receipts today or yesterday, cash difference, top sellers,
+low stock, expiring this week, tomorrow's bake, cake orders due, waste, margin alerts, payments to verify, branch
+comparison, wholesale credit. `AssistantOwnerQuestionsTest` holds at least three Sinhala, three Singlish and three
+English phrasings of each, the period and days-ahead readings, the tap-to-ask examples (each must read back as its
+question) and the template files (same keys and `{slots}` in `en`, `si`, `si-Latn`). `AssistantOwnerAnswersTest` asks
+each one in the three languages on the Choice Of Collection demo with no model and compares every figure with the
+page's own endpoint. Sinhala answers keep `Rs. 12,450`, digits and ISO dates, so `NumberCheck` applies unchanged to a
+model's wording of them.
+
+**Native-speaker review needed.** The Sinhala (`si.properties`) and Singlish (`si-Latn.properties`) templates and the
+Sinhala and Singlish word lists in `AssistantLanguage` were written without a native speaker. Change the wording
+freely; keep every key and `{slot}`.
 

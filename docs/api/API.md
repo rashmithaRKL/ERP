@@ -3506,3 +3506,39 @@ switched-off address; per-address limits: reads 60 a minute, writes 10 a minute,
 State key `cake_portal` (ADMIN, SALES, FINANCE): `{enabled, requested, change_proposed, awaiting_deposit,
 transfers_reported, oldest_requested}`. Pages: `/order/<slug>`, `/order#<share token>` and `/cake-order#<status
 token>` (served by the packaged web without a session).
+
+## V134 Ask ERP in Sinhala and English (D14)
+
+Package `lk.dexlanka.erp.assistant`: `AssistantLanguage` (detection), `AssistantIntents` (the owner questions),
+`AssistantPhrases` and `resources/assistant/phrases/{en,si,si-Latn}.properties` (the answer templates, UTF-8),
+`OwnerAnswers` (the new reads). No new route, table, state key or demo seed; read-only; the tenant scope, the
+`AskRateLimit` and the audit are unchanged.
+
+| Route | Change |
+|---|---|
+| `GET /api/assistant/settings` (every role but CASHIER) | Adds `examples: [{language, label, questions}]`, one set per language: `en` (English), `si` (සිංහල) and `si-Latn` (Singlish), up to 10 tap-to-ask questions each, limited to the plan and the role like the answers (bake plan, cake orders and margins only when the workspace has an active bake recipe; branches only with two or more active branches; wholesale only with wholesale customers). Empty when no owner question applies. |
+| `POST /api/assistant/ask` | Adds `language` to the answer: the language `summary` and `facts` are written in (`en`, `si`, `si-Latn`; `ta`/`ta-Latn` only for a model-written answer). A Sinhala or Singlish question that matches an owner question is answered in that language from the templates, with no `notice`; a Sinhala-script question with no template is answered in English with a `notice` in Sinhala (Tamil: in English, as before). |
+
+**Owner questions answered without a model** (each reads what its page reads, gated by the page's plan module,
+`ReadAccess` for the role and `FieldAccess` for money; otherwise the answer is the role or plan note, in the
+question's language). Amounts are `Rs. 12,450` (cents only when present); dates ISO.
+
+| Question | Read (page) | Default period |
+|---|---|---|
+| Sales today / yesterday | the till report, invoices and sales orders, each shown on its own (`/pos?tab=reports`) | as asked; "sales" alone: this month (unchanged) |
+| Receipts (till takings) | `GET /api/pos/reports/summary` (`/pos?tab=reports`); a cashier: their own | today |
+| Cash difference | the counted sessions of the till report (`/pos?tab=sessions`): short, over or exact, plus shifts in review or still open | today |
+| Top sellers | till receipt lines and sales order lines by quantity (unchanged, `/sales`) | this month |
+| Low stock | items at or below their reorder point (unchanged, `/inventory?tab=reorder`) | — |
+| Expiring stock | released lots with stock expiring in the window (`/inventory?tab=lots`) | 30 days; "this week": 7 days; "tomorrow": 1 day |
+| Tomorrow's bake | `GET /api/bakery/plan?date=` (`/bake-plan`): the saved plan's lines, else the suggestions; short ingredients | tomorrow ("today" when asked) |
+| Cake orders due | `GET /api/pos/pickups/monitor?kind=CAKE&status=OPEN` (`/pos?tab=pickup-monitor`): stage, balance due, overdue pickups | next 7 days ("today", "tomorrow", "this month") |
+| Waste | `GET /api/waste/report` (`/waste?tab=report`): cost, units, waste %, top three, change on the period before | last 7 days |
+| Margin alerts | open `margin_alerts` (`/margins`) | — |
+| Payments to verify | `GET /api/pos/bank-transfers?status=PENDING` (`/pos?tab=bank-transfers`): count, amount, overdue, oldest | — |
+| Branch comparison | `GET /api/branches/performance` (`/branches?tab=performance`): net sales and waste per branch | last 7 days |
+| Wholesale credit due | `GET /api/wholesale/customers` credit + receivables ageing (`/wholesale?tab=customers`): owed, overdue, over limit or on hold | today |
+
+Questions that match no owner question keep the V63 order (guides, model classification, refusal). The model path is
+unchanged (same OpenRouter routing, model and privacy settings); it is told to answer in the question's language
+(Singlish in Latin letters) and its numbers still pass `NumberCheck` against the evidence.
