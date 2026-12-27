@@ -29,9 +29,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Cashier bookings and stock holds, fulfilled by normal POS checkout in one transaction. */
+/**
+ * Cashier bookings and stock holds, fulfilled by normal POS checkout in one transaction. Public for the V134 Ask ERP
+ * owner question "which cake orders are due" ({@link #monitor}, read-only).
+ */
 @Service
-class PosPickupService {
+public class PosPickupService {
     private static final String EFFECTIVE_OPEN = PosCakeProduction.EFFECTIVE_STATUS + "='OPEN'";
     private static final String DEADLINE_REACHED = "expires_at<=(clock_timestamp() AT TIME ZONE 'Asia/Colombo')";
     private final Store s;

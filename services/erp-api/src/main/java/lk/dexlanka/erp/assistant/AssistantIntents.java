@@ -13,6 +13,11 @@ import java.util.regex.Pattern;
  * model compute anything. {@link #detect} reads a normalized question ({@link AssistantScope#normalize});
  * {@link #followUp} turns a short follow-up ("and last month?", "which warehouse?", "what about PVC?") into a full
  * question using the previous one.
+ *
+ * <p>V134: the shop owner's questions (cash difference, tomorrow's bake, cake orders due, waste, margin alerts,
+ * payments to verify, branch comparison, wholesale credit) in English, Sinhala or Singlish are read by {@link #owner}
+ * before the romanised rewriting of {@link AssistantLanguage#plainQuestion}, which would read "heta mokakda hadanna
+ * one" as a how-to question.
  */
 final class AssistantIntents {
     enum Type {
@@ -26,7 +31,26 @@ final class AssistantIntents {
         POS_TAKINGS,
         EXPIRING_LOTS,
         SERIAL_LOOKUP,
-        PRODUCTION_IN_PROGRESS
+        PRODUCTION_IN_PROGRESS,
+        /** V134 owner questions. */
+        CASH_DIFFERENCE,
+        BAKE_PLAN,
+        CAKE_ORDERS_DUE,
+        WASTE,
+        MARGIN_ALERTS,
+        PAYMENTS_TO_VERIFY,
+        BRANCH_COMPARISON,
+        WHOLESALE_CREDIT;
+
+        /** The owner questions answered from the {@link AssistantPhrases} templates in every language. */
+        boolean owner() {
+            return ordinal() >= CASH_DIFFERENCE.ordinal();
+        }
+
+        /** Whether the question names a window ahead (tomorrow, this week) rather than a past period. */
+        boolean ahead() {
+            return this == BAKE_PLAN || this == CAKE_ORDERS_DUE || this == EXPIRING_LOTS;
+        }
     }
 
     /**
@@ -66,8 +90,9 @@ final class AssistantIntents {
         ReportPeriod period(LocalDate today) {
             if (periodPhrase != null) return ReportPeriod.parse(periodPhrase, today);
             return switch (type) {
-                case POS_TAKINGS -> ReportPeriod.parse("today", today);
+                case POS_TAKINGS, CASH_DIFFERENCE -> ReportPeriod.parse("today", today);
                 case SALES_TOTAL, TOP_SELLING -> ReportPeriod.parse("this month", today);
+                case WASTE, BRANCH_COMPARISON -> ReportPeriod.parse("last 7 days", today);
                 default -> null;
             };
         }
@@ -89,9 +114,20 @@ final class AssistantIntents {
                 case OVERDUE_PAYABLES -> "Overdue payables";
                 case TOP_SELLING -> (top > 0 ? "Top " + top + " selling items" : "Top selling items") + period;
                 case POS_TAKINGS -> "POS takings by register" + period;
-                case EXPIRING_LOTS -> expired ? "Expired lots" : "Lots expiring soon";
+                case EXPIRING_LOTS ->
+                    expired
+                            ? "Expired lots"
+                            : periodPhrase == null ? "Lots expiring soon" : "Lots expiring " + periodPhrase;
                 case SERIAL_LOOKUP -> "Serial number " + serial;
                 case PRODUCTION_IN_PROGRESS -> "Production orders in progress";
+                case CASH_DIFFERENCE -> "Cash difference" + period;
+                case BAKE_PLAN -> "Bake plan for " + (periodPhrase == null ? "tomorrow" : periodPhrase);
+                case CAKE_ORDERS_DUE -> "Cake orders due " + (periodPhrase == null ? "this week" : periodPhrase);
+                case WASTE -> "Waste" + period;
+                case MARGIN_ALERTS -> "Margin alerts";
+                case PAYMENTS_TO_VERIFY -> "Payments to verify";
+                case BRANCH_COMPARISON -> "Branch comparison" + period;
+                case WHOLESALE_CREDIT -> "Wholesale credit due";
             };
         }
     }
@@ -216,6 +252,8 @@ final class AssistantIntents {
 
     static Optional<Intent> detect(String normalized) {
         if (normalized == null || normalized.isBlank() || howTo(normalized)) return Optional.empty();
+        var owner = owner(normalized);
+        if (owner.isPresent()) return owner;
         String q = AssistantLanguage.plainQuestion(normalized);
         if (q.isBlank()) return Optional.empty();
         String period = periodPhrase(q);
@@ -225,16 +263,11 @@ final class AssistantIntents {
         var serialAfter = SERIAL_AFTER.matcher(q);
         if (serialAfter.find())
             return Optional.of(new Intent(Type.SERIAL_LOOKUP, null, null, null, serialAfter.group(1), false, false, 0));
-        if (EXPIRY.matcher(q).find() && !NOT_LOT_EXPIRY.matcher(q).find())
-            return Optional.of(new Intent(
-                    Type.EXPIRING_LOTS,
-                    null,
-                    null,
-                    null,
-                    null,
-                    false,
-                    q.contains("expired") || q.contains("out of date"),
-                    0));
+        if (EXPIRY.matcher(q).find() && !NOT_LOT_EXPIRY.matcher(q).find()) {
+            boolean expired = q.contains("expired") || q.contains("out of date");
+            return Optional.of(
+                    new Intent(Type.EXPIRING_LOTS, null, null, expired ? null : ahead(q), null, false, expired, 0));
+        }
         if (BELOW_REORDER.matcher(q).find()) {
             var intent = Intent.of(Type.BELOW_REORDER).withPlace(warehouseOnly(q));
             return Optional.of(BY_WAREHOUSE.matcher(q).find() ? intent.byWarehouses() : intent);
@@ -387,11 +420,18 @@ final class AssistantIntents {
             var switched = switchWarehouse(rest, led, intent, warehouses);
             if (switched.isPresent()) return Optional.of(switched.get().canonical());
         }
+        if (intent.type().ahead() && !intent.expired()) {
+            String window = ahead(bare);
+            if (window != null) return Optional.of(intent.withPeriod(window).canonical());
+        }
         String period = periodPhrase(bare);
         if (period != null) {
             if (intent.type() == Type.SALES_TOTAL
                     || intent.type() == Type.TOP_SELLING
-                    || intent.type() == Type.POS_TAKINGS)
+                    || intent.type() == Type.POS_TAKINGS
+                    || intent.type() == Type.CASH_DIFFERENCE
+                    || intent.type() == Type.WASTE
+                    || intent.type() == Type.BRANCH_COMPARISON)
                 return Optional.of(
                         intent.withPeriod(rest.isEmpty() ? period : rest).canonical());
             return Optional.empty();
@@ -445,6 +485,119 @@ final class AssistantIntents {
         return !rest.equals(bare)
                 && (rest.matches(".*\\b(?:warehouse|store|godown)\\b.*")
                         || OTHER_PLACE.matcher(rest).matches()
-                        || periodPhrase(rest) != null);
+                        || periodPhrase(rest) != null
+                        || ahead(rest) != null);
+    }
+
+    // ------------------------------------------------------------------ V134 owner questions
+
+    /** A window ahead: "today", "tomorrow", "this week", "next 7 days". */
+    private static final Pattern AHEAD = Pattern.compile(
+            "\\b(?:today|tomorrow|this week|next week|(?:in )?the next \\d{1,2} days|next \\d{1,2} days|this month|next month)\\b");
+
+    private static final String MONEY = "(?:cash|drawer|till|tills|float|money)";
+    private static final String GAP =
+            "(?:difference|differences|short|shortage|shortfall|variance|variances|mismatch|discrepanc\\w*|missing)";
+    private static final Pattern CASH = Pattern.compile(String.join(
+            "|",
+            "\\bcash difference\\b|\\bover (?:and|or) short\\b",
+            "\\b" + MONEY + "\\b.{0,40}?\\b(?:" + GAP + "|over(?! (?:the|last|past|a|an|this|previous|\\d))|low)\\b",
+            "\\b" + GAP + "\\b.{0,40}?\\b(?:cash|drawer|till|tills|float)\\b"));
+    private static final Pattern NOT_CASH = Pattern.compile(
+            "\\b(?:cash flow|cash book|cashbook|bank|petty cash|cash on delivery|cod|price|prices|stock|lots?|count sheets?)\\b");
+    private static final Pattern BAKE = Pattern.compile(String.join(
+            "|",
+            "\\bbake ?plan\\b|\\bbake ?list\\b|\\bbak(?:e|es|ed|ing)\\b",
+            "\\b(?:make|prepare|hadanna|hadanne|hadana|hadanawa|hadanna one|hadanna ona)\\b.{0,40}\\btomorrow\\b",
+            "\\btomorrow\\b.{0,40}\\b(?:make|prepare|hadanna|hadanne|hadana|hadanawa)\\b"));
+    private static final Pattern NOT_BAKE = Pattern.compile(
+            "\\b(?:cake orders?|bakery report|report|baked goods|sales|sold|sell\\w*|wasted?|margins?)\\b");
+    private static final Pattern CAKE = Pattern.compile("\\bcakes?\\b");
+    private static final Pattern CAKE_DUE = Pattern.compile(
+            "\\b(?:orders?|due|pick ?ups?|collect\\w*|bookings?|booked|deliver\\w*|ready|custom|advance|balance)\\b");
+    private static final Pattern WASTE_WORD =
+            Pattern.compile("\\b(?:waste|wasted|wastage|thrown away|threw away|throw away|binned|spoilt|spoiled)\\b");
+    private static final Pattern MARGIN = Pattern.compile(String.join(
+            "|",
+            "\\bmargin alerts?\\b",
+            "\\bmargins?\\b.{0,30}\\b(?:alerts?|low|below|under|drop\\w*|fell|fall\\w*|target|warning\\w*|problems?|squeez\\w*|thin)\\b",
+            "\\b(?:low|below|under|thin)\\b.{0,20}\\bmargins?\\b",
+            "\\b(?:low|thin)\\b.{0,10}\\bprofit\\b|\\bprofit\\b.{0,20}\\b(?:low|dropp\\w*|fell|below target)\\b"));
+    private static final Pattern PAYMENT =
+            Pattern.compile("\\b(?:payments?|transfers?|deposits?|bank transfers?|lankaqr|qr payments?)\\b");
+    private static final Pattern VERIFY = Pattern.compile(
+            "\\b(?:verify|verif\\w*|confirm\\w*|check|pending|waiting|unverified|unconfirmed|awaiting|approve|reconcile)\\b");
+    /** "Pending payments" alone may mean supplier payments: in English the question names a transfer or verifying. */
+    private static final Pattern TILL_PAYMENT = Pattern.compile(
+            "\\b(?:verify|verif\\w*|unverified|unconfirmed|confirm\\w*|transfers?|deposits?|lankaqr|qr)\\b");
+
+    private static final Pattern NOT_TILL_PAYMENT = Pattern.compile(
+            "\\b(?:suppliers?|vendors?|payables?|payment runs?|customers? payments?|receivables?|invoices?|stock|warehouses?|branch|lots?|salar\\w*|payroll|owe|bills?)\\b");
+    private static final Pattern BRANCHES = Pattern.compile("\\b(?:branch|branches|shops|outlets?)\\b");
+    private static final Pattern BRANCH_ASK = Pattern.compile(
+            "\\b(?:compare|comparison|compared|vs|versus|best|worst|which|performance|perform\\w*|each|by|per|top|rank\\w*|sales|sold|takings|how much)\\b");
+    private static final Pattern NOT_BRANCH = Pattern.compile(
+            "\\b(?:transfers?|orders?|stock|prices?|price list|departments?|cost cent(?:re|er)s?|open (?:a|the|new))\\b");
+    private static final Pattern WHOLESALE = Pattern.compile("\\bwholesale\\b");
+    private static final Pattern CREDIT = Pattern.compile(
+            "\\b(?:credit|owe|owed|owes|owing|due|balances?|outstanding|overdue|unpaid|debts?|receivables?|limit|collect\\w*|how much)\\b");
+    /** Singlish and Sinhala forms of the existing questions, read before the romanised rewriting. */
+    private static final Pattern GOODS =
+            Pattern.compile("\\b(?:stock|stocks|items?|badu|products?|inventory|goods|thoga)\\b");
+
+    private static final Pattern LOW = Pattern.compile("\\b(?:low|running out|out of stock|short)\\b");
+    private static final Pattern RECEIPTS = Pattern.compile("\\breceipts\\b");
+    private static final Pattern NOT_RECEIPT_COUNT = Pattern.compile(
+            "\\b(?:reprint|print|void|email|send|find|goods receipts?|grns?|customer receipts?|payment)\\b");
+    private static final Pattern BILLS = Pattern.compile("\\b(?:bills|bill|bil)\\b");
+    private static final Pattern COUNTING = Pattern.compile("\\b(?:how many|how much|count|number of|total)\\b");
+
+    /** A window ahead the question names, or null. */
+    static String ahead(String q) {
+        var m = AHEAD.matcher(q);
+        return m.find() ? m.group().replaceFirst("^in the ", "").strip() : null;
+    }
+
+    /** The owner questions (V134), in English, Sinhala or Singlish; empty for every other question. */
+    static Optional<Intent> owner(String q) {
+        if (AssistantLanguage.howToDo(q)) return Optional.empty();
+        String period = periodPhrase(q);
+        if (CASH.matcher(q).find() && !NOT_CASH.matcher(q).find())
+            return Optional.of(Intent.of(Type.CASH_DIFFERENCE).withPeriod(period));
+        if (CAKE.matcher(q).find() && CAKE_DUE.matcher(q).find() && !q.contains("report"))
+            return Optional.of(Intent.of(Type.CAKE_ORDERS_DUE).withPeriod(ahead(q)));
+        if (BAKE.matcher(q).find() && !NOT_BAKE.matcher(q).find()) {
+            String day = ahead(q);
+            return Optional.of(Intent.of(Type.BAKE_PLAN).withPeriod(day != null && day.equals("today") ? day : null));
+        }
+        if (WASTE_WORD.matcher(q).find() && !q.contains("report") && !q.contains("record"))
+            return Optional.of(Intent.of(Type.WASTE).withPeriod(period));
+        if (MARGIN.matcher(q).find()) return Optional.of(Intent.of(Type.MARGIN_ALERTS));
+        if (PAYMENT.matcher(q).find()
+                && VERIFY.matcher(q).find()
+                && (TILL_PAYMENT.matcher(q).find() || AssistantLanguage.romanisedOrNative(q))
+                && !NOT_TILL_PAYMENT.matcher(q).find()) return Optional.of(Intent.of(Type.PAYMENTS_TO_VERIFY));
+        if (WHOLESALE.matcher(q).find() && CREDIT.matcher(q).find())
+            return Optional.of(Intent.of(Type.WHOLESALE_CREDIT));
+        if (BRANCHES.matcher(q).find()
+                && (BRANCH_ASK.matcher(q).find() || q.contains("compare"))
+                && !NOT_BRANCH.matcher(q).find())
+            return Optional.of(Intent.of(Type.BRANCH_COMPARISON).withPeriod(period));
+        // Forms of the existing questions that the romanised rewriting would read as a stock question:
+        // "badu adu wela" (items running low), "ada receipts keeyak" (how many receipts today).
+        if (GOODS.matcher(q).find()
+                && LOW.matcher(q).find()
+                && !NOT_QUANTITY.matcher(q).find())
+            return Optional.of(Intent.of(Type.BELOW_REORDER).withPlace(warehouseOnly(q)));
+        if (RECEIPTS.matcher(q).find()
+                && (COUNTING.matcher(q).find() || period != null)
+                && !NOT_RECEIPT_COUNT.matcher(q).find())
+            return Optional.of(Intent.of(Type.POS_TAKINGS).withPeriod(period));
+        if (!AssistantLanguage.romanisedOrNative(q)) return Optional.empty();
+        // "Bill" is a supplier bill in English and a till receipt in Singlish; "salli" is the till's cash.
+        if ((BILLS.matcher(q).find() || q.matches(".*\\bcash\\b.*"))
+                && (COUNTING.matcher(q).find() || period != null))
+            return Optional.of(Intent.of(Type.POS_TAKINGS).withPeriod(period));
+        return Optional.empty();
     }
 }

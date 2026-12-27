@@ -1492,6 +1492,34 @@ shop type only: every page and card stays on, no sample product joins its catalo
 7. As a cashier, a planner or finance: no Shop type tab and no *Choose your shop type* card. Check the dark theme and a
    phone-width frame: the pack cards, the preview and the checkbox grids fold to one column.
 
+## Ask ERP in Sinhala and English browser acceptance (V134, D14)
+
+No migration: a restart on the merged build is enough. The answers below need no AI model; leave the OpenRouter key
+as it is. **The Sinhala and Singlish wording is a first draft for a native speaker to review**: note any phrase that
+reads unnaturally rather than failing the step.
+
+1. Sign in as `owner@choiceofcollection.demo` and open **Ask ERP**. Above the example questions choose **සිංහල**: the
+   chips change to Sinhala (අද විකුණුම් කීයද?, හෙට මොනවද බේක් කරන්න ඕන?, …); **Singlish** shows *Ada sales keeyada?*,
+   …; **English** the English ones.
+2. Tap *අද විකුණුම් කීයද?*: the answer is in Sinhala, starts with අද, gives the till sales as `Rs. …` with the receipt
+   count, and any invoices or sales orders separately. Open **Point of sale → Reports** for today: the same net sales and
+   receipts.
+3. Type `ada salli wenasak thiyenawada?`: a Singlish answer (*Ada salli wenasa: …*), the morning shift counted with no
+   difference, the open shifts counted. **Point of sale → Sessions** agrees.
+4. Ask *හෙට මොනවද බේක් කරන්න ඕන?*, *me sathiye cake orders monawada?*, *What do we bake tomorrow?*: the same products,
+   units and date as **Bake plan** for tomorrow, and the cake orders of **Cake orders** for the next 7 days with their
+   balance due.
+5. Ask *මේ සතියේ නාස්තිය කීයද?*, *margin adu badu monawada?*, *තහවුරු කළ යුතු ගෙවීම් මොනවද?*, *me sathiye shakha
+   compare karanna*, *හෝල්සේල් ණය කීයද?*: each figure matches **Waste & expiry → Report** (this week), **Recipe
+   margins**, **Bank transfers** (pending), **Branches → Performance** (this week) and **Wholesale → Customers**; each
+   answer's **Open** link goes to that page.
+6. Ask *තොග කීයද?* (no Sinhala template): the stock answer is in English with a note in Sinhala that says so.
+7. Sign in as `accounts@choiceofcollection.demo` and ask *හෙට මොනවද බේක් කරන්න ඕන?*: a Sinhala note that the role
+   cannot see it. The cashier has no Ask ERP.
+8. Phone-width frame (or a phone): the reply shows two or three sentences, **විස්තර** (Sinhala) or **Details** opens
+   the figures, and the Open links stay visible. Check the dark theme and that Sinhala text renders (no boxes).
+9. A new workspace without a bake recipe: its owner's examples have no bake, cake or margin questions.
+
 ## Notifications browser acceptance (V124)
 
 The demo sends nothing outside the computer: every channel uses the development provider, and what it "delivers"

@@ -130,7 +130,7 @@ record Report(
         return dec(value).setScale(digits, RoundingMode.HALF_UP);
     }
 
-    private static DecimalFormat pattern(String pattern) {
+    static DecimalFormat pattern(String pattern) {
         return new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ENGLISH));
     }
 }

@@ -110,11 +110,13 @@ class AssistantData {
     private final PosQuery pos;
     private final SerialQuery serials;
     private final ManufacturingQuery orders;
+    private final OwnerAnswers owner;
 
     /**
      * A deterministic answer. {@code context} is the question it really answered when that differs from the one asked
      * (the next turn's context). {@code figures} is false for notes (no access, not in the plan, nothing found): those
-     * carry no business numbers and need no model.
+     * carry no business numbers and need no model. {@code language} (V134) is the tag of the language the summary is
+     * written in: {@code en}, or {@code si} and {@code si-Latn} from the {@link AssistantPhrases} templates.
      */
     record Data(
             String summary,
@@ -124,13 +126,34 @@ class AssistantData {
             String warehouse,
             boolean figures,
             List<String> suggestions,
-            String context) {
+            String context,
+            String language) {
         Data(String summary, List<Fact> facts, List<Source> sources, String period, String warehouse, boolean figures) {
-            this(summary, facts, sources, period, warehouse, figures, List.of(), null);
+            this(summary, facts, sources, period, warehouse, figures, List.of(), null, "en");
+        }
+
+        Data(
+                String summary,
+                List<Fact> facts,
+                List<Source> sources,
+                String period,
+                String warehouse,
+                boolean figures,
+                List<String> suggestions,
+                String context) {
+            this(summary, facts, sources, period, warehouse, figures, suggestions, context, "en");
         }
 
         Data answering(String question) {
-            return new Data(summary, facts, sources, period, warehouse, figures, suggestions, question);
+            return new Data(summary, facts, sources, period, warehouse, figures, suggestions, question, language);
+        }
+
+        /** V134: the answer in language {@code tag}, its first letter a capital ("ada …" starts a sentence). */
+        Data in(String tag) {
+            String text = summary == null || summary.isEmpty() || !Character.isLowerCase(summary.charAt(0))
+                    ? summary
+                    : Character.toUpperCase(summary.charAt(0)) + summary.substring(1);
+            return new Data(text, facts, sources, period, warehouse, figures, suggestions, context, tag);
         }
     }
 
@@ -147,7 +170,8 @@ class AssistantData {
             PayablesQuery payables,
             PosQuery pos,
             SerialQuery serials,
-            ManufacturingQuery orders) {
+            ManufacturingQuery orders,
+            OwnerAnswers owner) {
         this.s = s;
         this.entitlements = entitlements;
         this.catalog = catalog;
@@ -159,27 +183,44 @@ class AssistantData {
         this.pos = pos;
         this.serials = serials;
         this.orders = orders;
+        this.owner = owner;
     }
 
     Data answer(Actor a, Intent intent) {
+        return answer(a, intent, AssistantLanguage.ENGLISH);
+    }
+
+    /**
+     * V134: the owner questions and the sales, takings, top sellers, low stock and expiry answers are written in the
+     * question's language from the {@link AssistantPhrases} templates (English, Sinhala, Singlish); the other answers
+     * stay in English.
+     */
+    Data answer(Actor a, Intent intent, AssistantLanguage language) {
+        var p = AssistantPhrases.of(language);
         try {
+            if (intent.type().owner()) return owner.answer(a, intent, p);
             return switch (intent.type()) {
                 case STOCK_ON_HAND -> stock(a, intent);
-                case BELOW_REORDER -> belowReorder(a, intent);
-                case SALES_TOTAL -> salesTotal(a, intent);
+                case BELOW_REORDER -> belowReorder(a, intent, p);
+                case SALES_TOTAL -> salesTotal(a, intent, p);
                 case OPEN_SALES_ORDERS -> openSalesOrders(a);
                 case OVERDUE_RECEIVABLES -> receivables(a);
                 case OVERDUE_PAYABLES -> payables(a);
-                case TOP_SELLING -> topSelling(a, intent);
-                case POS_TAKINGS -> posTakings(a, intent);
-                case EXPIRING_LOTS -> expiring(a, intent);
+                case TOP_SELLING -> topSelling(a, intent, p);
+                case POS_TAKINGS -> posTakings(a, intent, p);
+                case EXPIRING_LOTS -> expiring(a, intent, p);
                 case SERIAL_LOOKUP -> serial(a, intent);
                 case PRODUCTION_IN_PROGRESS -> production(a);
+                default -> throw new IllegalArgumentException("Unknown question " + intent.type());
             };
         } catch (AccessDeniedException e) {
-            return note("Your role cannot open these figures. Ask an administrator if you need them.", HOME);
+            return p.english()
+                    ? note("Your role cannot open these figures. Ask an administrator if you need them.", HOME)
+                    : OwnerAnswers.note(p.t("note.role", "role", role(a)), HOME, p);
         } catch (ResponseStatusException e) {
-            return note("I could not read that from your workspace. Check the page directly.", HOME);
+            return p.english()
+                    ? note("I could not read that from your workspace. Check the page directly.", HOME)
+                    : OwnerAnswers.note(p.t("note.unreadable"), HOME, p);
         }
     }
 
@@ -605,14 +646,18 @@ class AssistantData {
 
     // ------------------------------------------------------------------ reorder
 
-    private Data belowReorder(Actor a, Intent intent) {
+    private Data belowReorder(Actor a, Intent intent, AssistantPhrases p) {
         if (!included(a, "INVENTORY"))
-            return note(gate(a, "/api/inventory/lots", "reorder figures").reason(), HOME);
+            return p.english()
+                    ? note(gate(a, "/api/inventory/lots", "reorder figures").reason(), HOME)
+                    : OwnerAnswers.note(owner.closed(a, "/api/inventory/lots", p), HOME, p);
         if (!REORDER_ROLES.contains(a.role()))
-            return note(
-                    "Reorder levels are shown to planners, warehouse users and administrators. Your role (" + role(a)
-                            + ") cannot see them.",
-                    HOME);
+            return p.english()
+                    ? note(
+                            "Reorder levels are shown to planners, warehouse users and administrators. Your role ("
+                                    + role(a) + ") cannot see them.",
+                            HOME)
+                    : OwnerAnswers.note(p.t("note.role", "role", role(a)), HOME, p);
         var visible = scope.snapshot(a);
         String named = intent.place();
         var other = OTHER_WAREHOUSE.matcher(named == null ? "" : named);
@@ -630,6 +675,7 @@ class AssistantData {
                         || visible.ids().contains(Store.str(r, "warehouse_id")))
                 .toList();
         String where = place == null ? "all warehouses" : place.name();
+        if (!p.english()) return localLow(rows, place, p);
         String asOf = "as of " + today();
         var facts = new ArrayList<Fact>();
         facts.add(new Fact("Period", "Current stock, " + asOf));
@@ -660,18 +706,64 @@ class AssistantData {
         return new Data(summary, List.copyOf(facts), List.of(Sources.REORDER), asOf, where, true);
     }
 
+    /** V134: the reorder answer in Sinhala or Singlish. */
+    private Data localLow(List<Map<String, Object>> rows, Place place, AssistantPhrases p) {
+        String where = place == null ? p.t("fact.all_warehouses") : place.name();
+        var facts = new ArrayList<Fact>();
+        facts.add(new Fact(p.t("fact.period"), p.t("period.today") + " · " + Store.today()));
+        facts.add(new Fact(p.t("fact.covers"), where));
+        for (var r : rows.stream().limit(LIST).toList())
+            facts.add(new Fact(
+                    Store.str(r, "name") + (r.get("warehouse") == null ? "" : " · " + Store.str(r, "warehouse")),
+                    p.t(
+                            "low.fact",
+                            "available",
+                            AssistantPhrases.quantity(r.get("available"), Store.str(r, "uom")),
+                            "point",
+                            AssistantPhrases.quantity(r.get("reorder_point"), Store.str(r, "uom")))));
+        String summary = rows.isEmpty()
+                ? p.t("low.none")
+                : p.t(
+                        "low.head",
+                        "count",
+                        count(rows.size()),
+                        "list",
+                        p.list(rows.stream()
+                                .limit(OwnerAnswers.LIST)
+                                .map(r -> p.t(
+                                        "low.item",
+                                        "name",
+                                        Store.str(r, "name"),
+                                        "available",
+                                        AssistantPhrases.quantity(r.get("available"), Store.str(r, "uom"))))
+                                .toList()));
+        return new Data(summary, List.copyOf(facts), List.of(Sources.REORDER), today(), where, true).in(p.tag());
+    }
+
     // ------------------------------------------------------------------ sales
 
-    private Data salesTotal(Actor a, Intent intent) {
+    private Data salesTotal(Actor a, Intent intent, AssistantPhrases p) {
         var period = intent.period(Store.today());
         if (period == null)
-            return note(
-                    "Choose a period that ends on or after it starts, for example “sales last month”.", Sources.SALES);
+            return p.english()
+                    ? note(
+                            "Choose a period that ends on or after it starts, for example “sales last month”.",
+                            Sources.SALES)
+                    : OwnerAnswers.note(p.t("note.period"), Sources.SALES, p);
         var invoices = gate(a, "/api/receivables/invoices", "invoiced sales");
         var till = gate(a, "/api/pos/reports/summary", "point of sale takings");
         var orders = gate(a, "/api/sales/orders", "sales orders");
         boolean prices = FieldAccess.sees(a, FieldAccess.Group.SALES_PRICE);
         if (!prices || (!invoices.open() && !till.open() && !orders.open())) {
+            if (!p.english())
+                return OwnerAnswers.note(
+                        prices
+                                ? Objects.requireNonNullElse(
+                                        owner.closed(a, "/api/pos/reports/summary", p),
+                                        p.t("note.role", "role", role(a)))
+                                : p.t("note.role", "role", role(a)),
+                        HOME,
+                        p);
             String reason = !prices
                     ? "Your role (" + role(a) + ") cannot see sales values. Ask an administrator if you need them."
                     : firstReason(invoices, till, orders);
@@ -684,6 +776,9 @@ class AssistantData {
         facts.add(new Fact("Warehouse", "All warehouses and registers"));
         var parts = new ArrayList<String>();
         var sources = new ArrayList<Source>();
+        // V134: the same figures in Sinhala or Singlish, the till first (what a shop owner asks about).
+        var local = new ArrayList<String>();
+        var localFacts = new ArrayList<Fact>();
         if (invoices.open()) {
             var r = s.one("""
                     SELECT COUNT(*) AS invoices,COALESCE(SUM(net_amount),0) AS net
@@ -694,6 +789,10 @@ class AssistantData {
             facts.add(new Fact("Invoiced sales (net of tax)", net + " from " + count(r.get("invoices")) + " invoices"));
             parts.add(net + " invoiced (net of tax, " + count(r.get("invoices")) + " invoices)");
             sources.add(Sources.INVOICES);
+            String rs = AssistantPhrases.money(cur, r.get("net"));
+            local.add(p.t("sales.invoices", "amount", rs, "invoices", count(r.get("invoices"))));
+            localFacts.add(new Fact(
+                    p.t("fact.invoiced"), p.t("value.invoices", "amount", rs, "invoices", count(r.get("invoices")))));
         }
         if (till.open()) {
             var report = pos.report(a, period.from().toString(), period.to().toString(), null);
@@ -705,6 +804,11 @@ class AssistantData {
                     "Point of sale (net of tax, after returns)", text + " from " + count(receipts) + " receipts"));
             parts.add(text + " at the point of sale (net of tax, after returns, " + count(receipts) + " receipts)");
             sources.add(Sources.POS_REPORTS);
+            String rs = AssistantPhrases.money(cur, net);
+            local.addFirst(p.t(
+                    "sales.pos", "period", p.period(period, Store.today()), "amount", rs, "receipts", count(receipts)));
+            localFacts.addFirst(
+                    new Fact(p.t("fact.till_sales"), p.t("value.receipts", "amount", rs, "receipts", count(receipts))));
         }
         if (orders.open()) {
             var r = s.one("""
@@ -715,6 +819,26 @@ class AssistantData {
             facts.add(new Fact("Sales orders taken", count(r.get("orders")) + " orders worth " + value));
             parts.add(count(r.get("orders")) + " sales orders taken worth " + value);
             sources.add(Sources.SALES);
+            String rs = AssistantPhrases.money(cur, r.get("value"));
+            local.add(p.t("sales.orders", "orders", count(r.get("orders")), "amount", rs));
+            localFacts.add(
+                    new Fact(p.t("fact.orders"), p.t("value.orders", "orders", count(r.get("orders")), "amount", rs)));
+        }
+        if (!p.english()) {
+            String heading = p.period(period, Store.today());
+            if (local.size() > 1) local.add(p.t("sales.separate"));
+            if (!till.open()) local.addFirst(heading + ":");
+            String covers = p.t(till.open() ? "fact.all_registers" : "fact.all_branches");
+            localFacts.addFirst(new Fact(p.t("fact.covers"), covers));
+            localFacts.addFirst(new Fact(p.t("fact.period"), heading));
+            return new Data(
+                            String.join(" ", local),
+                            List.copyOf(localFacts),
+                            List.copyOf(sources),
+                            heading,
+                            covers,
+                            true)
+                    .in(p.tag());
         }
         String summary = "Sales for " + lowerFirst(when) + ": " + String.join("; ", parts) + "."
                 + (parts.size() > 1 ? " These are separate channels and are not added together." : "");
@@ -837,14 +961,18 @@ class AssistantData {
         return new Data(summary, List.copyOf(facts), List.of(Sources.PAYABLES), asOf, "Company-wide", true);
     }
 
-    private Data topSelling(Actor a, Intent intent) {
+    private Data topSelling(Actor a, Intent intent, AssistantPhrases p) {
         var period = intent.period(Store.today());
         if (period == null)
-            return note(
-                    "Choose a period that ends on or after it starts, for example “top sellers last month”.",
-                    Sources.SALES);
+            return p.english()
+                    ? note(
+                            "Choose a period that ends on or after it starts, for example “top sellers last month”.",
+                            Sources.SALES)
+                    : OwnerAnswers.note(p.t("note.period"), Sources.SALES, p);
         var till = gate(a, "/api/pos/reports/summary", "point of sale sales");
         var orders = gate(a, "/api/sales/orders", "sales orders");
+        if (!p.english() && (!FieldAccess.sees(a, FieldAccess.Group.SALES_PRICE) || (!till.open() && !orders.open())))
+            return OwnerAnswers.note(p.t("note.role", "role", role(a)), HOME, p);
         if (!FieldAccess.sees(a, FieldAccess.Group.SALES_PRICE) || (!till.open() && !orders.open()))
             return note(
                     FieldAccess.sees(a, FieldAccess.Group.SALES_PRICE)
@@ -878,6 +1006,7 @@ class AssistantData {
                         + " ORDER BY SUM(x.value) DESC,SUM(x.quantity) DESC,i.name LIMIT ?",
                 args.toArray());
         String cur = currency(a);
+        if (!p.english()) return localTop(rows, period, cur, till.open() ? Sources.POS_REPORTS : Sources.SALES, p);
         String when = period.describe();
         String channels = till.open() && orders.open()
                 ? "point of sale receipts and sales orders"
@@ -905,19 +1034,50 @@ class AssistantData {
                 true);
     }
 
-    private Data posTakings(Actor a, Intent intent) {
+    /** V134: the top sellers in Sinhala or Singlish. */
+    private Data localTop(
+            List<Map<String, Object>> rows, ReportPeriod period, String cur, Source source, AssistantPhrases p) {
+        LocalDate today = Store.today();
+        String heading = p.period(period, today);
+        var facts = new ArrayList<Fact>();
+        facts.add(new Fact(p.t("fact.period"), heading));
+        facts.add(new Fact(p.t("fact.covers"), p.t("fact.all_registers")));
+        var items = new ArrayList<String>();
+        int rank = 0;
+        for (var r : rows) {
+            String qty = AssistantPhrases.quantity(r.get("quantity"), Store.str(r, "uom"));
+            String value = AssistantPhrases.money(cur, r.get("value"));
+            items.add(p.t("top.item", "rank", ++rank, "name", Store.str(r, "name"), "quantity", qty, "amount", value));
+            facts.add(new Fact("#" + rank + " " + Store.str(r, "name"), qty + " · " + value));
+        }
+        String during = p.during(period, today);
+        String summary = rows.isEmpty()
+                ? p.t("top.none", "during", during)
+                : p.t("top.head", "during", during, "list", p.list(items));
+        return new Data(summary, List.copyOf(facts), List.of(source), heading, p.t("fact.all_registers"), true)
+                .in(p.tag());
+    }
+
+    private Data posTakings(Actor a, Intent intent, AssistantPhrases p) {
         var period = intent.period(Store.today());
         if (period == null)
-            return note(
-                    "Choose a period that ends on or after it starts, for example “takings yesterday”.",
-                    Sources.POS_REPORTS);
+            return p.english()
+                    ? note(
+                            "Choose a period that ends on or after it starts, for example “takings yesterday”.",
+                            Sources.POS_REPORTS)
+                    : OwnerAnswers.note(p.t("note.period"), Sources.POS_REPORTS, p);
         if (!included(a, "POS"))
-            return note(gate(a, "/api/pos/reports/summary", "till takings").reason(), HOME);
+            return p.english()
+                    ? note(gate(a, "/api/pos/reports/summary", "till takings").reason(), HOME)
+                    : OwnerAnswers.note(owner.closed(a, "/api/pos/reports/summary", p), HOME, p);
         String cur = currency(a);
         String when = period.describe();
-        if ("CASHIER".equals(a.role())) return ownTakings(a, period, cur, when);
+        if ("CASHIER".equals(a.role())) return ownTakings(a, period, cur, when, p);
         var gate = gate(a, "/api/pos/reports/summary", "till takings by register");
-        if (!gate.open()) return note(gate.reason(), HOME);
+        if (!gate.open())
+            return p.english()
+                    ? note(gate.reason(), HOME)
+                    : OwnerAnswers.note(owner.closed(a, "/api/pos/reports/summary", p), HOME, p);
         var report = pos.report(a, period.from().toString(), period.to().toString(), null);
         var registers = new LinkedHashMap<String, BigDecimal[]>();
         for (var d : list(report.get("days"))) {
@@ -943,6 +1103,7 @@ class AssistantData {
         }
         for (var m : list(report.get("methods")))
             facts.add(new Fact("Paid by " + Store.str(m, "name"), Report.money(cur, m.get("net"))));
+        if (!p.english()) return localTakings(registers, receipts, net, list(report.get("methods")), period, cur, p);
         String summary = registers.isEmpty()
                 ? "No point of sale receipts were recorded for " + lowerFirst(when) + " on the registers you can see."
                 : "Till takings for " + lowerFirst(when) + ": " + Report.money(cur, net)
@@ -952,12 +1113,82 @@ class AssistantData {
         return new Data(summary, List.copyOf(facts), List.of(Sources.POS_REPORTS), when, "All registers", true);
     }
 
+    /** V134: the till takings in Sinhala or Singlish. */
+    private Data localTakings(
+            Map<String, BigDecimal[]> registers,
+            BigDecimal receipts,
+            BigDecimal net,
+            List<Map<String, Object>> methods,
+            ReportPeriod period,
+            String cur,
+            AssistantPhrases p) {
+        LocalDate today = Store.today();
+        String heading = p.period(period, today);
+        var facts = new ArrayList<Fact>();
+        facts.add(new Fact(p.t("fact.period"), heading));
+        facts.add(new Fact(p.t("fact.covers"), p.t("fact.all_registers")));
+        for (var e : registers.entrySet())
+            facts.add(new Fact(
+                    p.t("fact.register", "code", e.getKey()),
+                    p.t(
+                            "value.receipts",
+                            "amount",
+                            AssistantPhrases.money(cur, e.getValue()[3]),
+                            "receipts",
+                            count(e.getValue()[0]))));
+        for (var m : methods)
+            facts.add(new Fact(
+                    p.t("fact.method", "name", Store.str(m, "name")), AssistantPhrases.money(cur, m.get("net"))));
+        String summary = registers.isEmpty()
+                ? p.t("takings.none", "during", p.during(period, today))
+                : p.t(
+                        "takings.total",
+                        "period",
+                        heading,
+                        "amount",
+                        AssistantPhrases.money(cur, net),
+                        "receipts",
+                        count(receipts),
+                        "registers",
+                        count(registers.size()));
+        return new Data(
+                        summary,
+                        List.copyOf(facts),
+                        List.of(Sources.POS_REPORTS),
+                        heading,
+                        p.t("fact.all_registers"),
+                        true)
+                .in(p.tag());
+    }
+
     /** V84: a cashier sees their own receipts only. */
-    private Data ownTakings(Actor a, ReportPeriod period, String cur, String when) {
+    private Data ownTakings(Actor a, ReportPeriod period, String cur, String when, AssistantPhrases p) {
         var r = s.one("""
                 SELECT COUNT(*) FILTER (WHERE status='COMPLETED') AS receipts,
                        COALESCE(SUM(total_amount) FILTER (WHERE status='COMPLETED'),0) AS total
                 FROM pos_sales WHERE tenant_id=? AND cashier_id=? AND business_date BETWEEN ? AND ?""", a.tenant(), a.id(), period.from(), period.to());
+        if (!p.english()) {
+            String rs = AssistantPhrases.money(cur, r.get("total"));
+            String heading = p.period(period, Store.today());
+            return new Data(
+                            p.t(
+                                    "takings.own",
+                                    "during",
+                                    p.during(period, Store.today()),
+                                    "amount",
+                                    rs,
+                                    "receipts",
+                                    count(r.get("receipts"))),
+                            List.of(
+                                    new Fact(p.t("fact.period"), heading),
+                                    new Fact(p.t("fact.receipts"), count(r.get("receipts"))),
+                                    new Fact(p.t("fact.takings"), rs)),
+                            List.of(Sources.POS),
+                            heading,
+                            null,
+                            true)
+                    .in(p.tag());
+        }
         return new Data(
                 "Your own till sales for " + lowerFirst(when) + ": " + Report.money(cur, r.get("total")) + " from "
                         + count(r.get("receipts"))
@@ -975,10 +1206,16 @@ class AssistantData {
 
     // ------------------------------------------------------------------ lots, serials, production
 
-    private Data expiring(Actor a, Intent intent) {
+    private Data expiring(Actor a, Intent intent, AssistantPhrases p) {
         var gate = gate(a, "/api/inventory/lots", "lots");
-        if (!gate.open()) return note(gate.reason(), HOME);
+        if (!gate.open())
+            return p.english()
+                    ? note(gate.reason(), HOME)
+                    : OwnerAnswers.note(owner.closed(a, "/api/inventory/lots", p), HOME, p);
         LocalDate today = Store.today();
+        // V134: "what expires this week" (7 days), "today", "tomorrow"; the default stays the next 30 days.
+        var ahead = AssistantPhrases.Window.of(intent.periodPhrase(), AssistantPhrases.Window.MONTH);
+        LocalDate start = ahead.start(today), end = ahead.end(today);
         var page = FieldAccess.redact(
                 a,
                 "/api/inventory/lots",
@@ -996,10 +1233,17 @@ class AssistantData {
                         null,
                         intent.expired() ? "expired" : "expiring"));
         var rows = new ArrayList<>(list(((Map<?, ?>) page).get("items")));
+        if (!intent.expired())
+            rows.removeIf(r -> {
+                String expiry = Store.str(r, "expiry_date");
+                return expiry != null
+                        && (LocalDate.parse(expiry.substring(0, 10)).isAfter(end)
+                                || LocalDate.parse(expiry.substring(0, 10)).isBefore(start));
+            });
         rows.sort(Comparator.comparing((Map<String, Object> r) -> Store.str(r, "expiry_date")));
-        String window = intent.expired()
-                ? "expired before " + ReportPeriod.day(today)
-                : "expiring " + ReportPeriod.range(today, today.plusDays(30));
+        if (!p.english()) return localExpiring(rows, intent.expired(), ahead, p);
+        String range = ReportPeriod.range(start, end);
+        String window = intent.expired() ? "expired before " + ReportPeriod.day(today) : "expiring " + range;
         var facts = new ArrayList<Fact>();
         facts.add(new Fact("Period", capital(window)));
         facts.add(new Fact("Warehouse", "All warehouses"));
@@ -1011,13 +1255,60 @@ class AssistantData {
         String summary = rows.isEmpty()
                 ? (intent.expired()
                         ? "No lot with stock has passed its expiry date."
-                        : "No lot with stock expires in the next 30 days ("
-                                + ReportPeriod.range(today, today.plusDays(30)) + ").")
+                        : ahead == AssistantPhrases.Window.MONTH
+                                ? "No lot with stock expires in the next 30 days (" + range + ")."
+                                : "No lot with stock expires " + range + ".")
                 : count(rows.size()) + (rows.size() >= 200 ? "+" : "")
                         + (rows.size() == 1 ? " lot with stock is " : " lots with stock are ")
                         + window + ", in all warehouses."
                         + (rows.size() > LIST ? " The " + LIST + " soonest are listed." : "");
         return new Data(summary, List.copyOf(facts), List.of(Sources.INVENTORY_LOTS), window, "All warehouses", true);
+    }
+
+    /** V134: the expiring (or expired) lots in Sinhala or Singlish. */
+    private Data localExpiring(
+            List<Map<String, Object>> rows, boolean expired, AssistantPhrases.Window window, AssistantPhrases p) {
+        LocalDate today = Store.today();
+        String when = p.window(window, today);
+        var facts = new ArrayList<Fact>();
+        facts.add(new Fact(p.t("fact.period"), expired ? p.t("fact.expired") : when));
+        facts.add(new Fact(p.t("fact.covers"), p.t("fact.all_warehouses")));
+        for (var r : rows.stream().limit(LIST).toList())
+            facts.add(new Fact(
+                    Store.str(r, "number") + " · " + Store.str(r, "item"),
+                    p.t(
+                            "expiring.item",
+                            "name",
+                            Store.str(r, "warehouse"),
+                            "quantity",
+                            AssistantPhrases.quantity(r.get("quantity"), Store.str(r, "uom")),
+                            "date",
+                            Store.str(r, "expiry_date"))));
+        var items = rows.stream()
+                .limit(OwnerAnswers.LIST)
+                .map(r -> p.t(
+                        "expiring.item",
+                        "name",
+                        Store.str(r, "item"),
+                        "quantity",
+                        AssistantPhrases.quantity(r.get("quantity"), Store.str(r, "uom")),
+                        "date",
+                        Store.str(r, "expiry_date")))
+                .toList();
+        String count = count(rows.size()) + (rows.size() >= 200 ? "+" : "");
+        String summary = expired
+                ? rows.isEmpty() ? p.t("expired.none") : p.t("expired.head", "count", count, "list", p.list(items))
+                : rows.isEmpty()
+                        ? p.t("expiring.none", "window", when)
+                        : p.t("expiring.head", "count", count, "window", when, "list", p.list(items));
+        return new Data(
+                        summary,
+                        List.copyOf(facts),
+                        List.of(Sources.INVENTORY_LOTS),
+                        expired ? p.t("fact.expired") : when,
+                        p.t("fact.all_warehouses"),
+                        true)
+                .in(p.tag());
     }
 
     private Data serial(Actor a, Intent intent) {
