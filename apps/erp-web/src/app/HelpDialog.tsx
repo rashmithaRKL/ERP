@@ -97,6 +97,18 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           checks are starter checks to be reviewed by your food-safety lead, not a certified HACCP plan.
         </p>
         <p>
+          Shop type (administrators): Settings → Shop type sets up a new shop in minutes from a start pack for
+          a bakery and cake shop, a grocery or mini-market, a pharmacy, or a phone and electronics shop:
+          categories, sample products with till prices and quick keys, reorder levels, the main till with its
+          receipt, expiry alerts, and the pages and overview cards that kind of shop uses. A new, empty
+          workspace offers it on the overview. Preview first; your own records are never overwritten and
+          applying again adds only what is missing. The Sri Lanka VAT codes are added only when you tick them,
+          for a VAT-registered shop. Pharmacy prescription medicines remind the cashier to check the
+          prescription and take no cashier discount without a manager. Phone packs track each IMEI and print
+          the warranty on the receipt. Remove sample products removes every sample in one click (their history
+          stays), and Pages and overview cards switches off the pages your shop does not use.
+        </p>
+        <p>
           Accounting (finance and administrators): every posting lands in a chart of accounts with asset,
           liability, equity, income and expense accounts, header accounts and balances as of any date. Manual
           journals (accruals, reclassifications, corrections) balance to the cent, post on their own posting
