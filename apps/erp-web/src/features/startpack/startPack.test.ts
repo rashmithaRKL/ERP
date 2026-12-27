@@ -3,6 +3,7 @@ import { routes } from '../../app/routes';
 import type { Row, User } from '../../lib/api';
 import { defaultSections, objectLink } from '../industry/industry';
 import { warrantyRow } from '../pos/receipt';
+import { prescriptionNotice } from '../pos/sale';
 import { canNavigate } from '../subscription/modules';
 import { cardLabel, changed, packSummary, showsCard, toggleIn } from './startPack';
 import type { ShopProfileRow } from './startPack';
@@ -101,5 +102,21 @@ describe('shop start packs (V133)', () => {
     ).toContain('Warranty 1 month (seller)');
     expect(warrantyRow({ warranty: null })).toBe('');
     expect(warrantyRow({})).toBe('');
+  });
+
+  it('reminds the cashier once when a prescription medicine joins the cart', () => {
+    const entry = {
+      itemId: 'amox',
+      chargeCode: null,
+      unit: 'strip',
+      description: 'Amoxicillin 250 mg capsules (sample)',
+      sku: 'PKG-PH-AMOX-250',
+      unitPrice: '120.00',
+      openPrice: false,
+      prescription: true,
+    };
+    expect(prescriptionNotice(entry, [])).toContain('prescription medicine');
+    expect(prescriptionNotice(entry, [{ itemId: 'amox' }])).toBeNull();
+    expect(prescriptionNotice({ ...entry, prescription: undefined }, [])).toBeNull();
   });
 });

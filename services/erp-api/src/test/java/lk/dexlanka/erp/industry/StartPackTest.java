@@ -173,6 +173,24 @@ class StartPackTest extends IntegrationTestBase {
                         "SELECT c.code FROM items i JOIN tax_codes c ON c.id=i.sales_tax_code_id WHERE i.tenant_id=? AND i.sku='PKG-PH-AMOX-250'",
                         t.id()))
                 .containsEntry("code", "VAT-EXEMPT");
+        // The till marks the prescription medicine for the cashier.
+        String register = (String) row("SELECT id FROM pos_registers WHERE tenant_id=? AND code='MAIN'", t.id())
+                .get("id");
+        @SuppressWarnings("unchecked")
+        var found = (List<Map<String, Object>>)
+                json(query(admin, "/api/pos/catalog?registerId=" + register + "&q=PKG-PH-AMOX-250")
+                                .andExpect(status().isOk()))
+                        .get("items");
+        assertThat(found)
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("prescription_required")).isEqualTo(true));
+        @SuppressWarnings("unchecked")
+        var otc = (List<Map<String, Object>>)
+                json(query(admin, "/api/pos/catalog?registerId=" + register + "&q=PKG-PH-PARA-500"))
+                        .get("items");
+        assertThat(otc)
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("prescription_required")).isEqualTo(false));
 
         var other = createTenant();
         var otherAdmin = createUser(other.id(), "ADMIN");

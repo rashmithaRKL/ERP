@@ -185,7 +185,14 @@ export function toEntry(row: Row): Entry {
     minPrice: row.min_price,
     maxPrice: row.max_price,
     ...serialEntryFields(row),
+    ...(row.prescription_required === true ? { prescription: true } : {}),
   };
+}
+
+/** V133: the reminder shown when a prescription medicine first joins the cart, or null. */
+export function prescriptionNotice(entry: Entry, lines: { itemId: string | null }[]) {
+  if (!entry.prescription || lines.some((l) => l.itemId === entry.itemId)) return null;
+  return `${entry.description} is a prescription medicine: check the customer's prescription before selling it.`;
 }
 
 /** The quantity one step up or down (whole units; a weighed 0.4 kg steps to 1.4), or null below or at zero. */

@@ -60,7 +60,7 @@ import { posPanel } from './shellNav';
 import { recoveryLink, shiftBlock } from './shiftRecovery';
 import { ReceiptRecovery } from './ReceiptRecovery';
 import { ReturnSale } from './ReturnSale';
-import { estimateSale, panelDialog, payPreset, tenderTiles, toEntry } from './sale';
+import { estimateSale, panelDialog, payPreset, prescriptionNotice, tenderTiles, toEntry } from './sale';
 import type { PanelDialog, TileKey } from './sale';
 import { addUnitToCart } from '../serials/tillUnits';
 import { SaleCatalog } from './SaleCatalog';
@@ -274,7 +274,9 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   }
 
   function add(entry: Entry, quantity?: string) {
+    const reminder = prescriptionNotice(entry, cartRef.current.lines);
     change(addToCart(cartRef.current, entry, quantity));
+    if (reminder) notify(reminder);
   }
 
   /** A tapped tile or chosen result: the quantity typed before it ("6*") applies, then the search clears. */

@@ -1968,7 +1968,9 @@ sections are `UNITS`, `CATEGORIES`, `TAXES`, `ITEMS`, `PRICES`, `REORDER_RULES`,
   module and role rules of its routes are unchanged.
 - `GET /auth/me` carries `shop`: null, or `{type, name, features, hiddenPages, overviewCards}`.
 - A product with `no_discount` (`item_sale_controls`) has a cashier discount limit of 0 %. Any discount on it needs
-  the manager `DISCOUNT` override. A sold serial line on a receipt carries `warranty` `{months, type, ends_on}`.
+  the manager `DISCOUNT` override. Till catalogue rows, quick keys and scans carry `prescription_required` (the till
+  reminds the cashier to check the prescription). A sold serial line on a receipt carries `warranty` `{months, type,
+  ends_on}`.
 
 `GET /state` key `start_pack` (order 13500, ADMIN): `{firstRun, shop, samples}`. `firstRun` is true for a workspace
 with no shop type, no applied package and no product. `shop` is null or `{type, package, name}`. `samples` counts the

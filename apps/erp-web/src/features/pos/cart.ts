@@ -106,6 +106,8 @@ export type Entry = {
   /** V112: from the till row's `serial_tracked`/`serial_format` (left out for untracked items). */
   serialTracked?: boolean;
   serialFormat?: SerialFormat;
+  /** V133: a prescription medicine (the till reminds the cashier to check the prescription). */
+  prescription?: boolean;
 };
 
 const sameEntry = (line: CartLine, entry: Entry) =>
