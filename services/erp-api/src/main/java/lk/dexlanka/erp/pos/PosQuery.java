@@ -38,6 +38,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class PosQuery {
     static final int EXPORT_LIMIT = 10_000;
 
+    /** V133: whether the till product {@code i} is a prescription medicine (the cashier is reminded to check). */
+    static final String PRESCRIPTION =
+            "EXISTS (SELECT 1 FROM item_sale_controls sc WHERE sc.tenant_id=i.tenant_id AND sc.item_id=i.id AND sc.prescription_required) AS prescription_required";
+
     /** Default cash denominations of the count dialog (LKR notes and coins). */
     static final List<Integer> DENOMINATIONS = List.of(5000, 2000, 1000, 500, 100, 50, 20, 10, 5, 2, 1);
 
@@ -198,7 +202,8 @@ public class PosQuery {
         var keys = new ArrayList<Map<String, Object>>();
         for (var k : s.list("""
                 SELECT k.id,k.register_id,k.category,k.position,k.label,k.item_id,k.unit,k.charge_code,i.sku,
-                       i.serial_tracked,i.serial_format
+                       i.serial_tracked,i.serial_format,
+                       EXISTS (SELECT 1 FROM item_sale_controls sc WHERE sc.tenant_id=i.tenant_id AND sc.item_id=i.id AND sc.prescription_required) AS prescription_required
                 FROM pos_quick_keys k LEFT JOIN items i ON i.tenant_id=k.tenant_id AND i.id=k.item_id
                 WHERE k.tenant_id=? AND (k.register_id=? OR k.register_id IS NULL)
                   AND (k.item_id IS NULL OR (i.active AND i.sold_at_pos))
@@ -252,7 +257,8 @@ public class PosQuery {
                        i.type,CASE WHEN i.id IS NOT NULL THEN item_type_is_stocked(i.type) END AS stocked,
                        i.brand,i.category_id,COALESCE(parent.name,cat.name) AS category,
                        CASE WHEN parent.id IS NOT NULL THEN cat.name END AS subcategory,rc.top_category,
-                       i.storage_condition,i.serial_tracked,i.serial_format,""" + ItemQuery.IMAGE_VERSION + """
+                       i.storage_condition,i.serial_tracked,i.serial_format,
+                       EXISTS (SELECT 1 FROM item_sale_controls sc WHERE sc.tenant_id=i.tenant_id AND sc.item_id=i.id AND sc.prescription_required) AS prescription_required,""" + ItemQuery.IMAGE_VERSION + """
                  AS image_version
                 FROM pos_price_entries e
                 LEFT JOIN items i ON i.tenant_id=e.tenant_id AND i.id=e.item_id
@@ -334,8 +340,8 @@ public class PosQuery {
         }
         // V104: the item's type, and items kept off the till (sold_at_pos false) are refused.
         var item = s.one(
-                "SELECT type,sold_at_pos,serial_tracked,serial_format," + ItemQuery.IMAGE_VERSION
-                        + " AS image_version FROM items i WHERE tenant_id=? AND id=?",
+                "SELECT type,sold_at_pos,serial_tracked,serial_format," + ItemQuery.IMAGE_VERSION + " AS image_version,"
+                        + PRESCRIPTION + " FROM items i WHERE tenant_id=? AND id=?",
                 a.tenant(),
                 str(out, "item_id"));
         require(Boolean.TRUE.equals(item.get("sold_at_pos")), "SKU " + out.get("sku") + " is not sold at the till");
@@ -344,6 +350,7 @@ public class PosQuery {
         out.put("serial_tracked", item.get("serial_tracked")); // V112 (MB-6b)
         out.put("serial_format", item.get("serial_format"));
         out.put("image_version", item.get("image_version")); // MB-6g
+        out.put("prescription_required", item.get("prescription_required")); // V133
         var e = pricing.entry(a, registerId, str(out, "item_id"), str(out, "unit"), null, businessDate(a, registerId));
         if (e == null)
             throw new ResponseStatusException(

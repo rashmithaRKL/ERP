@@ -1,6 +1,41 @@
 {
   "packages": [
-    { "code": "plastics-packaging", "versions": ["1.0.0", "1.1.0"] },
-    { "code": "food-beverage", "versions": ["1.0.0"] }
+    {
+      "code": "plastics-packaging",
+      "versions": [
+        "1.0.0",
+        "1.1.0"
+      ]
+    },
+    {
+      "code": "food-beverage",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "code": "bakery-shop",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "code": "grocery-shop",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "code": "pharmacy",
+      "versions": [
+        "1.0.0"
+      ]
+    },
+    {
+      "code": "phone-electronics",
+      "versions": [
+        "1.0.0"
+      ]
+    }
   ]
 }

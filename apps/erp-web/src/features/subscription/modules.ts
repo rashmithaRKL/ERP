@@ -26,8 +26,14 @@ export function hasModule(user: User, module: string | undefined) {
   );
 }
 
-export function canNavigate(user: User, route: { roles?: string[]; module?: string }) {
+/** V133: a page the owner switched off on Settings → Shop type leaves the navigation. */
+export function shopHides(user: User, path: string | undefined) {
+  return !!path && !!user.shop?.hiddenPages.includes(path);
+}
+
+export function canNavigate(user: User, route: { roles?: string[]; module?: string; path?: string }) {
   if (user.role === 'CASHIER' && route.module !== 'POS') return false;
+  if (shopHides(user, route.path)) return false;
   return (!route.roles || route.roles.includes(user.role)) && hasModule(user, route.module);
 }
 

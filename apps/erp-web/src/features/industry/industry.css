@@ -16,6 +16,7 @@
 .ipk-section { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--soft); cursor: pointer; }
 .ipk-section > span { display: flex; flex-direction: column; gap: 2px; }
 .ipk-section input { margin-top: 2px; }
+.ipk-optin { font-size: 11px; color: var(--secondary); font-style: italic; }
 .ipk-mapping { display: flex; flex-direction: column; gap: 8px; }
 .ipk-map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: center; font-size: 12px; }
 .ipk-map-row select { width: 100%; min-height: 34px; }

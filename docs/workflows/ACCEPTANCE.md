@@ -1462,6 +1462,36 @@ under a delivery note and invoiced.
    accounts (FINANCE) Branches → Performance shows margin; a warehouse user sees no money in the stock table. Check
    the dark theme and a phone-width frame: branch cards, the receive form and the line editors fold to one column.
 
+## Shop start packs browser acceptance (V133, D15)
+
+After the API restart that applies V133, Choice Of Collection shows the bakery and cake shop start pack applied (its
+shop type only: every page and card stays on, no sample product joins its catalogue).
+
+1. Sign in as `owner@choiceofcollection.demo`. **Settings → Shop type**: "Your shop is set up as Bakery and cake shop".
+   Four pack cards (bakery and cake shop marked *Your shop type*, grocery, pharmacy, phone and electronics) show their
+   sample products, team, receipt and overview cards. **Preview what is missing** on the bakery card: the shop's own
+   categories show as *Already exists*, the till as existing ("its receipt texts are kept"), the shop type as existing,
+   and the sample products and their till prices as new. *VAT codes* is not ticked and says it is only for a
+   VAT-registered shop. Close without applying.
+2. **Pages and overview cards**: switch off *Wholesale* and untick *Bank transfers to verify*; save. The sidebar loses
+   Wholesale; the overview loses that card. Switch both back on.
+3. As the operator, provision a new workspace (owner e-mail of your own test address, with the Point of sale module)
+   with the *Grocery and mini-market* package; sign in as its owner. Settings → Shop type shows the grocery pack applied; Products lists 22
+   sample products ending in "(sample)"; Point of sale has the *Main till* with the grocery receipt and quick keys by
+   group (Rice and dhal, …); Bake plan, Branches and Wholesale are not in the sidebar; no VAT codes were added
+   (Settings → Taxes). Receive stock of a sample product, sell it at the till and print the receipt.
+4. Back on Settings → Shop type, **Remove sample products**: the dialog says 22 products are deactivated; confirm. The
+   till's quick keys are empty, Products shows them inactive, the sale stays in Receipts. Preview the grocery pack
+   again: nothing to add ("Nothing to add" on apply). The audit trail shows *Sample products removed*.
+5. In a second new, empty workspace the overview shows **Choose your shop type**. Choose *Pharmacy*, tick *VAT codes*
+   (VAT-registered) and apply. A prescription medicine (for example Amoxicillin) added at the till shows the
+   prescription reminder; a cashier discount on it asks for a manager override. Paracetamol takes the usual
+   discount. Expiry alerts (Waste & expiry → Settings) are set per medicine category.
+6. In a third workspace apply *Phone and electronics*, then receive a sample phone with its IMEI. Selling it asks for
+   the IMEI, and the receipt prints the IMEI and "Warranty 12 months (manufacturer) until …".
+7. As a cashier, a planner or finance: no Shop type tab and no *Choose your shop type* card. Check the dark theme and a
+   phone-width frame: the pack cards, the preview and the checkbox grids fold to one column.
+
 ## Notifications browser acceptance (V124)
 
 The demo sends nothing outside the computer: every channel uses the development provider, and what it "delivers"

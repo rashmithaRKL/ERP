@@ -18,12 +18,12 @@ public final class IndustryCommands {
 
     /**
      * {@code POST /api/admin/industry-packages/{code}/versions/{version}/apply}. {@code sections}: the sections to
-     * apply (null or empty = every section). {@code workCenters}: template work-center type → existing work center id
+     * apply (null or empty = every section except the opt-in TAXES). {@code workCenters}: template work-center type → existing work center id
      * or {@code NEW} (a type left out gets the preview's suggestion). {@code exclude}: entry keys (as the preview lists
      * them, e.g. {@code ITEMS:PKG-PL-RM-HDPE}) to leave out; a conflicting entry must be excluded before applying.
      */
     public record Apply(
-            @Size(max = 11) List<@NotBlank @Pattern(regexp = Section.NAMES) String> sections,
+            @Size(max = 17) List<@NotBlank @Pattern(regexp = Section.NAMES) String> sections,
             @Size(max = 50) Map<@NotBlank @Size(max = 40) String, @NotBlank @Size(max = 64) String> workCenters,
             @Size(max = 500) List<@NotBlank @Size(max = 200) String> exclude) {}
 }

@@ -4,11 +4,11 @@
   "roles": [ "ADMIN", "PLANNER", "WAREHOUSE", "OPERATOR", "QUALITY", "SALES", "VIEWER", "MAINTENANCE", "FINANCE", "HR", "CASHIER" ],
   "platformPrincipal": "PLATFORM_OPERATOR",
   "counts": {
-    "endpoints": 940,
-    "permissions": 701,
-    "read": 71,
-    "action": 504,
-    "state": 54,
+    "endpoints": 943,
+    "permissions": 705,
+    "read": 72,
+    "action": 506,
+    "state": 55,
     "page": 31,
     "field": 4,
     "approval": 7,
@@ -932,6 +932,25 @@
       "checks": [ {
         "kind": "admin-only",
         "at": "IndustryPackageQuery#preview",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.start_pack.read",
+    "kind": "read",
+    "description": "Administration → Shop type (V133)",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "ReadAccess.RULES [/api/admin/start-pack/**]",
+    "endpoints": [ {
+      "method": "GET",
+      "path": "/api/admin/start-pack",
+      "handler": "StartPackController#overview",
+      "module": "CORE",
+      "access": "workspace",
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "StartPackQuery#overview",
         "detail": "allow()"
       } ]
     } ]
@@ -5791,6 +5810,46 @@
       "checks": [ {
         "kind": "admin-only",
         "at": "SiteAccessService#updateUserAccess",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.start_pack.features.create",
+    "kind": "action",
+    "description": "POST /api/admin/start-pack/features",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/start-pack/features",
+      "handler": "StartPackController#features",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "StartPackService#features",
+        "detail": "allow()"
+      } ]
+    } ]
+  }, {
+    "id": "admin.start_pack.samples.remove",
+    "kind": "action",
+    "description": "POST /api/admin/start-pack/samples/remove",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "Actor.allow / approval policy checks reached from the handler",
+    "endpoints": [ {
+      "method": "POST",
+      "path": "/api/admin/start-pack/samples/remove",
+      "handler": "StartPackController#removeSamples",
+      "module": "CORE",
+      "access": "workspace",
+      "roles": [ "ADMIN" ],
+      "checks": [ {
+        "kind": "admin-only",
+        "at": "StartPackService#removeSamples",
         "detail": "allow()"
       } ]
     } ]
@@ -15516,6 +15575,14 @@
     "roles": [ "ADMIN" ],
     "source": "ReadAccess.STATE",
     "stateKey": "site_access"
+  }, {
+    "id": "state.start_pack.read",
+    "kind": "state",
+    "description": "/api/state section start_pack",
+    "modules": [ "CORE" ],
+    "roles": [ "ADMIN" ],
+    "source": "ReadAccess.STATE",
+    "stateKey": "start_pack"
   }, {
     "id": "state.subscription.read",
     "kind": "state",

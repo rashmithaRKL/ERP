@@ -66,7 +66,7 @@ the only one it can open; every outbox consumer is also a handler, so each event
 | `operations.Readiness` probe | none needed: `SELECT 1` and the Flyway history only |
 | `platform.DatabaseSessions` (V129 session store), Tomcat's background expiry | none needed: deletes expired `http_sessions` rows, a platform table |
 
-### Startup hooks (9, plus 50 demo seeds)
+### Startup hooks (9, plus 51 demo seeds)
 
 | Hook | Context |
 | --- | --- |

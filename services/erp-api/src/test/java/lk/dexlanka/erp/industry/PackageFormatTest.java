@@ -47,7 +47,14 @@ class PackageFormatTest {
     @Test
     void shippedPackagesLoadAndValidate() throws IOException {
         var catalog = new PackageCatalog();
-        assertThat(catalog.codes()).containsExactly("plastics-packaging", "food-beverage");
+        assertThat(catalog.codes())
+                .containsExactly(
+                        "plastics-packaging",
+                        "food-beverage",
+                        "bakery-shop",
+                        "grocery-shop",
+                        "pharmacy",
+                        "phone-electronics");
         assertThat(catalog.versions("plastics-packaging"))
                 .extracting(v -> v.definition().version())
                 .containsExactly("1.1.0", "1.0.0");

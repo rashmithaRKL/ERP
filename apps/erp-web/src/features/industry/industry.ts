@@ -64,9 +64,25 @@ export type PackageCard = {
   versions: { version: string; sha256: string; contents: Record<string, number> }[];
   lastApplied: LastApplied | null;
   updateAvailable: boolean;
+  /** V133: a shop start pack's shop block (null for a manufacturing package). */
+  shop?: ShopHeader | null;
 };
 
-export type SectionInfo = { section: string; label: string };
+/** V133 the `shop` block of a shop start pack (format version 2). */
+export type ShopHeader = {
+  type: string;
+  tagline: string;
+  features: string[];
+  modules: string[];
+  overviewCards: string[];
+  roles: { key: string; label: string; role: string; description?: string | null }[];
+  receipt: { header: string; footer: string; maxDiscountPct: number | null } | null;
+  taxRegimeVersion: string | null;
+  expiryAlerts: { category: string; days: number }[];
+};
+
+/** `optIn` (V133 TAXES): left out unless chosen, also by an empty section list. */
+export type SectionInfo = { section: string; label: string; optIn?: boolean };
 
 export type PackageList = { items: PackageCard[]; sections: SectionInfo[] };
 
@@ -170,6 +186,11 @@ export function previewPath(code: string, version: string, selection: Selection)
   return `${BASE}/${encodeURIComponent(code)}/versions/${encodeURIComponent(version)}/preview${query ? `?${query}` : ''}`;
 }
 
+/** The wizard's starting sections: every section the version has, except the opt-in ones (the VAT codes). */
+export function defaultSections(sections: SectionInfo[], contents: Record<string, number>) {
+  return sections.filter((s) => contents[s.section] && !s.optIn).map((s) => s.section);
+}
+
 /** The apply command body for the same selection. */
 export function applyBody(selection: Selection) {
   return {
@@ -228,6 +249,18 @@ export function objectLink(kind: string) {
       return '/accounting?tab=chart';
     case 'APPROVAL_POLICY':
       return '/settings?tab=policies';
+    case 'REORDER_RULE':
+      return '/products';
+    case 'POS_PRICE':
+      return '/pos?tab=prices';
+    case 'POS_REGISTER':
+      return '/pos?tab=setup';
+    case 'EXPIRY_ALERT':
+      return '/waste';
+    case 'TAX_REGIME':
+      return '/settings?tab=taxes';
+    case 'SHOP_PROFILE':
+      return '/settings?tab=shop-type';
     default:
       return '/settings?tab=industry';
   }

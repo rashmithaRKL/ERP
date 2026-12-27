@@ -512,6 +512,41 @@ public class WasteService {
         });
     }
 
+    /**
+     * V133 (D15): adds the expiry alert window of categories that have none yet (a shop start pack), keeping every other
+     * setting and every category's own window; starts the daily expiry scan. ADMIN; joins the caller's transaction.
+     * Returns the categories added.
+     */
+    @Transactional
+    public Map<String, Object> addCategoryAlerts(Actor a, Map<String, Integer> daysByCategory, String key) {
+        a.allow();
+        return s.once(a, key, "waste-category-alerts", new TreeMap<>(daysByCategory), () -> {
+            var own = settings.categoryDays(a.tenant());
+            var added = new ArrayList<String>();
+            for (var e : daysByCategory.entrySet()) {
+                require(e.getValue() >= 0 && e.getValue() <= 365, "An expiry alert window is 0 to 365 days");
+                var category =
+                        s.one("SELECT id,name FROM item_categories WHERE tenant_id=? AND id=?", a.tenant(), e.getKey());
+                if (own.containsKey(e.getKey())) continue;
+                s.db().update(
+                                "INSERT INTO waste_expiry_days(tenant_id,category_id,days,updated_by) VALUES(?,?,?,?)",
+                                a.tenant(),
+                                e.getKey(),
+                                e.getValue(),
+                                a.id());
+                added.add(str(category, "name") + " " + e.getValue() + " days");
+            }
+            if (!added.isEmpty())
+                s.audit(
+                        a,
+                        "WASTE_EXPIRY_ALERTS_ADDED",
+                        "waste-settings",
+                        "Expiry alert windows " + String.join(", ", added));
+            expiry.ensure(a.tenant());
+            return Map.of("added", added);
+        });
+    }
+
     /** Raises the expiry alerts due now (ADMIN, SALES); the daily scan does the same. */
     @Transactional
     public Map<String, Object> scan(Actor a, String key) {

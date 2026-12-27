@@ -12,6 +12,7 @@ import {
   applyBody,
   BASE,
   contentTotal,
+  defaultSections,
   excludable,
   filterEntries,
   objectLink,
@@ -171,7 +172,7 @@ function PackageCardView({
   );
 }
 
-function PreviewDialog({
+export function PreviewDialog({
   card,
   version,
   sections,
@@ -189,7 +190,7 @@ function PreviewDialog({
   const contents = card.versions.find((v) => v.version === version)?.contents ?? card.contents;
   const available = sections.filter((s) => contents[s.section]);
   const [selection, setSelection] = useState<Selection>(() => ({
-    sections: available.map((s) => s.section),
+    sections: defaultSections(sections, contents),
     workCenters: {},
     exclude: [],
   }));
@@ -283,6 +284,11 @@ function PreviewDialog({
                       {info && checked && info.entitled ? ` · ${info.counts.CREATE ?? 0} new` : ''}
                       {info && !info.entitled ? ` · not in your plan (${info.module})` : ''}
                     </span>
+                    {s.optIn && (
+                      <span className="ipk-optin">
+                        Only for a VAT-registered shop: the till then charges VAT on every sale.
+                      </span>
+                    )}
                   </span>
                 </label>
               );
@@ -434,8 +440,11 @@ function PreviewDialog({
             <Info size={15} aria-hidden="true" />
             <span>
               Apply {card.name} {version}? {p.totals.CREATE ?? 0} records will be created through the normal
-              commands and recorded in the audit trail. BOMs and routings arrive as drafts and are not
-              approved. Existing records are not changed. This cannot be undone automatically.
+              commands and recorded in the audit trail.{' '}
+              {card.shop
+                ? 'Sample products can be removed later in one click on Settings → Shop type.'
+                : 'BOMs and routings arrive as drafts and are not approved.'}{' '}
+              Existing records are not changed. This cannot be undone automatically.
             </span>
           </div>
         )}

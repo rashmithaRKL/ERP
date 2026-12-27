@@ -1,0 +1,448 @@
+{
+  "formatVersion": 2,
+  "code": "bakery-shop",
+  "name": "Bakery and cake shop",
+  "version": "1.0.0",
+  "description": "A bakery and cake shop in Sri Lanka, set up the way Choice Of Collection works: cakes, cupcakes, bread and short eats baked each day, party supplies and boxes, cake orders with a message and delivery, the bake plan, waste and expiry, branches and wholesale.",
+  "disclaimer": "Sample products and prices are examples to show how the shop works; remove them in one click on Settings → Shop type. Confirm the tax treatment of your products with your tax adviser; the VAT and SSCL codes are only for a VAT-registered shop.",
+  "codePrefix": "PKG-BK-",
+  "categories": [
+    {
+      "name": "Cakes"
+    },
+    {
+      "name": "Whole cakes and gateaux",
+      "parent": "Cakes"
+    },
+    {
+      "name": "Cake slices",
+      "parent": "Cakes"
+    },
+    {
+      "name": "Cupcakes",
+      "parent": "Cakes"
+    },
+    {
+      "name": "Custom and wedding cakes",
+      "parent": "Cakes"
+    },
+    {
+      "name": "Bread and short eats"
+    },
+    {
+      "name": "Bread and buns",
+      "parent": "Bread and short eats"
+    },
+    {
+      "name": "Short eats",
+      "parent": "Bread and short eats"
+    },
+    {
+      "name": "Pastries",
+      "parent": "Bread and short eats"
+    },
+    {
+      "name": "Party supplies"
+    },
+    {
+      "name": "Candles",
+      "parent": "Party supplies"
+    },
+    {
+      "name": "Toppers and cards",
+      "parent": "Party supplies"
+    },
+    {
+      "name": "Cake boxes and packaging"
+    },
+    {
+      "name": "Cake services and delivery"
+    }
+  ],
+  "items": [
+    {
+      "code": "PKG-BK-CK-CHOC-1KG",
+      "name": "Chocolate fudge cake 1 kg (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Whole cakes and gateaux",
+      "standardCost": 2600,
+      "salePrice": 5200,
+      "till": "Cakes",
+      "sample": true,
+      "reorderLevel": 2,
+      "reorderPoint": 3,
+      "reorderQuantity": 6,
+      "storage": "CHILLED"
+    },
+    {
+      "code": "PKG-BK-CK-RIBBON-1KG",
+      "name": "Ribbon cake 1 kg (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Whole cakes and gateaux",
+      "standardCost": 1700,
+      "salePrice": 3400,
+      "till": "Cakes",
+      "sample": true,
+      "reorderLevel": 2,
+      "reorderPoint": 3,
+      "reorderQuantity": 6
+    },
+    {
+      "code": "PKG-BK-CK-BUTTER-500",
+      "name": "Butter cake 500 g (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Whole cakes and gateaux",
+      "standardCost": 750,
+      "salePrice": 1450,
+      "till": "Cakes",
+      "sample": true,
+      "reorderLevel": 3,
+      "reorderPoint": 4,
+      "reorderQuantity": 8
+    },
+    {
+      "code": "PKG-BK-CK-CHOC-SLC",
+      "name": "Chocolate cake slice (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Cake slices",
+      "standardCost": 220,
+      "salePrice": 450,
+      "till": "Cakes",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 8,
+      "reorderQuantity": 20,
+      "storage": "CHILLED"
+    },
+    {
+      "code": "PKG-BK-CK-CHEESE-SLC",
+      "name": "Baked cheesecake slice (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Cake slices",
+      "standardCost": 380,
+      "salePrice": 750,
+      "till": "Cakes",
+      "sample": true,
+      "reorderLevel": 4,
+      "reorderPoint": 6,
+      "reorderQuantity": 12,
+      "storage": "CHILLED"
+    },
+    {
+      "code": "PKG-BK-CC-VAN",
+      "name": "Vanilla cupcake (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Cupcakes",
+      "standardCost": 110,
+      "salePrice": 250,
+      "till": "Cupcakes",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 8,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-BK-CC-CHOC",
+      "name": "Chocolate cupcake (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Cupcakes",
+      "standardCost": 120,
+      "salePrice": 280,
+      "till": "Cupcakes",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 8,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-BK-BR-SANDWICH",
+      "name": "Sandwich bread loaf (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Bread and buns",
+      "standardCost": 140,
+      "salePrice": 260,
+      "till": "Bread",
+      "sample": true,
+      "reorderLevel": 8,
+      "reorderPoint": 10,
+      "reorderQuantity": 30
+    },
+    {
+      "code": "PKG-BK-BR-TEABUN",
+      "name": "Tea buns (pack of 4) (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Bread and buns",
+      "standardCost": 120,
+      "salePrice": 240,
+      "till": "Bread",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-BK-BR-KIMBULA",
+      "name": "Kimbula banis (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Bread and buns",
+      "standardCost": 45,
+      "salePrice": 100,
+      "till": "Bread",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-BK-PS-FISHBUN",
+      "name": "Fish bun (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Short eats",
+      "standardCost": 55,
+      "salePrice": 120,
+      "till": "Short eats",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-BK-PS-CHKROLL",
+      "name": "Chicken roll (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Short eats",
+      "standardCost": 70,
+      "salePrice": 150,
+      "till": "Short eats",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-BK-PS-PATTIES",
+      "name": "Vegetable patties (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Short eats",
+      "standardCost": 40,
+      "salePrice": 90,
+      "till": "Short eats",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-BK-PS-CROISSANT",
+      "name": "Butter croissant (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Pastries",
+      "standardCost": 110,
+      "salePrice": 240,
+      "till": "Short eats",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-BK-PS-ECLAIR",
+      "name": "Chocolate eclair (sample)",
+      "type": "FINISHED_GOOD",
+      "unit": "pcs",
+      "category": "Pastries",
+      "standardCost": 90,
+      "salePrice": 200,
+      "till": "Short eats",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 8,
+      "reorderQuantity": 20,
+      "storage": "CHILLED"
+    },
+    {
+      "code": "PKG-BK-TG-CANDLES",
+      "name": "Birthday candles (pack of 12) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Candles",
+      "standardCost": 70,
+      "salePrice": 220,
+      "till": "Party",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 50
+    },
+    {
+      "code": "PKG-BK-TG-NUMCANDLE",
+      "name": "Number candle (0-9) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Candles",
+      "standardCost": 90,
+      "salePrice": 250,
+      "till": "Party",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 50
+    },
+    {
+      "code": "PKG-BK-TG-TOPPER",
+      "name": "Happy Birthday cake topper (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Toppers and cards",
+      "standardCost": 150,
+      "salePrice": 450,
+      "till": "Party",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-BK-PK-BOX-1KG",
+      "name": "Cake box 1 kg (white) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Cake boxes and packaging",
+      "standardCost": 65,
+      "salePrice": 150,
+      "till": "Boxes",
+      "sample": true,
+      "reorderLevel": 20,
+      "reorderPoint": 30,
+      "reorderQuantity": 100
+    },
+    {
+      "code": "PKG-BK-PK-BOX-2KG",
+      "name": "Cake box 2 kg (white) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Cake boxes and packaging",
+      "standardCost": 95,
+      "salePrice": 220,
+      "till": "Boxes",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 20,
+      "reorderQuantity": 50
+    },
+    {
+      "code": "PKG-BK-MT-CAKE",
+      "name": "Custom celebration cake (per kg) (sample)",
+      "type": "MADE_TO_ORDER",
+      "unit": "kg",
+      "category": "Custom and wedding cakes",
+      "standardCost": 0,
+      "salePrice": 6500,
+      "till": "Cake orders",
+      "sample": true
+    },
+    {
+      "code": "PKG-BK-SV-MESSAGE",
+      "name": "Message or name on cake (sample)",
+      "type": "SERVICE",
+      "unit": "pcs",
+      "category": "Cake services and delivery",
+      "standardCost": 0,
+      "salePrice": 300,
+      "till": "Cake orders",
+      "sample": true
+    },
+    {
+      "code": "PKG-BK-NS-DELIVERY",
+      "name": "Delivery charge (within town) (sample)",
+      "type": "NON_STOCK",
+      "unit": "pcs",
+      "category": "Cake services and delivery",
+      "standardCost": 0,
+      "salePrice": 500,
+      "till": "Cake orders",
+      "sample": true
+    }
+  ],
+  "shop": {
+    "type": "BAKERY",
+    "tagline": "Cakes, bread and short eats baked daily, cake orders, bake plan and waste",
+    "features": [
+      "BAKE_PLAN",
+      "WASTE",
+      "BRANCHES",
+      "WHOLESALE"
+    ],
+    "modules": [
+      "INVENTORY",
+      "FINANCE",
+      "POS"
+    ],
+    "overviewCards": [
+      "SALES_TODAY",
+      "OPEN_SHIFTS",
+      "CAKE_ORDERS",
+      "BANK_TRANSFERS",
+      "EXPIRING",
+      "LOW_STOCK",
+      "REVENUE",
+      "SHOP_SERVER"
+    ],
+    "receipt": {
+      "header": "Fresh bakes daily from 7 am\nCake orders taken 2 days ahead",
+      "footer": "Thank you! Please check your cake before you leave.",
+      "maxDiscountPct": 10
+    },
+    "roles": [
+      {
+        "key": "OWNER",
+        "label": "Owner",
+        "role": "ADMIN",
+        "description": "Everything: prices, stock, reports, settings and the team"
+      },
+      {
+        "key": "MANAGER",
+        "label": "Manager",
+        "role": "SALES",
+        "description": "Runs the shop: tills, cash-ups, prices, returns and discounts with a PIN"
+      },
+      {
+        "key": "CASHIER",
+        "label": "Cashier",
+        "role": "CASHIER",
+        "description": "Sells at an assigned till only; discounts above the limit need a manager"
+      },
+      {
+        "key": "BAKER",
+        "label": "Baker",
+        "role": "PLANNER",
+        "description": "Plans and records the day's bake and recipes"
+      }
+    ],
+    "taxRegimeVersion": "2025.1",
+    "expiryAlerts": [
+      {
+        "category": "Bread and short eats",
+        "days": 1
+      },
+      {
+        "category": "Cakes",
+        "days": 2
+      }
+    ]
+  }
+}

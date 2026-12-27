@@ -91,8 +91,17 @@ class PackagePlanner {
             return new Options(chosen, map, excluded);
         }
 
+        /** Every section when none is named, except the opt-in TAXES (V133), which only a named choice applies. */
         boolean selected(Section section) {
-            return sections.isEmpty() || sections.contains(section);
+            return sections.isEmpty() ? !section.optIn : sections.contains(section);
+        }
+
+        /** The sections an apply records: the named ones, or every section except the opt-in ones. */
+        List<Section> effective() {
+            if (!sections.isEmpty()) return List.copyOf(sections);
+            return java.util.Arrays.stream(Section.values())
+                    .filter(x -> !x.optIn)
+                    .toList();
         }
     }
 
@@ -288,7 +297,12 @@ class PackagePlanner {
         void run() {
             units();
             categories();
+            taxes();
             items();
+            prices();
+            reorderRules();
+            till();
+            expiryAlerts();
             workCenters();
             reasonCodes();
             boms();
@@ -297,6 +311,7 @@ class PackagePlanner {
             maintenancePlans();
             accounts();
             approvalPolicies();
+            shopProfile();
         }
 
         // ---- sections
@@ -366,7 +381,8 @@ class PackagePlanner {
                         Section.ITEMS,
                         it.code(),
                         it.name(),
-                        label(it.type()) + " · " + it.unit() + (it.category() == null ? "" : " · " + it.category()),
+                        label(it.type()) + " · " + it.unit() + (it.category() == null ? "" : " · " + it.category())
+                                + shopDetail(it),
                         it);
                 var row = existing.get(it.code().toLowerCase(Locale.ROOT));
                 if (row != null) {
@@ -388,6 +404,173 @@ class PackagePlanner {
                 else raw(e, CREATE, null);
                 finish(e, "ITEM:" + it.code());
             }
+        }
+
+        // ---- V133 shop sections
+
+        /** The opt-in Sri Lanka VAT and SSCL codes: the regime version the shop pack names. */
+        private void taxes() {
+            var shop = d.shop();
+            if (shop == null || shop.taxRegimeVersion() == null) return;
+            String version = shop.taxRegimeVersion();
+            var e = new Entry(
+                    Section.TAXES,
+                    "LK-" + version,
+                    "Sri Lanka VAT and SSCL codes",
+                    "VAT standard 18 %, zero-rated, exempt and the SSCL levy code of regime version " + version
+                            + "; prices at the till include VAT. Only for a VAT-registered shop",
+                    shop);
+            var rows = s.list(
+                    "SELECT regime,regime_version FROM tax_settings WHERE tenant_id=? AND in_company(tax_settings.company_id)",
+                    tenant);
+            String regime = rows.isEmpty() ? null : (String) rows.getFirst().get("regime");
+            String applied = rows.isEmpty() ? null : (String) rows.getFirst().get("regime_version");
+            if (regime == null) raw(e, CREATE, null);
+            else if (!"LK".equals(regime))
+                raw(
+                        e,
+                        CONFLICT,
+                        "Your workspace follows the " + regime + " tax regime; Sri Lanka codes cannot be added");
+            else if (applied != null && applied.compareTo(version) >= 0) {
+                exists(e, "LK", "Sri Lanka VAT " + applied);
+                e.reason = "Your workspace already follows Sri Lanka VAT version " + applied + "; its codes are kept";
+            } else raw(e, CREATE, null);
+            finish(e, null);
+        }
+
+        private void prices() {
+            if (!d.isShop()) return;
+            var priced = new java.util.HashSet<String>();
+            for (var r : s.list("""
+                    SELECT DISTINCT item_id FROM pos_price_entries WHERE tenant_id=? AND kind='ITEM' AND active
+                      AND register_id IS NULL AND branch_id IS NULL AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)""", tenant)) priced.add(str(r, "item_id"));
+            var inactive = new java.util.HashSet<String>();
+            for (var r : s.list("SELECT id FROM items WHERE tenant_id=? AND NOT active", tenant))
+                inactive.add(str(r, "id"));
+            for (var it : d.items()) {
+                if (it.salePrice() == null) continue;
+                var e = new Entry(
+                        Section.PRICES,
+                        it.code(),
+                        it.name(),
+                        "Rs. "
+                                + it.salePrice()
+                                        .setScale(2, java.math.RoundingMode.HALF_UP)
+                                        .toPlainString() + " at every till"
+                                + (it.till() == null ? "" : " · quick key " + it.till()),
+                        it);
+                var item = byKey.get("ITEMS:" + it.code());
+                if (EXISTS.equals(item.status)) {
+                    if (priced.contains(item.existingId)) {
+                        exists(e, item.existingId, item.existingLabel);
+                        e.reason = "The product already has a till price; it is kept";
+                    } else if (!inactive.contains(item.existingId)) raw(e, CREATE, null);
+                    else {
+                        exists(e, item.existingId, item.existingLabel);
+                        e.reason = "The product is inactive (a removed sample); it is not priced again";
+                    }
+                } else if (CREATE.equals(item.status)) raw(e, CREATE, null);
+                else raw(e, UNAVAILABLE, needs("product " + it.code(), "ITEMS:" + it.code()));
+                finish(e, null);
+            }
+        }
+
+        private void reorderRules() {
+            if (!d.isShop()) return;
+            for (var it : d.items()) {
+                if (!it.hasReorderRule()) continue;
+                var parts = new ArrayList<String>();
+                if (it.reorderLevel() != null) parts.add("safety stock " + plain(it.reorderLevel()));
+                if (it.reorderPoint() != null) parts.add("reorder at " + plain(it.reorderPoint()));
+                if (it.reorderQuantity() != null) parts.add("order " + plain(it.reorderQuantity()));
+                var e = new Entry(
+                        Section.REORDER_RULES, it.code(), it.name(), String.join(" · ", parts) + " " + it.unit(), it);
+                var item = byKey.get("ITEMS:" + it.code());
+                if (CREATE.equals(item.status)) raw(e, CREATE, null);
+                else if (EXISTS.equals(item.status)) {
+                    exists(e, item.existingId, item.existingLabel);
+                    e.reason = "The product already exists; its own reorder levels are kept";
+                } else raw(e, UNAVAILABLE, needs("product " + it.code(), "ITEMS:" + it.code()));
+                finish(e, null);
+            }
+        }
+
+        /** The first till, with the pack's receipt texts, when the workspace has none. */
+        private void till() {
+            var shop = d.shop();
+            if (shop == null || shop.receipt() == null) return;
+            var e = new Entry(
+                    Section.TILL,
+                    TILL_CODE,
+                    "Main till",
+                    "Receipt header and footer of the shop, cash and card payments"
+                            + (shop.receipt().maxDiscountPct() == null
+                                    ? ""
+                                    : ", cashier discounts up to "
+                                            + plain(shop.receipt().maxDiscountPct()) + " %"),
+                    shop.receipt());
+            var registers =
+                    s.list("SELECT id,code,name FROM pos_registers WHERE tenant_id=? ORDER BY code,id LIMIT 1", tenant);
+            if (!registers.isEmpty()) {
+                var r = registers.getFirst();
+                exists(e, str(r, "id"), str(r, "code") + " " + str(r, "name"));
+                e.reason = "You already have till " + str(r, "code") + "; its receipt texts are kept";
+            } else if (shopWarehouse(tenant) == null)
+                raw(e, UNAVAILABLE, "Needs an active warehouse for the shop's stock");
+            else raw(e, CREATE, null);
+            finish(e, null);
+        }
+
+        private void expiryAlerts() {
+            var shop = d.shop();
+            if (shop == null) return;
+            var own = new java.util.HashSet<String>();
+            for (var r : s.list("SELECT category_id FROM waste_expiry_days WHERE tenant_id=?", tenant))
+                own.add(str(r, "category_id"));
+            for (var x : shop.expiryAlerts()) {
+                var e = new Entry(
+                        Section.EXPIRY_ALERTS,
+                        x.category(),
+                        x.category(),
+                        "Alert " + x.days() + (x.days() == 1 ? " day" : " days") + " before the expiry date",
+                        x);
+                var category = byKey.get("CATEGORIES:" + x.category());
+                if (category != null && EXISTS.equals(category.status) && own.contains(category.existingId)) {
+                    exists(e, category.existingId, category.existingLabel);
+                    e.reason = "The category already has its own alert window; it is kept";
+                } else if (usable("CATEGORY:" + x.category().toLowerCase(Locale.ROOT))) raw(e, CREATE, null);
+                else raw(e, UNAVAILABLE, needs("category " + x.category(), "CATEGORIES:" + x.category()));
+                finish(e, null);
+            }
+        }
+
+        private void shopProfile() {
+            var shop = d.shop();
+            if (shop == null) return;
+            var on = shop.features().stream()
+                    .map(f -> lk.dexlanka.erp.platform.ShopFeatures.FEATURES.stream()
+                            .filter(x -> x.code().equals(f))
+                            .findFirst()
+                            .orElseThrow()
+                            .label())
+                    .toList();
+            var e = new Entry(
+                    Section.SHOP_PROFILE,
+                    shop.type(),
+                    d.name(),
+                    (on.isEmpty() ? "No extra shop pages" : "Pages: " + String.join(", ", on)) + " · "
+                            + shop.overviewCards().size() + " overview cards · team "
+                            + shop.roles().stream()
+                                    .map(PackageDefinition.Role::label)
+                                    .collect(Collectors.joining(", ")),
+                    shop);
+            var rows = s.list("SELECT package_name FROM shop_profiles WHERE tenant_id=?", tenant);
+            if (!rows.isEmpty()) {
+                exists(e, tenant, str(rows.getFirst(), "package_name"));
+                e.reason = "Your shop is set up as " + str(rows.getFirst(), "package_name")
+                        + "; its pages, overview and roles are kept (change them on the Shop type screen)";
+            } else raw(e, CREATE, null);
+            finish(e, null);
         }
 
         private void workCenters() {
@@ -777,6 +960,34 @@ class PackagePlanner {
         out[0] = tenant;
         for (int i = 0; i < values.size(); i++) out[i + 1] = values.get(i);
         return out;
+    }
+
+    /** V133: the register code of the first till a shop pack creates. */
+    static final String TILL_CODE = "MAIN";
+
+    /** The warehouse the first till sells from: the finished-goods warehouse, else the first active one. */
+    String shopWarehouse(String tenant) {
+        var rows = s.list(
+                "SELECT id FROM warehouses WHERE tenant_id=? AND active ORDER BY (kind='FINISHED') DESC,name,id LIMIT 1",
+                tenant);
+        return rows.isEmpty() ? null : str(rows.getFirst(), "id");
+    }
+
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
+    /** The retail part of a shop item's preview line. */
+    private static String shopDetail(PackageDefinition.Item it) {
+        var parts = new ArrayList<String>();
+        if (it.isSample()) parts.add("sample");
+        if (it.serialFormat() != null) parts.add("IMEI".equals(it.serialFormat()) ? "IMEI tracked" : "serial tracked");
+        if (it.warrantyMonths() != null)
+            parts.add(it.warrantyMonths() + "-month " + it.warrantyType().toLowerCase(Locale.ROOT) + " warranty");
+        if (Boolean.TRUE.equals(it.prescription())) parts.add("prescription item");
+        if (Boolean.TRUE.equals(it.noDiscount())) parts.add("no cashier discount");
+        if (it.taxCode() != null) parts.add(it.taxCode());
+        return parts.isEmpty() ? "" : " · " + String.join(" · ", parts);
     }
 
     private static String kind(String kind) {

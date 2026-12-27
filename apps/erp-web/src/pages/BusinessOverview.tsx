@@ -29,6 +29,8 @@ import {
   salesTotals,
 } from '../features/overview/business';
 import { ShopServerStat } from '../features/overview/ShopServerStat';
+import { showsCard } from '../features/startpack/startPack';
+import { ShopTypePrompt } from '../features/startpack/ShopTypePrompt';
 import type { Performance } from '../features/branches/api';
 import '../features/branches/branches.css';
 import { BACK_OFFICE, MANAGERS, POS, READERS, qs } from '../features/pos/api';
@@ -125,8 +127,10 @@ export function BusinessOverview() {
   const groups = attention.groups.filter(
     (g) => !(g.key === 'margins-below-target' && bakery.some((b) => b.key === 'margins')),
   );
+  const shows = (card: string) => showsCard(user, card);
   return (
     <>
+      <ShopTypePrompt />
       {branches.length > 1 && (
         <div className="overview-branch-filter">
           <label className="field">
@@ -143,7 +147,7 @@ export function BusinessOverview() {
         </div>
       )}
       <motion.div className="stats-grid" variants={stagger} initial="hidden" animate="visible">
-        {report.data && (
+        {report.data && shows('SALES_TODAY') && (
           <Stat
             label="Sales today"
             value={money(sales.net)}
@@ -153,7 +157,7 @@ export function BusinessOverview() {
             tone={sales.net > 0 ? 'green' : 'neutral'}
           />
         )}
-        {shifts.data && (
+        {shifts.data && shows('OPEN_SHIFTS') && (
           <Stat
             label="Open shifts"
             value={fmt(num(shifts.data.counts?.open ?? open.length))}
@@ -165,7 +169,7 @@ export function BusinessOverview() {
             }
           />
         )}
-        {cakes.data && (
+        {cakes.data && shows('CAKE_ORDERS') && (
           <Stat
             label="Cake orders due"
             value={`${fmt(due.today)} today`}
@@ -174,7 +178,7 @@ export function BusinessOverview() {
             tone={due.today + due.tomorrow > 0 ? 'amber' : 'neutral'}
           />
         )}
-        {transfers.data && (
+        {transfers.data && shows('BANK_TRANSFERS') && (
           <Stat
             label="Bank transfers to verify"
             value={transfers.data.next ? `${fmt(pending)}+` : fmt(pending)}
@@ -183,7 +187,7 @@ export function BusinessOverview() {
             tone={pending ? 'amber' : 'green'}
           />
         )}
-        {expiry && (
+        {expiry && shows('EXPIRING') && (
           <Stat
             label="Expiring this week"
             value={expiry.value}
@@ -193,14 +197,16 @@ export function BusinessOverview() {
             tone={expiry.tone}
           />
         )}
-        <Stat
-          label="Low stock"
-          value={fmt(low.length)}
-          icon={PackageSearch}
-          note={low.length ? 'At or below safety stock' : 'Everything above safety stock'}
-          tone={low.length ? 'amber' : 'green'}
-        />
-        {data.financial && (
+        {shows('LOW_STOCK') && (
+          <Stat
+            label="Low stock"
+            value={fmt(low.length)}
+            icon={PackageSearch}
+            note={low.length ? 'At or below safety stock' : 'Everything above safety stock'}
+            tone={low.length ? 'amber' : 'green'}
+          />
+        )}
+        {data.financial && shows('REVENUE') && (
           <Stat
             label="Sales revenue"
             value={`Rs. ${fmt(num(data.financial.revenue) / 1000000, 2)}M`}
@@ -210,7 +216,7 @@ export function BusinessOverview() {
             tone="green"
           />
         )}
-        {pos && <ShopServerStat />}
+        {pos && shows('SHOP_SERVER') && <ShopServerStat />}
       </motion.div>
       <div className="dashboard-bottom">
         <Panel

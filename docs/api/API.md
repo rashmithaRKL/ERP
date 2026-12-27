@@ -1933,6 +1933,49 @@ a GET, so preview and history keep working in read-only mode.
 waiting_drafts, drafts}`. These count the draft BOMs and routings created by a package that are still drafts.
 `drafts` holds up to five, each with `kind`, `id`, `label`, `package_name`, `package_version` and `applied_at`.
 
+### Shop start packs (`/admin/start-pack`, V133)
+
+A shop start pack is an industry package of format version 2 (`bakery-shop`, `grocery-shop`, `pharmacy`,
+`phone-electronics`). It is previewed and applied through the routes above. Its header carries `shop` (`type`,
+`tagline`, `features`, `modules`, `overviewCards`, `roles`, `receipt`, `taxRegimeVersion`, `expiryAlerts`). Its
+sections are `UNITS`, `CATEGORIES`, `TAXES`, `ITEMS`, `PRICES`, `REORDER_RULES`, `TILL`, `EXPIRY_ALERTS` and
+`SHOP_PROFILE`; `sections` in the list carries `optIn`.
+
+- **`TAXES` is opt-in.** An empty `sections` (or the provisioning hook) means every section except `TAXES`. Choosing it
+  applies the Sri Lanka regime version the pack names (VAT standard, zero-rated, exempt and the SSCL code) and so
+  makes the till charge VAT: only for a VAT-registered shop. Another regime is a `CONFLICT`; the same or a newer
+  version is `EXISTS`. Products get the pack's tax code only when that code exists and is active.
+- `ITEMS` makes the sample products (names end in "(sample)", recorded with `sample: true`) through the item command,
+  sold at the till, with their serial format and warranty (V112) and sale controls (`prescription`, `noDiscount`).
+  `PRICES` adds a workspace-wide till price from today and a quick key in the pack's group. A product that already has
+  an active till price, or is inactive (a removed sample), is `EXISTS`. `REORDER_RULES` sets reorder levels only on
+  products the apply creates. `TILL` creates the main till `MAIN` (receipt header, footer, discount limit, the default
+  payment methods) only when the workspace has no till. `EXPIRY_ALERTS` adds a category's alert window only when it has
+  none. `SHOP_PROFILE` records the shop type once.
+- `GET /admin/start-pack` (ADMIN) returns `{profile, features, overviewCards, chosenCards, packs, samples, firstRun}`.
+  `profile` is null or `{type, package, version, name, application_id, features, overview_cards, receipt_header,
+  receipt_footer, roles, applied_at, updated_at}`. `features` lists every switchable page `{code, label, description,
+  pages, on}`. `packs` lists the shop packs with their header, `contents` and `lastApplied`. `samples` is `{active,
+  items}` (up to 50 `{id, sku, name, package_name, applied_at}`).
+- `POST /admin/start-pack/samples/remove` (ADMIN, `Idempotency-Key`, no body) deactivates every active sample product
+  (through the item command), ends its till prices and removes its quick keys. Nothing is deleted. Returns `{removed,
+  prices_ended, quick_keys_removed, skus}`; 409 when no sample is left. Re-applying the pack never brings a sample
+  back.
+- `POST /admin/start-pack/features` (ADMIN, `Idempotency-Key`) with `{features, overviewCards}` sets the shop pages
+  (`BAKE_PLAN`: `/bake-plan` and `/margins`; `WASTE`; `BRANCHES`; `WHOLESALE`) and the overview cards (`SALES_TODAY`,
+  `OPEN_SHIFTS`, `CAKE_ORDERS`, `BANK_TRANSFERS`, `EXPIRING`, `LOW_STOCK`, `REVENUE`, `SHOP_SERVER`). Returns the new
+  `/auth/me` `shop`. 409 without a shop type or with an unknown code. A page left out only leaves the navigation; the
+  module and role rules of its routes are unchanged.
+- `GET /auth/me` carries `shop`: null, or `{type, name, features, hiddenPages, overviewCards}`.
+- A product with `no_discount` (`item_sale_controls`) has a cashier discount limit of 0 %. Any discount on it needs
+  the manager `DISCOUNT` override. Till catalogue rows, quick keys and scans carry `prescription_required` (the till
+  reminds the cashier to check the prescription). A sold serial line on a receipt carries `warranty` `{months, type,
+  ends_on}`.
+
+`GET /state` key `start_pack` (order 13500, ADMIN): `{firstRun, shop, samples}`. `firstRun` is true for a workspace
+with no shop type, no applied package and no product. `shop` is null or `{type, package, name}`. `samples` counts the
+active sample products.
+
 ### Cashier receipt corrections (V91)
 
 A return quote supplies an `approval` requirement when the cashier needs a refund against a receipt. Approve that exact action, subject and amount at `POST /pos/overrides`. Send the granted ID as `overrideId` with the return. The server consumes it once and keeps the original posted receipt in history. Voids still use the existing approval and reversal flow.

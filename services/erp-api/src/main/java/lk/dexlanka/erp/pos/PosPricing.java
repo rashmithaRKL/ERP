@@ -230,6 +230,10 @@ class PosPricing {
         String registerId = str(register, "id");
         boolean inclusive = Boolean.TRUE.equals(register.get("prices_include_tax"));
         BigDecimal maxPct = dec(register.get("max_discount_pct"));
+        // V133 (D15): items sold without a cashier discount (start-pack sale controls): their limit is 0 %.
+        var noDiscount = new java.util.HashSet<String>();
+        for (var r : s.list("SELECT item_id FROM item_sale_controls WHERE tenant_id=? AND no_discount", a.tenant()))
+            noDiscount.add(str(r, "item_id"));
         var overrides = new ArrayList<Requirement>();
         var drafts = new ArrayList<Object[]>();
         int no = 0;
@@ -322,14 +326,18 @@ class PosPricing {
             BigDecimal discount = markdown.add(keyed);
             require(discount.compareTo(gross) <= 0, "Line " + no + ": the discount is more than the line");
             BigDecimal own = keyed.subtract(allowance.subtract(markdown)).max(BigDecimal.ZERO);
+            BigDecimal lineMax = item && noDiscount.contains(l.itemId()) ? BigDecimal.ZERO : maxPct;
             if (own.signum() > 0
-                    && own.multiply(HUNDRED).compareTo(gross.subtract(allowance).multiply(maxPct)) > 0)
+                    && own.multiply(HUNDRED).compareTo(gross.subtract(allowance).multiply(lineMax)) > 0)
                 overrides.add(new Requirement(
                         "DISCOUNT",
                         "LINE:" + key,
                         own,
-                        "discount of " + own + " on " + description + " is above "
-                                + maxPct.stripTrailingZeros().toPlainString() + " %"));
+                        "discount of " + own + " on " + description
+                                + (lineMax.signum() == 0 && maxPct.signum() > 0
+                                        ? " (sold without a cashier discount)"
+                                        : " is above "
+                                                + lineMax.stripTrailingZeros().toPlainString() + " %")));
             if (md != null && flagged != null) md = keyed.signum() > 0 ? md.withAmount(keyed.min(allowance)) : null;
             drafts.add(new Object[] {
                 no,
