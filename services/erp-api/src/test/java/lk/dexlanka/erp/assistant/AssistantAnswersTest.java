@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -296,9 +297,19 @@ class AssistantAnswersTest extends IntegrationTestBase {
                                 .minusMonths(1)
                                 .format(java.time.format.DateTimeFormatter.ofPattern(
                                         "MMM yyyy", java.util.Locale.ENGLISH))))));
+        // V134: an owner question in Sinhala is answered in Sinhala from the templates, with no model.
         ask(admin, "අද විකුණුම් කීයද?")
                 .andExpect(jsonPath("$.scope").value("DATA"))
-                .andExpect(jsonPath("$.notice").value(containsString("Sinhala")));
+                .andExpect(jsonPath("$.language").value("si"))
+                .andExpect(jsonPath("$.summary").value(startsWith("අද")))
+                .andExpect(jsonPath("$.summary").value(containsString("Rs. 0")))
+                .andExpect(jsonPath("$.notice").doesNotExist());
+        // A question without a Sinhala template is answered in English, and the notice says so in Sinhala.
+        ask(admin, "තොග කීයද?")
+                .andExpect(jsonPath("$.scope").value("DATA"))
+                .andExpect(jsonPath("$.language").value("en"))
+                .andExpect(jsonPath("$.summary").value(containsString("You hold stock of")))
+                .andExpect(jsonPath("$.notice").value(containsString("සිංහල")));
     }
 
     private String item(TestTenant tenant, Actor admin, String name, String amount, String cost) {

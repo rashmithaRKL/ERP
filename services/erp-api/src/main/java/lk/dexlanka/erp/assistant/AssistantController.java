@@ -99,8 +99,20 @@ class AssistantController {
         this.enabled = enabled;
     }
 
-    /** {@code suggestions}: example questions this user can ask in this workspace (modules and role). */
-    record Settings(boolean enabled, boolean openRouter, boolean liveExplanations, List<String> suggestions) {}
+    /**
+     * {@code suggestions}: example questions this user can ask in this workspace (modules and role); {@code examples}
+     * (V134): tap-to-ask questions in English, Sinhala and Singlish, for the same modules and role (bakery questions
+     * only when the bake plan has recipes).
+     */
+    record Settings(
+            boolean enabled,
+            boolean openRouter,
+            boolean liveExplanations,
+            List<String> suggestions,
+            List<Examples> examples) {}
+
+    /** The tap-to-ask questions of one language: {@code language} is its BCP 47 tag, {@code label} its own name. */
+    record Examples(String language, String label, List<String> questions) {}
 
     /** One earlier exchange the chat sends back for follow-ups; the server keeps the last {@value #HISTORY}. */
     record Exchange(
@@ -138,7 +150,45 @@ class AssistantController {
             String notice,
             List<String> suggestions,
             String period,
-            String warehouse) {
+            String warehouse,
+            String language) {
+        Answer(
+                String summary,
+                String explanation,
+                String model,
+                boolean providerUnavailable,
+                Instant checkedAt,
+                List<AssistantEvidence.Fact> facts,
+                List<AssistantEvidence.Source> sources,
+                List<String> steps,
+                AssistantEvidence.Action action,
+                String contextQuestion,
+                ReportCard report,
+                String scope,
+                String notice,
+                List<String> suggestions,
+                String period,
+                String warehouse) {
+            this(
+                    summary,
+                    explanation,
+                    model,
+                    providerUnavailable,
+                    checkedAt,
+                    facts,
+                    sources,
+                    steps,
+                    action,
+                    contextQuestion,
+                    report,
+                    scope,
+                    notice,
+                    suggestions,
+                    period,
+                    warehouse,
+                    null);
+        }
+
         Answer(
                 String summary,
                 String explanation,
@@ -212,7 +262,8 @@ class AssistantController {
                     notice,
                     suggestions,
                     period,
-                    warehouse);
+                    warehouse,
+                    language);
         }
 
         Answer prefixed(String lead) {
@@ -232,7 +283,8 @@ class AssistantController {
                     notice,
                     suggestions,
                     period,
-                    warehouse);
+                    warehouse,
+                    language);
         }
 
         Answer withNotice(String value) {
@@ -254,7 +306,30 @@ class AssistantController {
                             value,
                             suggestions,
                             period,
-                            warehouse);
+                            warehouse,
+                            language);
+        }
+
+        /** V134: the BCP 47 tag of the language {@code summary} is written in ({@code en}, {@code si}, {@code si-Latn}…). */
+        Answer withLanguage(String value) {
+            return new Answer(
+                    summary,
+                    explanation,
+                    model,
+                    providerUnavailable,
+                    checkedAt,
+                    facts,
+                    sources,
+                    steps,
+                    action,
+                    contextQuestion,
+                    report,
+                    scope,
+                    notice,
+                    suggestions,
+                    period,
+                    warehouse,
+                    value);
         }
     }
 
@@ -280,7 +355,8 @@ class AssistantController {
                 enabled,
                 enabled && openRouter.configured(),
                 enabled && openRouter.canExplainLiveData(actor.tenant()),
-                enabled ? suggestions(actor, 5) : List.of());
+                enabled ? suggestions(actor, 5) : List.of(),
+                enabled ? examples(actor) : List.of());
     }
 
     @PostMapping("/ask")
@@ -292,12 +368,14 @@ class AssistantController {
         var language = AssistantLanguage.detect(raw);
         boolean live = openRouter.canExplainLiveData(actor.tenant());
         var answer = answer(actor, ask, raw, language, live);
-        if (!language.nativeScript() || answer.model() != null) return answer;
-        return answer.withNotice("I understood your question in " + language.label + " and answered in English"
-                + (live
-                        ? "."
-                        : ", because replies in " + language.label + " need the AI model, which this "
-                                + "workspace does not use."));
+        // V134: owner questions are answered in the question's language from templates; a model's wording is in it too.
+        if (answer.language() == null) answer = answer.withLanguage(answer.model() != null ? language.code : "en");
+        if (!language.nativeScript() || !"en".equals(answer.language())) return answer;
+        var phrases = AssistantPhrases.of(language);
+        return answer.withNotice(phrases.t(
+                live ? "notice.english_live" : "notice.english",
+                "language",
+                phrases.english() ? language.label : phrases.t("language.name")));
     }
 
     private Answer answer(Actor actor, Ask ask, String raw, AssistantLanguage language, boolean live) {
@@ -545,9 +623,10 @@ class AssistantController {
             AssistantIntents.Intent intent,
             AssistantLanguage language,
             boolean live) {
-        var result = data.answer(actor, intent);
+        var result = data.answer(actor, intent, language);
         String summary = result.summary();
         String model = null;
+        String written = result.language();
         if (result.figures() && live) {
             var phrased = openRouter.phrase(
                     actor.tenant(),
@@ -556,6 +635,7 @@ class AssistantController {
             if (phrased.isPresent()) {
                 summary = phrased.get().text();
                 model = phrased.get().model();
+                written = language.code;
             }
         }
         return new Answer(
@@ -574,7 +654,8 @@ class AssistantController {
                 null,
                 result.suggestions(),
                 result.period(),
-                result.warehouse());
+                result.warehouse(),
+                written);
     }
 
     private Answer evidenceAnswer(String question, AssistantEvidence.Result result, boolean live) {
@@ -747,6 +828,58 @@ class AssistantController {
         if ("ADMIN".equals(role)) out.add("How do I add a user?");
         out.add("What reports can you build?");
         return List.copyOf(out.subList(0, Math.min(limit, out.size())));
+    }
+
+    /**
+     * V134: tap-to-ask owner questions in English, Sinhala and Singlish ({@link AssistantPhrases}), for the modules of the
+     * plan and the pages the role opens; the bakery questions only when the bake plan has active recipes.
+     */
+    List<Examples> examples(Actor actor) {
+        var plan = entitlements.of(actor.tenant());
+        String role = actor.role();
+        if ("CASHIER".equals(role)) return List.of();
+        boolean prices = FieldAccess.sees(role, FieldAccess.Group.SALES_PRICE);
+        boolean bakery = plan.includes("INVENTORY")
+                && !s.list("SELECT 1 FROM bake_recipes WHERE tenant_id=? AND active LIMIT 1", actor.tenant())
+                        .isEmpty();
+        var keys = new ArrayList<String>();
+        if (plan.includes("POS") && prices && ReadAccess.allows(role, "/api/pos/reports/summary")) {
+            keys.add("example.sales_today");
+            keys.add("example.sales_yesterday");
+            keys.add("example.cash");
+            keys.add("example.top");
+        }
+        if (bakery && ReadAccess.allows(role, "/api/bakery/plan")) keys.add("example.bake");
+        if (bakery && plan.includes("POS") && List.of("ADMIN", "SALES").contains(role)) keys.add("example.cakes");
+        if (plan.includes("INVENTORY")
+                && List.of("ADMIN", "PLANNER", "WAREHOUSE").contains(role)) keys.add("example.low");
+        if (plan.includes("INVENTORY") && ReadAccess.allows(role, "/api/inventory/lots")) keys.add("example.expiring");
+        if (plan.includes("INVENTORY") && ReadAccess.allows(role, "/api/waste/report")) keys.add("example.waste");
+        if (bakery && ReadAccess.allows(role, "/api/bakery/margins")) keys.add("example.margin");
+        if (plan.includes("POS") && ReadAccess.allows(role, "/api/pos/bank-transfers")) keys.add("example.verify");
+        if (plan.includes("INVENTORY")
+                && ReadAccess.allows(role, "/api/branches/performance")
+                && s.one(
+                                        "SELECT COUNT(*) AS n FROM branches WHERE tenant_id=? AND in_company(company_id) AND active",
+                                        actor.tenant())
+                                .get("n")
+                        instanceof Number n
+                && n.longValue() > 1) keys.add("example.branches");
+        if (plan.includes("POS")
+                && prices
+                && ReadAccess.allows(role, "/api/wholesale/customers")
+                && !s.list("SELECT 1 FROM wholesale_customers WHERE tenant_id=? LIMIT 1", actor.tenant())
+                        .isEmpty()) keys.add("example.wholesale");
+        if (keys.isEmpty()) return List.of();
+        var out = new ArrayList<Examples>();
+        for (var language : List.of(AssistantLanguage.ENGLISH, AssistantLanguage.SINHALA, AssistantLanguage.SINGLISH)) {
+            var p = AssistantPhrases.of(language);
+            out.add(new Examples(
+                    p.tag(),
+                    p.t("language.label"),
+                    keys.stream().limit(10).map(p::t).toList()));
+        }
+        return List.copyOf(out);
     }
 
     @GetMapping("/reports/{id}/pdf")
