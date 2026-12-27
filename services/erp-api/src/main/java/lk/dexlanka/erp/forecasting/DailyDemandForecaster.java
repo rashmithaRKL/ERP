@@ -52,9 +52,21 @@ public final class DailyDemandForecaster {
 
     public record Settings(BigDecimal bufferPct, BigDecimal trendCapPct, BigDecimal soldOutUpliftPct) {}
 
-    /** The plan day: its multiplier, the firm orders due, the stock still sellable and the rounding multiple. */
+    /**
+     * The plan day: its multiplier, the firm orders due, the stock still sellable, the rounding multiple and what the
+     * reason says about where the orders are from (blank: nothing).
+     */
     public record Day(
-            LocalDate date, BigDecimal dayMultiplier, BigDecimal orders, BigDecimal onHand, BigDecimal roundTo) {}
+            LocalDate date,
+            BigDecimal dayMultiplier,
+            BigDecimal orders,
+            BigDecimal onHand,
+            BigDecimal roundTo,
+            String ordersNote) {
+        public Day(LocalDate date, BigDecimal dayMultiplier, BigDecimal orders, BigDecimal onHand, BigDecimal roundTo) {
+            this(date, dayMultiplier, orders, onHand, roundTo, "");
+        }
+    }
 
     public record Suggestion(
             Status status,
@@ -201,7 +213,9 @@ public final class DailyDemandForecaster {
             parts.add("day ×" + day.dayMultiplier().stripTrailingZeros().toPlainString());
         if (status == Status.AVAILABLE && buffer.signum() > 0)
             parts.add("buffer " + buffer.stripTrailingZeros().toPlainString() + "%");
-        if (day.orders().signum() > 0) parts.add("orders " + qty(day.orders()));
+        if (day.orders().signum() > 0)
+            parts.add(
+                    "orders " + qty(day.orders()) + (day.ordersNote().isBlank() ? "" : " (" + day.ordersNote() + ")"));
         if (day.onHand().signum() > 0) parts.add("on hand " + qty(day.onHand()));
         return String.join(" · ", parts) + " → bake " + qty(suggested);
     }

@@ -3010,7 +3010,8 @@ the reason in `detail`). Branches belong to the session company; a user sees the
 Elsewhere: `POST /api/pos/prices` takes `branchId` (not with `registerId`); `GET /api/pos/reports/summary` takes
 `branchId`; the offline pack and the shop server's description carry `branch {id, code, name, kind, receipt_prefix}`;
 a register's receipt prefix must start with its branch's prefix; `GET /api/bakery/plan` suggestions carry
-`other_orders [{label, quantity}]` (branch orders, wholesale and standing orders, inside `orders_quantity`); journal
+`other_orders [{label, quantity}]` (branch orders, wholesale and standing orders and, on a central's plan, the supplied
+shops' cake orders labelled "<shop> cake orders", inside `orders_quantity`; a supplied shop's plan counts no cake orders); journal
 lines read back `branch_id`, `department_id`, `cost_centre_id`. State keys `branches` (13400) and `wholesale` (13450).
 
 ## V123 offline till
