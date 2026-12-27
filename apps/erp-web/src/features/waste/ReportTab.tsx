@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { useStateData, useWorkspace } from '../../app/workspace';
 import { Empty } from '../../components';
-import { fmt, money, num } from '../../lib/format';
+import { dateIn, dateTag, fmt, money, num } from '../../lib/format';
 import { download } from '../admin/api';
 import { QueryState } from '../inventory/shared';
 import { branchChoices } from '../overview/business';
@@ -13,6 +13,7 @@ import { useLocale } from '../i18n/LocaleProvider';
 import type { Translate } from '../i18n/LocaleProvider';
 import { englishText } from '../i18n/catalog';
 import type { ShopText } from '../i18n/shop/keys';
+import type { Locale } from '../i18n/locale';
 
 const GROUPS: { value: string; label: ShopText }[] = [
   { value: 'day', label: 'Day' },
@@ -31,13 +32,31 @@ export function changeText(r: Report['headline'], t: Translate = englishText) {
     : t('down {percent}% on the {days} days before', values);
 }
 
+/** V135: a trend period in the screen's language; English keeps the server's label ("24 Dec", "Week of 22 Dec"). */
+export function periodLabel(
+  point: { period: string; label: string },
+  group: string,
+  t: Translate = englishText,
+  locale: Locale = 'en-LK',
+) {
+  if (locale === 'en-LK' || !/^\d{4}-\d{2}-\d{2}$/.test(point.period)) return point.label;
+  if (group === 'month')
+    return new Date(`${point.period}T12:00:00Z`).toLocaleDateString(dateTag(locale), {
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  const day = dateIn(point.period, locale);
+  return group === 'week' ? t('Week of {date}', { date: day }) : day;
+}
+
 /**
  * The Report tab of `/waste`: the money lost to waste between two dates by day, week or month, the waste share of what
  * was made (wasted ÷ (sold + wasted)), the reasons, the top products and the markdowns given at the till instead; the
  * wasted lines as a CSV.
  */
 export function ReportTab() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const reasonLabel = (x: { reason: string; label: string }) =>
     REASONS[x.reason] ? t(REASONS[x.reason]) : x.label;
   const { notify } = useWorkspace();
@@ -154,7 +173,7 @@ export function ReportTab() {
                   <ul className="waste-trend" aria-label={t('Waste by period')}>
                     {r.trend.map((point) => (
                       <li key={point.period}>
-                        <span>{point.label}</span>
+                        <span>{periodLabel(point, r.group, t, locale)}</span>
                         <span className="waste-bar" aria-hidden="true">
                           <i style={{ width: `${(num(point.waste_value) / peak) * 100}%` }} />
                         </span>

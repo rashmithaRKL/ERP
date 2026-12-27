@@ -146,4 +146,5 @@ export const siWaste = {
   '{stock} {unit} on the shelf, about {expected} usually sell after now':
     'රාක්කයේ {stock} {unit}, මෙතැන් සිට සාමාන්‍යයෙන් {expected} පමණ විකිණේ',
   '{wasted} wasted, {sold} sold': '{wasted} නාස්ති, {sold} විකුණුවා',
+  'Week of {date}': '{date} සතිය',
 };

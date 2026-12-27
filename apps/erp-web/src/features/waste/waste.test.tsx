@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { User, WasteSummary } from '../../lib/api';
 import { expiryCard } from '../overview/business';
 import { WASTE, defaultChoice, leftoverLines } from './api';
@@ -10,6 +10,7 @@ import { ExpiringTab, daysLeft } from './ExpiringTab';
 import { LeftoversTab } from './LeftoversTab';
 import { ruleWindow } from './MarkdownsTab';
 import { ReportTab, changeText } from './ReportTab';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
 const workspace = vi.hoisted(() => ({ role: 'SALES' }));
 vi.mock('../../app/workspace', () => ({
@@ -68,6 +69,102 @@ function render(node: ReactNode, seed: (client: QueryClient) => void) {
   return renderToStaticMarkup(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
+const leftovers: Leftovers = {
+  date: '2026-12-25',
+  today: '2026-12-25',
+  warehouse_id: 'w-shop',
+  warehouse_name: 'Shop',
+  lines: [lot({ days_over: 1 }), cake],
+  lots: 2,
+  units: '14',
+  value: '950.00',
+  records: [],
+};
+
+const expiry: Expiry = {
+  default_days: 7,
+  categories: [{ category_id: 'c-dairy', name: 'Dairy', days: 2 }],
+  items: [
+    {
+      lot_id: 'l1',
+      lot_number: 'RCV-1',
+      item_id: 'cream',
+      sku: 'RM-CREAM',
+      name: 'Fresh cream',
+      uom: 'l',
+      category: 'Dairy',
+      warehouse_name: 'Raw store',
+      expiry_date: '2026-12-26',
+      quantity: '1',
+      reserved: '0',
+      value: '2200.00',
+      alert_days: 2,
+      days_left: 1,
+    },
+  ],
+  totals: {
+    lots: 1,
+    value: '2200.00',
+    week_lots: 1,
+    week_value: '2200.00',
+    expired_lots: 0,
+    expired_value: '0',
+  },
+  alerts: { open: 1, last_raised: null },
+};
+
+const report: Report = {
+  from: '2026-11-28',
+  to: '2026-12-25',
+  group: 'day',
+  headline: {
+    money_lost: '400.00',
+    waste_quantity: '10',
+    sold_quantity: '72',
+    waste_pct: '12.2',
+    previous_money_lost: '320.00',
+    change_pct: '25.0',
+    markdown_amount: '72.00',
+    markdown_quantity: '3',
+    days: 28,
+  },
+  trend: [
+    {
+      period: '2026-12-24',
+      label: '24 Dec',
+      waste_quantity: '10',
+      waste_value: '400.00',
+      sold_quantity: '72',
+      waste_pct: '12.2',
+    },
+  ],
+  reasons: [
+    {
+      reason: 'EXPIRED',
+      label: 'Expired / end of day',
+      quantity: '10',
+      value: '400.00',
+      value_pct: '100',
+    },
+  ],
+  products: [
+    {
+      item_id: 'bun',
+      sku: 'PS-FISHBUN',
+      name: 'Fish bun',
+      uom: 'pcs',
+      waste_quantity: '10',
+      waste_value: '400.00',
+      sold_quantity: '72',
+      waste_pct: '12.2',
+      markdown_quantity: '3',
+      markdown_amount: '72.00',
+      reasons: { EXPIRED: '10' },
+    },
+  ],
+  top: [],
+};
+
 describe('the leftovers command', () => {
   it('marks down what has a day-old rule and wastes the rest by default', () => {
     expect(defaultChoice(lot({}))).toEqual({ action: 'WASTE', reason: 'EXPIRED', waste: '' });
@@ -102,18 +199,6 @@ describe('the leftovers command', () => {
 });
 
 describe('the waste page', () => {
-  const leftovers: Leftovers = {
-    date: '2026-12-25',
-    today: '2026-12-25',
-    warehouse_id: 'w-shop',
-    warehouse_name: 'Shop',
-    lines: [lot({ days_over: 1 }), cake],
-    lots: 2,
-    units: '14',
-    value: '950.00',
-    records: [],
-  };
-
   it("lists today's leftovers with the markdown each one may take", () => {
     workspace.role = 'SALES';
     const html = render(<LeftoversTab today="2026-12-25" />, (c) =>
@@ -136,37 +221,6 @@ describe('the waste page', () => {
   });
 
   it('shows what expires this week, soonest first', () => {
-    const expiry: Expiry = {
-      default_days: 7,
-      categories: [{ category_id: 'c-dairy', name: 'Dairy', days: 2 }],
-      items: [
-        {
-          lot_id: 'l1',
-          lot_number: 'RCV-1',
-          item_id: 'cream',
-          sku: 'RM-CREAM',
-          name: 'Fresh cream',
-          uom: 'l',
-          category: 'Dairy',
-          warehouse_name: 'Raw store',
-          expiry_date: '2026-12-26',
-          quantity: '1',
-          reserved: '0',
-          value: '2200.00',
-          alert_days: 2,
-          days_left: 1,
-        },
-      ],
-      totals: {
-        lots: 1,
-        value: '2200.00',
-        week_lots: 1,
-        week_value: '2200.00',
-        expired_lots: 0,
-        expired_value: '0',
-      },
-      alerts: { open: 1, last_raised: null },
-    };
     const html = render(<ExpiringTab />, (c) => c.setQueryData([WASTE, 'expiry'], expiry));
     expect(html).toContain('Rs. 2,200');
     expect(html).toContain('1 day left');
@@ -175,57 +229,6 @@ describe('the waste page', () => {
   });
 
   it('reports the money lost, the reasons and the products', () => {
-    const report: Report = {
-      from: '2026-11-28',
-      to: '2026-12-25',
-      group: 'day',
-      headline: {
-        money_lost: '400.00',
-        waste_quantity: '10',
-        sold_quantity: '72',
-        waste_pct: '12.2',
-        previous_money_lost: '320.00',
-        change_pct: '25.0',
-        markdown_amount: '72.00',
-        markdown_quantity: '3',
-        days: 28,
-      },
-      trend: [
-        {
-          period: '2026-12-24',
-          label: '24 Dec',
-          waste_quantity: '10',
-          waste_value: '400.00',
-          sold_quantity: '72',
-          waste_pct: '12.2',
-        },
-      ],
-      reasons: [
-        {
-          reason: 'EXPIRED',
-          label: 'Expired / end of day',
-          quantity: '10',
-          value: '400.00',
-          value_pct: '100',
-        },
-      ],
-      products: [
-        {
-          item_id: 'bun',
-          sku: 'PS-FISHBUN',
-          name: 'Fish bun',
-          uom: 'pcs',
-          waste_quantity: '10',
-          waste_value: '400.00',
-          sold_quantity: '72',
-          waste_pct: '12.2',
-          markdown_quantity: '3',
-          markdown_amount: '72.00',
-          reasons: { EXPIRED: '10' },
-        },
-      ],
-      top: [],
-    };
     const html = render(<ReportTab />, (c) => c.setQueryData([WASTE, 'report', '', '', 'day'], report));
     expect(html).toContain('Rs. 400');
     expect(html).toContain('up 25% on the 28 days before');
@@ -305,4 +308,33 @@ describe('the overview expiry card', () => {
     expect(expiryCard(waste(0, 0), user('ADMIN'))).toBeNull();
     expect(expiryCard(null, user('ADMIN'))).toBeNull();
   });
+});
+
+describe('waste and expiry in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  it.each(SHOP_LOCALES)(
+    '%s: the leftovers, expiring and report tabs have no English left',
+    async (locale) => {
+      workspace.role = 'SALES';
+      await expectTranslated(
+        locale,
+        <LeftoversTab today="2026-12-25" />,
+        (node) => render(node, (c) => c.setQueryData([WASTE, 'leftovers', '2026-12-25'], leftovers)),
+        leftovers,
+      );
+      await expectTranslated(
+        locale,
+        <ExpiringTab />,
+        (node) => render(node, (c) => c.setQueryData([WASTE, 'expiry'], expiry)),
+        expiry,
+      );
+      await expectTranslated(
+        locale,
+        <ReportTab />,
+        (node) => render(node, (c) => c.setQueryData([WASTE, 'report', '', '', 'day'], report)),
+        report,
+      );
+    },
+  );
 });

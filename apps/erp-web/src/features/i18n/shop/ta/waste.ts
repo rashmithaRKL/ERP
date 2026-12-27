@@ -148,4 +148,5 @@ export const taWaste = {
   '{stock} {unit} on the shelf, about {expected} usually sell after now':
     'அலமாரியில் {stock} {unit}, இனி வழக்கமாக சுமார் {expected} விற்கும்',
   '{wasted} wasted, {sold} sold': '{wasted} வீண், {sold} விற்பனை',
+  'Week of {date}': '{date} வாரம்',
 } satisfies Record<keyof typeof siWaste, string>;
