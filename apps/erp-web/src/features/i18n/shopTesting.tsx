@@ -38,7 +38,8 @@ const decode = (s: string) =>
 
 /** Every word of every string in the test's data (product, customer and branch names stay as entered). */
 function dataWords(data: unknown, out = new Set<string>()): Set<string> {
-  if (typeof data === 'string') for (const w of data.match(/[A-Za-z]+/g) ?? []) out.add(w.toLowerCase());
+  if (typeof data === 'string')
+    for (const w of data.match(/[A-Z]?[a-z]+|[A-Za-z]+/g) ?? []) out.add(w.toLowerCase());
   else if (Array.isArray(data)) data.forEach((d) => dataWords(d, out));
   else if (data && typeof data === 'object') Object.values(data).forEach((d) => dataWords(d, out));
   return out;

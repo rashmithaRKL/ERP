@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalogs, translate } from './catalog';
-import { formatLocaleDate, formatLocaleNumber, localeStorageKey, persistLocale, readLocale } from './locale';
+import { dateIn, dateTag } from '../../lib/format';
+import {
+  formatLocaleDate,
+  formatLocaleDateTime,
+  formatLocaleNumber,
+  localeLanguage,
+  localeStorageKey,
+  persistLocale,
+  readLocale,
+} from './locale';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -16,6 +25,8 @@ describe('browser locale preference', () => {
     persistLocale('si-LK');
     expect(stored.get(localeStorageKey)).toBe('si-LK');
     expect(readLocale()).toBe('si-LK');
+    persistLocale('ta-LK');
+    expect(readLocale()).toBe('ta-LK');
     stored.set(localeStorageKey, 'unsupported');
     expect(readLocale()).toBe('en-LK');
   });
@@ -65,6 +76,32 @@ describe('locale-aware display', () => {
     expect(formatLocaleDate('en-LK', undefined)).toBe('—');
     expect(formatLocaleDate('en-LK', '2026-02-29')).toBe('—');
     expect(formatLocaleDate('en-LK', '2026-12-01T00:00')).toBe('—');
+  });
+
+  it('writes a date and time in Sinhala and Tamil on the Colombo clock, whatever the browser zone', () => {
+    for (const locale of ['si-LK', 'ta-LK'] as const) {
+      const evening = formatLocaleDateTime(locale, '2026-12-26T18:29:00Z');
+      expect(evening).toMatch(/23[.:]59/); // Sinhala writes the time with a dot
+      expect(evening).toContain('26');
+      expect(formatLocaleDateTime(locale, '2026-12-26T18:30:00Z')).toMatch(/00[.:]00/);
+      expect(formatLocaleDateTime(locale, '2026-12-26T18:30:00Z')).toContain('27');
+      expect(evening).not.toBe(formatLocaleDateTime('en-LK', '2026-12-26T18:29:00Z'));
+      expect(formatLocaleDateTime(locale, '2026-12-26 18:29')).toBe('—');
+    }
+    expect(formatLocaleDate('ta-LK', '2026-12-01')).not.toBe(formatLocaleDate('en-LK', '2026-12-01'));
+  });
+
+  it('names months in the screen language and keeps day-first English elsewhere', () => {
+    expect(dateTag('si-LK')).toBe('si-LK');
+    expect(dateTag('ta-LK')).toBe('ta-LK');
+    expect(dateTag('en-LK')).toBe('en-GB');
+    expect(dateTag()).toBe('en-GB');
+    expect(dateIn('2026-12-26')).toBe('26 Dec');
+    expect(dateIn('2026-12-26', 'si-LK')).not.toBe('26 Dec');
+    expect(dateIn('2026-12-26', 'ta-LK')).not.toBe(dateIn('2026-12-26', 'si-LK'));
+    expect(dateIn('', 'si-LK')).toBe('—');
+    expect(localeLanguage('ta-LK')).toBe('ta');
+    expect(localeLanguage('en-LK')).toBe('en');
   });
 
   it('formats display quantities with the requested precision', () => {
