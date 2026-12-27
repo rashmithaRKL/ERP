@@ -231,9 +231,13 @@ export function logQuery(filters: LogFilters, limit = 50): Record<string, string
 export const filtered = (filters: LogFilters) => Object.values(filters).some((value) => value.trim() !== '');
 
 /** Where a message came from: "Order CK-000123", "Receipt R-1", "Test". */
-export function sourceLabel(type: Value | undefined, ref: Value | undefined): string {
+export function sourceLabel(
+  type: Value | undefined,
+  ref: Value | undefined,
+  t: Translate = englishText,
+): string {
   const reference = text(ref);
-  const kind: Record<string, string> = {
+  const kind: Record<string, ShopText> = {
     POS_PICKUP: 'Order',
     POS_SALE: 'Receipt',
     POS_COD_DELIVERY: 'Delivery',
@@ -242,6 +246,6 @@ export function sourceLabel(type: Value | undefined, ref: Value | undefined): st
     TEST: 'Test',
     ACCOUNT: 'Account',
   };
-  const label = kind[text(type)] ?? '';
+  const label = kind[text(type)] ? t(kind[text(type)]) : '';
   return [label, reference].filter(Boolean).join(' ') || '—';
 }

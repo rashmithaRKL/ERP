@@ -21,12 +21,14 @@ import {
   STATUSES,
   statusTone,
 } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /**
  * Every message the workspace queued, newest first (`GET /admin/notifications/messages`): masked recipient, status and
  * reason, never the text or full address once a message is finished.
  */
 export function DeliveryLog({ events }: { events: NotificationEvent[] }) {
+  const { known, locale, t } = useLocale();
   const [filters, setFilters] = useState<LogFilters>(NO_FILTERS);
   const q = useDebounced(filters.q);
   const { query, rows } = useAdminPaged(
@@ -36,48 +38,52 @@ export function DeliveryLog({ events }: { events: NotificationEvent[] }) {
   );
   return (
     <Panel
-      title="Delivery log"
-      subtitle="Addresses are masked; the message text is removed once a message is sent or has failed."
+      title={t('Delivery log')}
+      subtitle={t('Addresses are masked; the message text is removed once a message is sent or has failed.')}
     >
       <LogFilterBar filters={filters} events={events} onChange={setFilters} />
       <QueryState pending={query.isPending} error={query.error} retry={() => query.refetch()}>
         <Table
           rows={rows}
           compact
-          label="Delivery log"
+          label={t('Delivery log')}
           pageSize={Math.max(rows.length, 1)}
           columns={[
-            { label: 'Queued', render: (r) => dateTime(r.created_at) },
+            { label: t('Queued'), render: (r) => dateTime(r.created_at, locale) },
             {
-              label: 'Message',
+              label: t('Message'),
               render: (r) => (
                 <div className="cell-stack">
-                  <strong>{text(r.event_label)}</strong>
-                  <span>{sourceLabel(r.source_type, r.source_ref)}</span>
+                  <strong>{known(text(r.event_label)) ?? text(r.event_label)}</strong>
+                  <span>{sourceLabel(r.source_type, r.source_ref, t)}</span>
                 </div>
               ),
             },
-            { label: 'Channel', render: (r) => channelLabel(r.channel) },
-            { label: 'To', render: (r) => <span className="adm-mono">{text(r.recipient_masked)}</span> },
+            { label: t('Channel'), render: (r) => channelLabel(r.channel, t) },
             {
-              label: 'Status',
+              label: t('Recipient'),
+              render: (r) => <span className="adm-mono">{text(r.recipient_masked)}</span>,
+            },
+            {
+              label: t('Status'),
               render: (r) => {
-                const s = statusTone(r.status);
+                const s = statusTone(r.status, t);
                 return (
                   <div className="cell-stack">
                     <Tone tone={s.tone}>{s.label}</Tone>
                     {r.status_reason ? (
-                      <span title={text(r.last_error)}>{reasonLabel(r.status_reason)}</span>
+                      <span title={text(r.last_error)}>{reasonLabel(r.status_reason, t)}</span>
                     ) : null}
                   </div>
                 );
               },
             },
             {
-              label: 'Attempts',
-              render: (r) => `${text(r.attempts)} of ${text(r.max_attempts)}`,
+              label: t('Attempts'),
+              render: (r) =>
+                t('{count} of {total}', { count: text(r.attempts), total: text(r.max_attempts) }),
             },
-            { label: 'Sent', render: (r) => dateTime(r.sent_at) },
+            { label: t('Sent'), render: (r) => dateTime(r.sent_at, locale) },
           ]}
         />
         <LoadMore query={query} count={rows.length} />
@@ -95,37 +101,50 @@ export function LogFilterBar({
   events: NotificationEvent[];
   onChange: (filters: LogFilters) => void;
 }) {
+  const { known, t } = useLocale();
   const set = (name: keyof LogFilters) => (value: string) => onChange({ ...filters, [name]: value });
   return (
     <div className="adm-toolbar">
       <div className="adm-filters">
-        <SearchBox value={filters.q} onChange={set('q')} placeholder="Search number or order…" />
-        <select aria-label="Status" value={filters.status} onChange={(e) => set('status')(e.target.value)}>
-          <option value="">Any status</option>
+        <SearchBox value={filters.q} onChange={set('q')} placeholder={t('Search number or order…')} />
+        <select
+          aria-label={t('Status')}
+          value={filters.status}
+          onChange={(e) => set('status')(e.target.value)}
+        >
+          <option value="">{t('Any status')}</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
-              {statusTone(s).label}
+              {statusTone(s, t).label}
             </option>
           ))}
         </select>
-        <select aria-label="Channel" value={filters.channel} onChange={(e) => set('channel')(e.target.value)}>
-          <option value="">Any channel</option>
+        <select
+          aria-label={t('Channel')}
+          value={filters.channel}
+          onChange={(e) => set('channel')(e.target.value)}
+        >
+          <option value="">{t('Any channel')}</option>
           {Object.entries(CHANNEL_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
-        <select aria-label="Message" value={filters.event} onChange={(e) => set('event')(e.target.value)}>
-          <option value="">Any message</option>
+        <select
+          aria-label={t('Message')}
+          value={filters.event}
+          onChange={(e) => set('event')(e.target.value)}
+        >
+          <option value="">{t('Any message')}</option>
           {events.map((e) => (
             <option key={e.key} value={e.key}>
-              {e.label}
+              {known(e.label) ?? e.label}
             </option>
           ))}
         </select>
         <label className="adm-date">
-          From
+          {t('From')}
           <input
             type="date"
             value={filters.from}
@@ -134,7 +153,7 @@ export function LogFilterBar({
           />
         </label>
         <label className="adm-date">
-          To
+          {t('To')}
           <input
             type="date"
             value={filters.to}
@@ -145,7 +164,7 @@ export function LogFilterBar({
         {filtered(filters) && (
           <button className="text-button" onClick={() => onChange(NO_FILTERS)}>
             <X size={13} />
-            Clear filters
+            {t('Clear filters')}
           </button>
         )}
       </div>
@@ -155,6 +174,7 @@ export function LogFilterBar({
 
 /** Demo and development only: what the development provider "delivered", in full, as the customer would read it. */
 export function TestInbox() {
+  const { t } = useLocale();
   const [channel, setChannel] = useState('');
   const { query, rows } = useAdminPaged('notification-inbox', '/admin/notifications/inbox', {
     channel,
@@ -162,14 +182,16 @@ export function TestInbox() {
   });
   return (
     <Panel
-      title="Test inbox"
-      subtitle="Messages the development provider received instead of a real SMS, WhatsApp or e-mail service. Not available on a live server."
+      title={t('Test inbox')}
+      subtitle={t(
+        'Messages the development provider received instead of a real SMS, WhatsApp or e-mail service. Not available on a live server.',
+      )}
       action={
-        <select aria-label="Channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
-          <option value="">All channels</option>
+        <select aria-label={t('Channel')} value={channel} onChange={(e) => setChannel(e.target.value)}>
+          <option value="">{t('All channels')}</option>
           {Object.entries(CHANNEL_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -177,7 +199,7 @@ export function TestInbox() {
     >
       <QueryState pending={query.isPending} error={query.error} retry={() => query.refetch()}>
         {rows.length === 0 ? (
-          <p className="adm-state">Nothing received yet. Send a test message from Setup.</p>
+          <p className="adm-state">{t('Nothing received yet. Send a test message from Setup.')}</p>
         ) : (
           <ul className="notify-inbox">
             {rows.map((r) => (
@@ -192,17 +214,20 @@ export function TestInbox() {
 }
 
 export function InboxMessage({ message }: { message: Row }) {
+  const { known, locale, t } = useLocale();
   return (
     <li>
       <div className="notify-inbox-head">
-        <Tone tone="blue">{channelLabel(message.channel)}</Tone>
-        <strong>{text(message.event_label)}</strong>
-        <span className="adm-muted">{dateTime(message.created_at)}</span>
+        <Tone tone="blue">{channelLabel(message.channel, t)}</Tone>
+        <strong>{known(text(message.event_label)) ?? text(message.event_label)}</strong>
+        <span className="adm-muted">{dateTime(message.created_at, locale)}</span>
       </div>
       <span className="adm-muted">
-        To <span className="adm-mono">{text(message.recipient)}</span>
-        {message.sender ? ` · from ${text(message.sender)}` : ''}
-        {message.whatsapp_template ? ` · template ${text(message.whatsapp_template)}` : ''}
+        {t('Recipient')}: <span className="adm-mono">{text(message.recipient)}</span>
+        {message.sender ? ` · ${t('from {sender}', { sender: text(message.sender) })}` : ''}
+        {message.whatsapp_template
+          ? ` · ${t('template {name}', { name: text(message.whatsapp_template) })}`
+          : ''}
       </span>
       {message.subject ? <strong className="notify-inbox-subject">{text(message.subject)}</strong> : null}
       <p className={message.channel === 'EMAIL' ? 'notify-mail-body' : 'notify-bubble'}>
@@ -214,6 +239,7 @@ export function InboxMessage({ message }: { message: Row }) {
 
 /** Addresses that receive no customer messages; the owner and account e-mails are not affected. */
 export function OptOuts() {
+  const { locale, t } = useLocale();
   const { notify } = useWorkspace();
   const invalidate = useInvalidateAdmin();
   const { query, rows } = useAdminPaged('notification-opt-outs', '/admin/notifications/opt-outs', {
@@ -238,7 +264,7 @@ export function OptOuts() {
       setKey(newRequestKey());
       setAddress('');
       setReason('');
-      notify('Messages stopped for that address.');
+      notify(t('Messages stopped for that address.'));
       await invalidate();
     } catch (err) {
       setError((err as Error).message);
@@ -256,7 +282,7 @@ export function OptOuts() {
         {},
         newRequestKey(),
       );
-      notify(`Messages allowed again for ${text(row.address_masked)}.`);
+      notify(t('Messages allowed again for {address}.', { address: text(row.address_masked) }));
       await invalidate();
     } catch (err) {
       setError((err as Error).message);
@@ -267,23 +293,25 @@ export function OptOuts() {
 
   return (
     <Panel
-      title="Opt-outs"
-      subtitle="Customers who asked not to receive messages. Only a masked form of the number or e-mail is shown."
+      title={t('Opt-outs')}
+      subtitle={t(
+        'Customers who asked not to receive messages. Only a masked form of the number or e-mail is shown.',
+      )}
     >
       <form className="notify-form notify-try" onSubmit={add}>
         <label className="field">
-          <span>Mobile number or e-mail</span>
+          <span>{t('Mobile number or e-mail')}</span>
           <input value={address} required maxLength={200} onChange={(e) => setAddress(e.target.value)} />
         </label>
         <label className="field">
           <span>
-            Reason <small>Optional</small>
+            {t('Reason')} <small>{t('Optional')}</small>
           </span>
           <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
         </label>
         <button className="button secondary small" disabled={!!busy || !address.trim()}>
           {busy === 'add' ? <LoaderCircle className="spin" size={13} /> : <Plus size={13} />}
-          Stop messages
+          {t('Stop messages')}
         </button>
       </form>
       {error && (
@@ -295,17 +323,20 @@ export function OptOuts() {
         <Table
           rows={rows}
           compact
-          label="Opt-outs"
+          label={t('Opt-outs')}
           pageSize={Math.max(rows.length, 1)}
           columns={[
-            { label: 'Address', render: (r) => <span className="adm-mono">{text(r.address_masked)}</span> },
-            { label: 'Customer', render: (r) => text(r.partner_name) || '—' },
-            { label: 'Reason', render: (r) => text(r.reason) || '—' },
             {
-              label: 'Since',
+              label: t('Address'),
+              render: (r) => <span className="adm-mono">{text(r.address_masked)}</span>,
+            },
+            { label: t('Customer'), render: (r) => text(r.partner_name) || '—' },
+            { label: t('Reason'), render: (r) => text(r.reason) || '—' },
+            {
+              label: t('Since'),
               render: (r) => (
                 <div className="cell-stack">
-                  <span>{dateTime(r.created_at)}</span>
+                  <span>{dateTime(r.created_at, locale)}</span>
                   {r.created_by_name ? <span>{text(r.created_by_name)}</span> : null}
                 </div>
               ),
@@ -316,11 +347,11 @@ export function OptOuts() {
                 <button
                   className="button small secondary"
                   disabled={!!busy}
-                  aria-label={`Allow messages again for ${text(r.address_masked)}`}
+                  aria-label={t('Allow messages again for {address}', { address: text(r.address_masked) })}
                   onClick={() => void remove(r)}
                 >
                   {busy === r.id && <LoaderCircle className="spin" size={13} />}
-                  Allow again
+                  {t('Allow again')}
                 </button>
               ),
             },
