@@ -41,4 +41,7 @@ export const taCommon = {
   'Showing {from}–{to} of {count}': '{count} இல் {from}–{to} காட்டப்படுகிறது',
   'Previous page': 'முந்தைய பக்கம்',
   'Next page': 'அடுத்த பக்கம்',
+  'Load more': 'மேலும் காட்டு',
+  '{count} loaded': '{count} காட்டப்பட்டுள்ளன',
+  '{count} loaded · end of list': '{count} காட்டப்பட்டுள்ளன · பட்டியலின் முடிவு',
 } satisfies Record<keyof typeof siCommon, string>;

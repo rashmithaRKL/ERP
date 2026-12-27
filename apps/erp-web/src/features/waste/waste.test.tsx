@@ -8,7 +8,8 @@ import { WASTE, defaultChoice, leftoverLines } from './api';
 import type { Expiry, LeftoverLot, Leftovers, Report } from './api';
 import { ExpiringTab, daysLeft } from './ExpiringTab';
 import { LeftoversTab } from './LeftoversTab';
-import { ruleWindow } from './MarkdownsTab';
+import { MarkdownsTab, ruleWindow } from './MarkdownsTab';
+import { SettingsTab } from './SettingsTab';
 import { ReportTab, changeText } from './ReportTab';
 import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
@@ -337,4 +338,100 @@ describe('waste and expiry in Sinhala and Tamil', () => {
       );
     },
   );
+
+  const rules = {
+    items: [
+      {
+        id: 'm1',
+        name: 'Evening buns',
+        kind: 'EVENING' as const,
+        item_id: 'bun',
+        sku: 'PS-BUN',
+        item_name: 'Tea bun',
+        category_id: null,
+        category_name: null,
+        percent: '30',
+        starts_at: '18:00',
+        ends_at: null,
+        extra_days: null,
+        active: true,
+        version: 1,
+        updated_at: '2026-12-24T10:00:00Z',
+        updated_by_name: 'Owner',
+      },
+      {
+        id: 'm2',
+        name: 'Day-old cakes',
+        kind: 'DAY_OLD' as const,
+        item_id: null,
+        sku: null,
+        item_name: null,
+        category_id: 'c',
+        category_name: 'Cakes',
+        percent: '50',
+        starts_at: null,
+        ends_at: null,
+        extra_days: 1,
+        active: false,
+        version: 1,
+        updated_at: '2026-12-24T10:00:00Z',
+        updated_by_name: null,
+      },
+    ],
+    given: { lines: 12, amount: '1840', units: 40 },
+  };
+  const hints = {
+    from: '17:00',
+    active: true,
+    items: [
+      {
+        item_id: 'bun',
+        sku: 'PS-BUN',
+        name: 'Tea bun',
+        uom: 'pcs',
+        stock: '30',
+        expected: '12',
+        surplus: '18',
+        rule: 'Evening buns',
+        rule_active: true,
+      },
+    ],
+  };
+  const settings = {
+    warehouse_id: null,
+    expiry_days: 3,
+    heavy_waste_pct: '20',
+    suggest_at: '17:00',
+    suggest_margin_pct: '10',
+    updated_at: '2026-12-20T10:00:00Z',
+    shop_warehouse_id: null,
+    categories: [{ category_id: 'c', name: 'Cakes', days: 2 }],
+  };
+
+  it.each(SHOP_LOCALES)('%s: the markdowns and the settings have no English left', async (locale) => {
+    workspace.role = 'ADMIN';
+    const markdowns = await expectTranslated(
+      locale,
+      <MarkdownsTab />,
+      (node) =>
+        render(node, (c) => {
+          c.setQueryData([WASTE, 'markdowns'], rules);
+          c.setQueryData([WASTE, 'hints'], hints);
+        }),
+      [rules, hints],
+    );
+    expect(markdowns).toContain('Evening buns');
+    expect(markdowns).toContain('Day-old cakes');
+    await expectTranslated(
+      locale,
+      <SettingsTab />,
+      (node) =>
+        render(node, (c) => {
+          c.setQueryData([WASTE, 'settings'], settings);
+          c.setQueryData(['item-categories'], { items: [{ id: 'c', name: 'Cakes' }] });
+        }),
+      settings,
+    );
+    workspace.role = 'SALES';
+  });
 });

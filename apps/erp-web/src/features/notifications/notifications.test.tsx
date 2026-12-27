@@ -20,7 +20,7 @@ import {
   sourceLabel,
   statusTone,
 } from './api';
-import { InboxMessage, LogFilterBar } from './DeliveryLog';
+import { DeliveryLog, InboxMessage, LogFilterBar, OptOuts, TestInbox } from './DeliveryLog';
 import { NotificationsTab } from './NotificationsTab';
 import { TemplatePreview } from './TemplateEditor';
 import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
@@ -379,6 +379,67 @@ describe('notification settings in Sinhala and Tamil', () => {
         <SendReceiptForm channels={['SMS', 'WHATSAPP']} onSend={noop} />,
         renderToStaticMarkup,
       );
+    },
+  );
+
+  it.each(SHOP_LOCALES)(
+    '%s: the delivery log, the test inbox and opt-outs have no English left',
+    async (locale) => {
+      const page = (items: unknown[]) => ({ pages: [{ items, next: '' }], pageParams: [''] });
+      const log = [
+        {
+          id: 'm1',
+          created_at: '2026-12-24T10:00:00Z',
+          sent_at: '2026-12-24T10:00:05Z',
+          event_label: 'Cake ready for pickup',
+          source_type: 'POS_PICKUP',
+          source_ref: 'CK-000123',
+          channel: 'SMS',
+          recipient_masked: '+9477•••567',
+          status: 'SKIPPED',
+          status_reason: 'OPTED_OUT',
+          attempts: 1,
+          max_attempts: 5,
+          last_error: null,
+        },
+        {
+          id: 'm2',
+          created_at: '2026-12-24T09:00:00Z',
+          sent_at: null,
+          event_label: 'Daily summary',
+          source_type: 'DAILY_SUMMARY',
+          source_ref: null,
+          channel: 'EMAIL',
+          recipient_masked: 'o•••@choiceofcollection.demo',
+          status: 'FAILED',
+          status_reason: 'HTTP_503',
+          attempts: 5,
+          max_attempts: 5,
+          last_error: null,
+        },
+      ];
+      const optOuts = [
+        {
+          id: 'o1',
+          address_masked: '+9477•••111',
+          partner_name: 'Nadeesha Silva',
+          reason: null,
+          created_at: '2026-12-20T10:00:00Z',
+          created_by_name: 'Owner',
+        },
+      ];
+      const lists = (node: ReactNode) =>
+        render(node, [
+          [['admin', 'notification-messages', logQuery({ ...NO_FILTERS, q: '' })], page(log)],
+          [['admin', 'notification-inbox', { channel: '', limit: 20 }], page([message])],
+          [['admin', 'notification-opt-outs', { limit: 50 }], page(optOuts)],
+        ]);
+      const data = [log, overview, message, optOuts];
+      expect(await expectTranslated(locale, <DeliveryLog events={overview.events} />, lists, data)).toContain(
+        'CK-000123',
+      );
+      expect(await expectTranslated(locale, <TestInbox />, lists, data)).toContain('+94771234567');
+      expect(await expectTranslated(locale, <OptOuts />, lists, data)).toContain('+9477•••111');
     },
   );
 });

@@ -38,4 +38,7 @@ export const siCommon = {
   'Showing {from}–{to} of {count}': '{count}න් {from}–{to} පෙන්වයි',
   'Previous page': 'පෙර පිටුව',
   'Next page': 'ඊළඟ පිටුව',
+  'Load more': 'තවත් පෙන්වන්න',
+  '{count} loaded': '{count} ක් පෙන්වා ඇත',
+  '{count} loaded · end of list': '{count} ක් පෙන්වා ඇත · ලැයිස්තුවේ අවසානය',
 };
