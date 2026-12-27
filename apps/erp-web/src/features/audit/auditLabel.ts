@@ -591,6 +591,12 @@ const LABELS: Record<string, string> = {
   MARKDOWN_RULE_SAVED: 'Markdown rule saved',
   WASTE_SETTINGS_SAVED: 'Waste and expiry settings saved',
   STOCK_EXPIRING: 'Stock expiring soon',
+  WASTE_EXPIRY_ALERTS_ADDED: 'Category expiry alerts added',
+  // V133 shop start packs.
+  SHOP_PROFILE_SET: 'Shop type chosen',
+  SHOP_FEATURES_UPDATED: 'Shop pages and overview cards changed',
+  START_PACK_SAMPLES_REMOVED: 'Sample products removed',
+  ITEM_SALE_CONTROLS_SET: 'Prescription and discount rules set on a product',
   // V131 online cake orders.
   CAKE_PORTAL_SETTINGS_SAVED: 'Online cake page settings saved',
   CAKE_PORTAL_LINK_ROTATED: 'Online cake page link replaced',

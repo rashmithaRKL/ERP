@@ -126,6 +126,9 @@ export type State = {
   /** V83 BOM and routing drafts created by an industry starter package and still waiting for review (ADMIN and
    * PLANNER); Administration → Industry packages reads `GET /admin/industry-packages/**`. */
   industry_packages?: IndustryPackagesSummary;
+  /** V133 (ADMIN): `firstRun` for a new, empty workspace (the overview offers *Choose your shop type*), the shop type
+   * chosen and the active sample products a start pack added. Settings → Shop type reads `GET /admin/start-pack`. */
+  start_pack?: StartPackSummary;
   /**
    * EP-1e: for every capped list section received (partners, items, boms, bomLines, orders, sales, salesLines,
    * purchases, lots, inspections), whether the server cut it at its cap (250 rows; bomLines 1,000). Pickers search
@@ -233,6 +236,22 @@ export type WasteSummary = {
   alerts_open: number;
 };
 /** `industry_packages` state key (V83): starter-package drafts not yet approved, with up to five examples. */
+export type StartPackSummary = {
+  firstRun: boolean;
+  shop: { type: string; package: string; name: string } | null;
+  samples: number;
+};
+
+/** V133 `/auth/me` `shop`: the shop start pack's pages and overview cards (null before a shop type is chosen). */
+export type ShopProfile = {
+  type: string;
+  name: string;
+  features: string[];
+  /** Pages the owner switched off: they leave the navigation (the routes' own role and module rules are unchanged). */
+  hiddenPages: string[];
+  overviewCards: string[];
+};
+
 export type IndustryPackagesSummary = {
   boms: number;
   routings: number;
@@ -557,6 +576,8 @@ export type User = Account & {
   entitlements?: SubscriptionEntitlements;
   /** V129 (MB-2a): every active workspace of the person behind this sign-in, the current one marked. */
   workspaces?: { id: string; name: string; role: string; current: boolean }[];
+  /** V133: the shop type's pages and overview cards; null or absent before one is chosen. */
+  shop?: ShopProfile | null;
 };
 
 export type OperatorUser = Account & {

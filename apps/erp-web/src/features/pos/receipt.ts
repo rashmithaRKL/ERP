@@ -111,6 +111,16 @@ export function serialRow(line: Rec): string {
   return `<tr class="sub"><td colspan="2">&nbsp; ${label}: ${serials.map((s) => escapeHtml(String(s))).join(', ')}</td></tr>`;
 }
 
+/** V133: the warranty registered on a line's units ("Warranty 12 months (manufacturer) until 2027-12-27"). */
+export function warrantyRow(line: Rec): string {
+  const w = (line as { warranty?: { months?: unknown; type?: unknown; ends_on?: unknown } | null }).warranty;
+  if (!w || !num(w.months)) return '';
+  const months = num(w.months);
+  const type = w.type ? ` (${escapeHtml(String(w.type).toLowerCase())})` : '';
+  const until = w.ends_on ? ` until ${escapeHtml(w.ends_on)}` : '';
+  return `<tr class="sub"><td colspan="2">&nbsp; Warranty ${months} ${months === 1 ? 'month' : 'months'}${type}${until}</td></tr>`;
+}
+
 /** A sale receipt with COPY for receipt history or REPRINT for a repeat attempt at the original. */
 export function receiptHtml(receipt: Receipt): string {
   const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
@@ -131,7 +141,7 @@ export function receiptHtml(receipt: Receipt): string {
       return `<tr><td colspan="2">${escapeHtml(l.description)}${l.sku ? ` <small>${escapeHtml(l.sku)}</small>` : ''}</td></tr>
 <tr class="sub"><td>${quantity(l.quantity)} ${escapeHtml(l.unit)} × ${amount(l.unit_price)}${l.tax_code ? ` ${escapeHtml(l.tax_code)}` : ''}</td><td class="n">${amount(l.amount)}</td></tr>${
         discount ? `<tr class="sub"><td>&nbsp; discount</td><td class="n">-${amount(discount)}</td></tr>` : ''
-      }${serialRow(l)}`;
+      }${serialRow(l)}${warrantyRow(l)}`;
     })
     .join('');
   const tax = receipt.tax

@@ -24,6 +24,7 @@ import { OverviewOee } from '../features/performance/Snippets';
 import type { State } from '../lib/api';
 import { fmt, num, text, today } from '../lib/format';
 import { stagger, Tabs } from '../motion/motion';
+import { ShopTypePrompt } from '../features/startpack/ShopTypePrompt';
 import { BusinessOverview } from './BusinessOverview';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -91,6 +92,7 @@ function FactoryOverview() {
   const attention = useAttention();
   return (
     <>
+      <ShopTypePrompt />
       <motion.div className="stats-grid" variants={stagger} initial="hidden" animate="visible">
         <Stat
           label={data.financial ? 'Sales revenue' : 'Pending inspections'}

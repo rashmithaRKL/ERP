@@ -49,11 +49,15 @@ const PaymentsSettingsTab = lazy(() =>
 const IndustryPackagesTab = lazy(() =>
   import('../features/industry/IndustryPackagesTab').then((m) => ({ default: m.IndustryPackagesTab })),
 );
+const ShopTypeTab = lazy(() =>
+  import('../features/startpack/ShopTypeTab').then((m) => ({ default: m.ShopTypeTab })),
+);
 const NotificationsTab = lazy(() =>
   import('../features/notifications/NotificationsTab').then((m) => ({ default: m.NotificationsTab })),
 );
 const TABS: { value: string; label: string; module?: string }[] = [
   { value: 'organization', label: 'Organization' },
+  { value: 'shop-type', label: 'Shop type' },
   { value: 'users', label: 'Users' },
   { value: 'companies', label: 'Companies' },
   { value: 'site-access', label: 'Site access', module: 'WAREHOUSE' },
@@ -74,7 +78,7 @@ const TABS: { value: string; label: string; module?: string }[] = [
 
 /**
  * Route `/settings`. Everyone sees the organization, connectivity and motion settings (and changes their own password
- * from the profile menu); administrators also get users, companies (MB-28a), site access (V37), approval policies, CSV imports,
+ * from the profile menu); administrators also get the shop type (V133), users, companies (MB-28a), site access (V37), approval policies, CSV imports,
  * industry starter packages (V83), the audit trail, sign-in activity (EP-1b), notifications (V124), accounting periods, taxes, telemetry imports, subscription, licence and backups. `?tab=licence` opens a
  * section directly (header banner link); the attention center links to `?tab=backups`.
  */
@@ -105,6 +109,7 @@ export default function AdministrationPage() {
               </div>
             }
           >
+            {tab === 'shop-type' && <ShopTypeTab />}
             {tab === 'users' && <UsersTab />}
             {tab === 'companies' && <CompaniesTab />}
             {tab === 'site-access' && <SiteAccessTab />}

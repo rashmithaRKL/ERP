@@ -1,0 +1,22 @@
+/* V133 Settings → Shop type and the overview's first-run card. Colours come from the theme variables, so dark mode follows. */
+.spk-body { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 18px; border-top: 1px solid var(--border); }
+.spk-body > .ipk-cards { padding: 0; border-top: 0; }
+.spk-card.spk-current { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+.spk-facts { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 12px; }
+.spk-facts > div { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; }
+.spk-facts dt { color: var(--muted); }
+.spk-facts dd { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }
+.spk-actions { display: flex; justify-content: flex-end; }
+.spk-samples { list-style: none; margin: 0; padding: 12px 18px 16px; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 16px; font-size: 12px; }
+.spk-samples li { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.spk-samples li > span:first-child { overflow-wrap: anywhere; }
+.spk-first-run { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 16px 18px; margin-bottom: 14px; }
+.spk-first-run > div { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.spk-first-run h2 { font-size: 15px; color: var(--heading); margin: 0 0 4px; }
+.spk-first-run p { margin: 0; font-size: 12px; color: var(--secondary); }
+
+@media (max-width: 640px) {
+  .spk-body { padding: 12px; }
+  .spk-samples { grid-template-columns: 1fr; padding: 12px; }
+  .spk-first-run .button { width: 100%; justify-content: center; }
+}
