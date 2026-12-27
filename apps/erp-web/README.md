@@ -336,6 +336,36 @@ Sinhala entries paired when adding controls to the catalog. Use the locale modul
 and `formatLocaleNumber` for new locale-aware display labels. The first pass covers app shell actions,
 navigation group labels and the language picker in **Administration → Organization**.
 
+## Shop languages (V135, B6a)
+
+The shop screens show English, Sinhala (`si-LK`) or Tamil (`ta-LK`), chosen per device (`dex-locale`) on the sign-in
+screen (`LanguageSwitcher`) and in the profile dialog. The shell messages keep their keys in `features/i18n/catalog.ts`
+(English, Sinhala and Tamil for every key). The shop screens use their English wording as the key: `t('Open shift')`,
+`t('{count} receipts', { count })`, so English needs no catalog and reads as before.
+
+- **Catalogs**: `features/i18n/shop/si/*.ts` and `shop/ta/*.ts`, one file per area (common, shell, till, history,
+  cakes, bake, waste, overview, notifications, branches, wholesale) plus `status.ts` (status codes such as `READY` or
+  `IN_TRANSIT`, shown through `status(code)`). Each language is one lazy chunk loaded before the first render and on
+  a switch (`loadShopCatalog`); English loads nothing. `ShopText` (`shop/keys.ts`) is the list of Sinhala keys and
+  the Tamil files must satisfy it, so a new `t('…')` without both translations fails the typecheck. **Every Sinhala
+  and Tamil entry needs a native speaker's review.**
+- **Helpers outside a component** take a trailing `t: Translate = englishText` (and `locale?: Locale` for dates), so
+  their callers and tests stay English unless the screen passes its own `t`. Label tables are typed
+  `Record<string, ShopText>` and shown with `t(label)`. Text from the server or a shared table goes through
+  `known(text) ?? text`: it is translated when the catalog has it and otherwise stays as sent, without counting as
+  missing.
+- **Dates**: `lib/format` `dateIn(value, locale)` and `dateTag(locale)`, `formatLocaleDateTime` for instants (Asia/Colombo).
+  Money keeps `Rs. 1,234.00` in every language.
+- **What is sent stays English**: void and cancel reasons, filters and codes. Customer-typed text and product names
+  are never translated.
+- **Printing**: receipts, returns, the drawer slip, the printer test, the baker's sheet and the dispatch and delivery
+  notes are HTML printed through the browser (`printHtml`) with `<html lang>` and the system Sinhala and Tamil fonts
+  as fallbacks; there is no raw ESC/POS anywhere, so nothing falls back to English.
+- **Tests**: `features/i18n/shopTesting.tsx` `expectTranslated(locale, node, render, data)` renders a screen in
+  Sinhala and Tamil, fails on a missing key (`onMissingTranslation`) and on any English word left on the page
+  (`englishLeft`, which ignores the test data, codes, brand names and key caps), and checks the English render still
+  shows English. `shopCatalog.test.ts` checks key parity, placeholders, script, one area per key and the stylesheet.
+
 ## Site and warehouse access (V37)
 
 Administrators manage site metadata in **Administration → Site access** and user grants in
