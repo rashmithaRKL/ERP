@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import type { Row } from '../../lib/api';
-import { date, fmt, humanizeText, labelState, num, text } from '../../lib/format';
+import { date, dateTag, fmt, humanizeText, labelState, num, text } from '../../lib/format';
 import { auditLabel } from '../audit/auditLabel';
 
 const TONES: Record<string, string> = {
@@ -179,9 +179,9 @@ export function ActivityFeed({ events }: { events: Row[] }) {
 }
 
 /** `22 Nov, 14:05` in the browser's locale. */
-export const dateTime = (x: unknown) =>
+export const dateTime = (x: unknown, locale?: string) =>
   x
-    ? new Date(text(x)).toLocaleString('en-GB', {
+    ? new Date(text(x)).toLocaleString(dateTag(locale), {
         day: 'numeric',
         month: 'short',
         hour: '2-digit',

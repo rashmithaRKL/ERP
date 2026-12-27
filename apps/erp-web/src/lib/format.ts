@@ -4,9 +4,13 @@ export const num = (x: unknown) => Number(x || 0);
 export const fmt = (x: unknown, digits = 0) =>
   num(x).toLocaleString('en-LK', { maximumFractionDigits: digits });
 export const text = (x: unknown) => String(x ?? '');
-export const date = (x: unknown) =>
+/** The month-name language of a short date: Sinhala and Tamil screens pass their locale (V135); English keeps en-GB. */
+export const dateTag = (locale?: string) => (locale === 'si-LK' || locale === 'ta-LK' ? locale : 'en-GB');
+export const date = (x: unknown) => dateIn(x);
+/** A short date with the month name in the screen's language. */
+export const dateIn = (x: unknown, locale?: string) =>
   x
-    ? new Date(text(x).substring(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', {
+    ? new Date(text(x).substring(0, 10) + 'T12:00:00').toLocaleDateString(dateTag(locale), {
         day: 'numeric',
         month: 'short',
       })

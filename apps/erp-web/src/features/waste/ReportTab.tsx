@@ -7,21 +7,28 @@ import { download } from '../admin/api';
 import { QueryState } from '../inventory/shared';
 import { branchChoices } from '../overview/business';
 import { WasteBranchPicker } from './LeftoversTab';
-import { qs, useReport } from './api';
+import { qs, REASONS, useReport } from './api';
 import type { Report } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { Translate } from '../i18n/LocaleProvider';
+import { englishText } from '../i18n/catalog';
+import type { ShopText } from '../i18n/shop/keys';
 
-const GROUPS = [
+const GROUPS: { value: string; label: ShopText }[] = [
   { value: 'day', label: 'Day' },
   { value: 'week', label: 'Week' },
   { value: 'month', label: 'Month' },
 ];
 
 /** "up 12.5% on the 28 days before", "down 4% …", or '' without an earlier period. */
-export function changeText(r: Report['headline']) {
+export function changeText(r: Report['headline'], t: Translate = englishText) {
   if (r.change_pct == null) return '';
   const pct = num(r.change_pct);
-  if (pct === 0) return `the same as the ${r.days} days before`;
-  return `${pct > 0 ? 'up' : 'down'} ${fmt(Math.abs(pct), 1)}% on the ${r.days} days before`;
+  if (pct === 0) return t('the same as the {days} days before', { days: r.days });
+  const values = { percent: fmt(Math.abs(pct), 1), days: r.days };
+  return pct > 0
+    ? t('up {percent}% on the {days} days before', values)
+    : t('down {percent}% on the {days} days before', values);
 }
 
 /**
@@ -30,6 +37,9 @@ export function changeText(r: Report['headline']) {
  * wasted lines as a CSV.
  */
 export function ReportTab() {
+  const { t } = useLocale();
+  const reasonLabel = (x: { reason: string; label: string }) =>
+    REASONS[x.reason] ? t(REASONS[x.reason]) : x.label;
   const { notify } = useWorkspace();
   const [range, setRange] = useState({ from: '', to: '', group: 'day' });
   // V132: with two or more branches, the waste of one branch's shop (all by default).
@@ -49,7 +59,7 @@ export function ReportTab() {
       setExporting(false);
     }
   }
-  const peak = Math.max(1, ...(r?.trend ?? []).map((t) => num(t.waste_value)));
+  const peak = Math.max(1, ...(r?.trend ?? []).map((point) => num(point.waste_value)));
   return (
     <div className="waste-tab">
       <QueryState pending={report.isPending} error={report.error} retry={() => void report.refetch()}>
@@ -57,7 +67,7 @@ export function ReportTab() {
           <>
             <div className="bake-toolbar">
               <label className="field">
-                <span>From</span>
+                <span>{t('From')}</span>
                 <input
                   type="date"
                   value={r.from}
@@ -66,7 +76,7 @@ export function ReportTab() {
                 />
               </label>
               <label className="field">
-                <span>To</span>
+                <span>{t('To')}</span>
                 <input
                   type="date"
                   value={r.to}
@@ -75,11 +85,11 @@ export function ReportTab() {
               </label>
               <WasteBranchPicker branches={branches} value={warehouse} onChange={setWarehouse} all />
               <label className="field">
-                <span>By</span>
+                <span>{t('By')}</span>
                 <select value={r.group} onChange={(e) => setRange({ ...range, group: e.target.value })}>
                   {GROUPS.map((g) => (
                     <option key={g.value} value={g.value}>
-                      {g.label}
+                      {t(g.label)}
                     </option>
                   ))}
                 </select>
@@ -92,60 +102,76 @@ export function ReportTab() {
                 onClick={() => void exportCsv()}
               >
                 <Download size={14} />
-                Export CSV
+                {t('Export CSV')}
               </button>
             </div>
             <div className="summary-strip waste-strip">
               <div>
-                <span>Money lost to waste</span>
+                <span>{t('Money lost to waste')}</span>
                 <strong className={num(r.headline.money_lost) ? 'acc-attention' : undefined}>
                   {money(r.headline.money_lost)}
                 </strong>
-                <small>{changeText(r.headline)}</small>
+                <small>{changeText(r.headline, t)}</small>
               </div>
               <div>
-                <span>Waste of what was made</span>
+                <span>{t('Waste of what was made')}</span>
                 <strong>{r.headline.waste_pct == null ? '—' : `${fmt(r.headline.waste_pct, 1)} %`}</strong>
                 <small>
-                  {fmt(r.headline.waste_quantity, 1)} wasted, {fmt(r.headline.sold_quantity, 1)} sold
+                  {t('{wasted} wasted, {sold} sold', {
+                    wasted: fmt(r.headline.waste_quantity, 1),
+                    sold: fmt(r.headline.sold_quantity, 1),
+                  })}
                 </small>
               </div>
               <div>
-                <span>Marked down instead</span>
+                <span>{t('Marked down instead')}</span>
                 <strong>{money(r.headline.markdown_amount)}</strong>
-                <small>{fmt(r.headline.markdown_quantity, 1)} units sold at a markdown</small>
+                <small>
+                  {t('{quantity} units sold at a markdown', {
+                    quantity: fmt(r.headline.markdown_quantity, 1),
+                  })}
+                </small>
               </div>
               <div>
-                <span>Top reason</span>
-                <strong>{r.reasons[0]?.label ?? '—'}</strong>
-                <small>{r.reasons[0] ? `${fmt(r.reasons[0].value_pct, 0)}% of the cost` : ''}</small>
+                <span>{t('Top reason')}</span>
+                <strong>{r.reasons[0] ? reasonLabel(r.reasons[0]) : '—'}</strong>
+                <small>
+                  {r.reasons[0]
+                    ? t('{percent}% of the cost', { percent: fmt(r.reasons[0].value_pct, 0) })
+                    : ''}
+                </small>
               </div>
             </div>
             {r.trend.length === 0 ? (
-              <Empty title="No waste in these days" body="Recorded leftovers and imported waste show here." />
+              <Empty
+                title={t('No waste in these days')}
+                body={t('Recorded leftovers and imported waste show here.')}
+              />
             ) : (
               <>
                 <section className="bake-section">
-                  <h3>Trend</h3>
-                  <ul className="waste-trend" aria-label="Waste by period">
-                    {r.trend.map((t) => (
-                      <li key={t.period}>
-                        <span>{t.label}</span>
+                  <h3>{t('Trend')}</h3>
+                  <ul className="waste-trend" aria-label={t('Waste by period')}>
+                    {r.trend.map((point) => (
+                      <li key={point.period}>
+                        <span>{point.label}</span>
                         <span className="waste-bar" aria-hidden="true">
-                          <i style={{ width: `${(num(t.waste_value) / peak) * 100}%` }} />
+                          <i style={{ width: `${(num(point.waste_value) / peak) * 100}%` }} />
                         </span>
-                        <span className="n">{money(t.waste_value)}</span>
-                        <span className="n">{t.waste_pct == null ? '—' : `${fmt(t.waste_pct, 1)} %`}</span>
+                        <span className="n">{money(point.waste_value)}</span>
+                        <span className="n">
+                          {point.waste_pct == null ? '—' : `${fmt(point.waste_pct, 1)} %`}
+                        </span>
                       </li>
                     ))}
                   </ul>
                 </section>
                 <section className="bake-section">
-                  <h3>Why</h3>
+                  <h3>{t('Why')}</h3>
                   <ul className="waste-trend">
                     {r.reasons.map((x) => (
                       <li key={x.reason}>
-                        <span>{x.label}</span>
+                        <span>{reasonLabel(x)}</span>
                         <span className="waste-bar" aria-hidden="true">
                           <i style={{ width: `${num(x.value_pct)}%` }} />
                         </span>
@@ -157,26 +183,26 @@ export function ReportTab() {
                 </section>
                 <section className="bake-section">
                   <h3>
-                    Products
-                    <small>Most money lost first</small>
+                    {t('Products')}
+                    <small>{t('Most money lost first')}</small>
                   </h3>
-                  <div className="waste-products" role="table" aria-label="Waste by product">
+                  <div className="waste-products" role="table" aria-label={t('Waste by product')}>
                     <div className="waste-product waste-head" role="row">
-                      <span role="columnheader">Product</span>
+                      <span role="columnheader">{t('Product')}</span>
                       <span role="columnheader" className="n">
-                        Wasted
+                        {t('Wasted')}
                       </span>
                       <span role="columnheader" className="n">
-                        Sold
+                        {t('Sold')}
                       </span>
                       <span role="columnheader" className="n">
-                        Waste %
+                        {t('Waste %')}
                       </span>
                       <span role="columnheader" className="n">
-                        Cost
+                        {t('Cost')}
                       </span>
                       <span role="columnheader" className="n">
-                        Marked down
+                        {t('Marked down')}
                       </span>
                     </div>
                     {r.products.map((p) => (

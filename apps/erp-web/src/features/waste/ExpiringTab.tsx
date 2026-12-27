@@ -2,17 +2,20 @@ import { useRef } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Empty } from '../../components';
-import { date, fmt, money, num } from '../../lib/format';
+import { dateIn, fmt, money, num } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { QueryState, dateTime } from '../inventory/shared';
 import { SHOP, useExpiry, useWasteCommand } from './api';
 import type { ExpiringLot } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { Translate } from '../i18n/LocaleProvider';
+import { englishText } from '../i18n/catalog';
 
 /** "expired 2 days ago", "expires today", "3 days left". */
-export function daysLeft(days: number) {
-  if (days < 0) return `expired ${-days === 1 ? 'yesterday' : `${-days} days ago`}`;
-  if (days === 0) return 'expires today';
-  return `${days} ${days === 1 ? 'day' : 'days'} left`;
+export function daysLeft(days: number, t: Translate = englishText) {
+  if (days < 0) return -days === 1 ? t('expired yesterday') : t('expired {count} days ago', { count: -days });
+  if (days === 0) return t('expires today');
+  return days === 1 ? t('1 day left') : t('{count} days left', { count: days });
 }
 
 /**
@@ -21,6 +24,7 @@ export function daysLeft(days: number) {
  * owner; bakery products with a recipe shelf life are on the Leftovers tab instead.
  */
 export function ExpiringTab() {
+  const { locale, t } = useLocale();
   const { can, notify } = useWorkspace();
   const expiry = useExpiry();
   const { run, busy } = useWasteCommand();
@@ -28,7 +32,7 @@ export function ExpiringTab() {
   const e = expiry.data;
   async function scan() {
     try {
-      await run('/waste/expiry/scan', {}, 'Expiry scan done.', key.current);
+      await run('/waste/expiry/scan', {}, t('Expiry scan done.'), key.current);
     } catch (err) {
       notify((err as Error).message);
     } finally {
@@ -42,32 +46,32 @@ export function ExpiringTab() {
           <>
             <div className="summary-strip waste-strip">
               <div>
-                <span>Expires this week</span>
+                <span>{t('Expires this week')}</span>
                 <strong className={num(e.totals.week_lots) ? 'acc-attention' : undefined}>
                   {money(e.totals.week_value)}
                 </strong>
               </div>
               <div>
-                <span>Lots this week</span>
+                <span>{t('Lots this week')}</span>
                 <strong>{fmt(e.totals.week_lots)}</strong>
               </div>
               <div>
-                <span>Already expired</span>
+                <span>{t('Already expired')}</span>
                 <strong className={num(e.totals.expired_lots) ? 'acc-attention' : undefined}>
                   {money(e.totals.expired_value)}
                 </strong>
               </div>
               <div>
-                <span>Open alerts</span>
+                <span>{t('Open alerts')}</span>
                 <strong>{fmt(e.alerts.open)}</strong>
               </div>
             </div>
             <div className="bake-toolbar">
               <p className="bake-note">
-                Alert {e.default_days} days before expiry
+                {t('Alert {days} days before expiry', { days: e.default_days })}
                 {e.categories.length > 0 &&
                   ` (${e.categories.map((c) => `${c.name}: ${c.days}`).join(', ')})`}
-                . Last alert {dateTime(e.alerts.last_raised)}.
+                . {t('Last alert {time}.', { time: dateTime(e.alerts.last_raised, locale) })}
               </p>
               <span className="bake-spacer" />
               {can(...SHOP) && (
@@ -78,14 +82,17 @@ export function ExpiringTab() {
                   onClick={() => void scan()}
                 >
                   <RefreshCw size={14} />
-                  Check now
+                  {t('Check now')}
                 </button>
               )}
             </div>
             {e.items.length === 0 ? (
-              <Empty title="Nothing near its expiry date" body="Lots inside their alert window show here." />
+              <Empty
+                title={t('Nothing near its expiry date')}
+                body={t('Lots inside their alert window show here.')}
+              />
             ) : (
-              <div className="waste-list" role="list" aria-label="Expiring lots">
+              <div className="waste-list" role="list" aria-label={t('Expiring lots')}>
                 {e.items.map((l) => (
                   <ExpiringRow key={l.lot_id} lot={l} />
                 ))}
@@ -99,6 +106,7 @@ export function ExpiringTab() {
 }
 
 function ExpiringRow({ lot }: { lot: ExpiringLot }) {
+  const { locale, t } = useLocale();
   const tone = lot.days_left < 0 ? 'red' : lot.days_left <= 2 ? 'amber' : 'gray';
   return (
     <div className="waste-row waste-expiring" role="listitem">
@@ -111,14 +119,16 @@ function ExpiringRow({ lot }: { lot: ExpiringLot }) {
       </div>
       <span className="n">
         {fmt(lot.quantity, 3)} {lot.uom}
-        {num(lot.reserved) > 0 && <small> ({fmt(lot.reserved, 3)} reserved)</small>}
+        {num(lot.reserved) > 0 && (
+          <small> ({t('{quantity} reserved', { quantity: fmt(lot.reserved, 3) })})</small>
+        )}
       </span>
       <span className="n">{money(lot.value)}</span>
       <span>
-        {date(lot.expiry_date)}{' '}
+        {dateIn(lot.expiry_date, locale)}{' '}
         <span className={`badge ${tone}`}>
           <i />
-          {daysLeft(lot.days_left)}
+          {daysLeft(lot.days_left, t)}
         </span>
       </span>
     </div>

@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import { useStateData } from '../../app/workspace';
 import { Empty } from '../../components';
 import type { BranchesSummary } from '../../lib/api';
-import { date, fmt, money, num } from '../../lib/format';
+import { dateIn, fmt, money, num } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { QueryState } from '../inventory/shared';
 import { branchChoices } from '../overview/business';
 import { REASONS, defaultChoice, leftoverLines, useLeftovers, useWasteCommand } from './api';
 import type { Choice, LeftoverLot, Leftovers } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
 
 const addDays = (day: string, days: number) => {
   const d = new Date(`${day}T12:00:00Z`);
@@ -21,6 +22,7 @@ const addDays = (day: string, days: number) => {
  * its day-old rule, or kept one more day; part of a carried-over lot can be wasted first.
  */
 export function LeftoversTab({ today }: { today: string }) {
+  const { t } = useLocale();
   const [day, setDay] = useState(today);
   // V132: with two or more branches, each shop records its own leftovers.
   const branches = branchChoices(useStateData().branches);
@@ -31,7 +33,7 @@ export function LeftoversTab({ today }: { today: string }) {
     <div className="waste-tab">
       <div className="bake-toolbar">
         <label className="field">
-          <span>Business day</span>
+          <span>{t('Business day')}</span>
           <input
             type="date"
             value={day}
@@ -72,13 +74,14 @@ export function WasteBranchPicker({
   onChange: (warehouseId: string) => void;
   all?: boolean;
 }) {
+  const { t } = useLocale();
   const shops = branches.filter((b) => b.stock_warehouse_id);
   if (shops.length < 2) return null;
   return (
     <label className="field">
-      <span>Branch</span>
+      <span>{t('Branch')}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {all && <option value="">All branches</option>}
+        {all && <option value="">{t('All branches')}</option>}
         {shops.map((b) => (
           <option key={b.id} value={b.stock_warehouse_id ?? ''}>
             {b.name}
@@ -90,6 +93,7 @@ export function WasteBranchPicker({
 }
 
 function LeftoverForm({ data }: { data: Leftovers }) {
+  const { t } = useLocale();
   const { run, busy } = useWasteCommand();
   const key = useRef(newRequestKey());
   const [choices, setChoices] = useState<Record<string, Choice>>(() =>
@@ -100,8 +104,8 @@ function LeftoverForm({ data }: { data: Leftovers }) {
   if (!data.warehouse_id)
     return (
       <Empty
-        title="Choose the shop first"
-        body="Set the shop whose leftovers are recorded in the Settings tab (or open a till register)."
+        title={t('Choose the shop first')}
+        body={t('Set the shop whose leftovers are recorded in the Settings tab (or open a till register).')}
       />
     );
   const set = (lot: string, patch: Partial<Choice>) =>
@@ -115,12 +119,12 @@ function LeftoverForm({ data }: { data: Leftovers }) {
   }
   async function record() {
     try {
-      const lines = leftoverLines(data.lines, choices);
-      if (!lines.length) throw new Error('Choose what to do with at least one lot.');
+      const lines = leftoverLines(data.lines, choices, t);
+      if (!lines.length) throw new Error(t('Choose what to do with at least one lot.'));
       await run(
         '/waste/leftovers',
         { date: data.date, warehouseId: data.warehouse_id, notes: notes.trim() || null, lines },
-        'Leftovers recorded.',
+        t('Leftovers recorded.'),
         key.current,
       );
       key.current = newRequestKey();
@@ -133,29 +137,31 @@ function LeftoverForm({ data }: { data: Leftovers }) {
     <>
       <div className="summary-strip waste-strip">
         <div>
-          <span>Lots left</span>
+          <span>{t('Lots left')}</span>
           <strong>{fmt(data.lots)}</strong>
         </div>
         <div>
-          <span>Units</span>
+          <span>{t('Units')}</span>
           <strong>{fmt(data.units, 1)}</strong>
         </div>
         <div>
-          <span>At cost</span>
+          <span>{t('At cost')}</span>
           <strong>{money(data.value)}</strong>
         </div>
         <div>
-          <span>To waste now</span>
+          <span>{t('To waste now')}</span>
           <strong className={wasteValue ? 'acc-attention' : undefined}>{money(wasteValue)}</strong>
         </div>
       </div>
       {data.lines.length === 0 ? (
         <Empty
-          title={data.date === data.today ? 'Nothing left over yet' : 'No leftovers that day'}
-          body="Lots show here on their last sellable day: the expiry date, or the bake day plus the recipe's shelf life."
+          title={data.date === data.today ? t('Nothing left over yet') : t('No leftovers that day')}
+          body={t(
+            "Lots show here on their last sellable day: the expiry date, or the bake day plus the recipe's shelf life.",
+          )}
         />
       ) : (
-        <div className="waste-list" role="list" aria-label="Leftover lots">
+        <div className="waste-list" role="list" aria-label={t('Leftover lots')}>
           {data.lines.map((lot) => (
             <LeftoverRow
               key={lot.lot_id}
@@ -170,11 +176,11 @@ function LeftoverForm({ data }: { data: Leftovers }) {
       {data.lines.length > 0 && (
         <div className="waste-actions">
           <label className="field">
-            <span>Notes</span>
+            <span>{t('Notes')}</span>
             <input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
           </label>
           <button type="button" className="button primary" disabled={busy} onClick={() => void record()}>
-            Record leftovers
+            {t('Record leftovers')}
           </button>
         </div>
       )}
@@ -185,11 +191,14 @@ function LeftoverForm({ data }: { data: Leftovers }) {
       )}
       {(data.records ?? []).length > 0 && (
         <p className="bake-note">
-          Recorded this day:{' '}
+          {t('Recorded this day:')}{' '}
           {(data.records ?? [])
-            .map(
-              (r) =>
-                `${r.number} (${money(r.waste_value)} wasted, ${fmt(r.markdown_quantity, 1)} marked down)`,
+            .map((r) =>
+              t('{number} ({amount} wasted, {quantity} marked down)', {
+                number: r.number,
+                amount: money(r.waste_value),
+                quantity: fmt(r.markdown_quantity, 1),
+              }),
             )
             .join(', ')}
         </p>
@@ -209,6 +218,7 @@ function LeftoverRow({
   disabled: boolean;
   onChange: (patch: Partial<Choice>) => void;
 }) {
+  const { locale, t } = useLocale();
   const carry = choice.action === 'MARKDOWN' || choice.action === 'KEEP';
   const id = `left-${lot.lot_id}`;
   return (
@@ -219,14 +229,14 @@ function LeftoverRow({
           {lot.lot_number} · {fmt(lot.quantity, 3)} {lot.uom} · {money(lot.value)}
           {lot.days_over > 0 && (
             <em className="acc-attention">
-              {` · ${fmt(lot.days_over)} ${lot.days_over === 1 ? 'day' : 'days'} over`}
+              {` · ${lot.days_over === 1 ? t('1 day over') : t('{count} days over', { count: fmt(lot.days_over) })}`}
             </em>
           )}
-          {lot.carried && <em> · already carried over</em>}
+          {lot.carried && <em> · {t('already carried over')}</em>}
         </small>
       </div>
       <fieldset className="waste-choice" disabled={disabled}>
-        <legend className="sr-only">What to do with {lot.name}</legend>
+        <legend className="sr-only">{t('What to do with {item}', { item: lot.name })}</legend>
         <label>
           <input
             type="radio"
@@ -234,9 +244,9 @@ function LeftoverRow({
             checked={choice.action === 'WASTE'}
             onChange={() => onChange({ action: 'WASTE' })}
           />
-          Waste
+          {t('Waste')}
         </label>
-        <label title={lot.markdown ? undefined : 'No day-old markdown rule covers this product'}>
+        <label title={lot.markdown ? undefined : t('No day-old markdown rule covers this product')}>
           <input
             type="radio"
             name={id}
@@ -245,8 +255,11 @@ function LeftoverRow({
             onChange={() => onChange({ action: 'MARKDOWN' })}
           />
           {lot.markdown
-            ? `Mark down −${fmt(lot.markdown.percent, 0)}% to ${date(lot.markdown.sellable_until)}`
-            : 'Mark down'}
+            ? t('Mark down −{percent}% to {date}', {
+                percent: fmt(lot.markdown.percent, 0),
+                date: dateIn(lot.markdown.sellable_until, locale),
+              })
+            : t('Mark down')}
         </label>
         <label>
           <input
@@ -256,17 +269,17 @@ function LeftoverRow({
             checked={choice.action === 'KEEP'}
             onChange={() => onChange({ action: 'KEEP' })}
           />
-          Keep to {date(lot.keep_until)}
+          {t('Keep to {date}', { date: dateIn(lot.keep_until, locale) })}
         </label>
         <label>
           <input type="radio" name={id} checked={!choice.action} onChange={() => onChange({ action: '' })} />
-          Later
+          {t('Later')}
         </label>
       </fieldset>
       <div className="waste-row-detail">
         {carry && (
           <label className="field">
-            <span>Waste first ({lot.uom})</span>
+            <span>{t('Waste first ({unit})', { unit: lot.uom })}</span>
             <input
               inputMode="decimal"
               value={choice.waste}
@@ -278,7 +291,7 @@ function LeftoverRow({
         )}
         {(choice.action === 'WASTE' || (carry && num(choice.waste) > 0)) && (
           <label className="field">
-            <span>Reason</span>
+            <span>{t('Reason')}</span>
             <select
               value={choice.reason}
               disabled={disabled}
@@ -286,7 +299,7 @@ function LeftoverRow({
             >
               {Object.entries(REASONS).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
