@@ -3,6 +3,7 @@ import { request } from '../../lib/api';
 import type { Value } from '../../lib/api';
 import { POS, qs } from '../pos/api';
 import type { Options, Rules } from './price';
+import type { ShopText } from '../i18n/shop/keys';
 
 export const ONLINE_CAKES = 'online-cakes';
 /** The staff who read online requests, accept, decline and propose changes (ADMIN always). */
@@ -13,7 +14,7 @@ export const REVIEWER_ROLES = ['FINANCE'];
 export type RequestStatus =
   'REQUESTED' | 'CHANGE_PROPOSED' | 'AWAITING_DEPOSIT' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
 
-export const STATUS_LABEL: Record<RequestStatus, { label: string; tone: string }> = {
+export const STATUS_LABEL: Record<RequestStatus, { label: ShopText; tone: string }> = {
   REQUESTED: { label: 'Requested', tone: 'amber' },
   CHANGE_PROPOSED: { label: 'Change proposed', tone: 'blue' },
   AWAITING_DEPOSIT: { label: 'Awaiting deposit', tone: 'blue' },

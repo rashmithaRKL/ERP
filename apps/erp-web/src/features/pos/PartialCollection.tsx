@@ -113,7 +113,7 @@ export function PartialCollection({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { selection, error: problem } = pickupSelection(lines, typed);
+    const { selection, error: problem } = pickupSelection(lines, typed, t);
     setError(problem);
     if (problem) return;
     setPending(true);

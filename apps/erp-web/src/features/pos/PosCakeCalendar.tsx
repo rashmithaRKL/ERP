@@ -23,6 +23,7 @@ import {
 import type { CakePickup, CalendarDay, CalendarView } from './cakeOrders';
 import { Money } from './shared';
 import './pos-cakes.css';
+import { useLocale } from '../i18n/LocaleProvider';
 
 export type { CakePickup } from './cakeOrders';
 
@@ -31,6 +32,7 @@ const STAGE_FILTERS = ['AWAITING_PRODUCTION', 'IN_PRODUCTION', 'READY', 'COLLECT
 
 /** V115: cake production and pickups by day or week (`GET /pos/pickups/production`), with the stage actions. */
 export function PosCakeCalendar() {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const production = canRunProduction(can);
   const payments = canSeePayments(can);
@@ -95,25 +97,27 @@ export function PosCakeCalendar() {
   return (
     <>
       <Tabs
-        label="Calendar view"
+        label={t('Calendar view')}
         items={[
-          { value: 'day', label: 'Day' },
-          { value: 'week', label: 'Week' },
+          { value: 'day', label: t('Day') },
+          { value: 'week', label: t('Week') },
         ]}
         value={view}
         onChange={reset((value: string) => setView(value as CalendarView))}
       />
-      <section className="pos-pane-body pos-cake-calendar" aria-label="Cake production calendar">
+      <section className="pos-pane-body pos-cake-calendar" aria-label={t('Cake production calendar')}>
         <div className="pos-toolbar">
           <button
             type="button"
             className="button secondary small"
             onClick={() => moveTo(addDays(anchor, -step))}
           >
-            {view === 'week' ? 'Previous week' : 'Previous day'}
+            {view === 'week' ? t('Previous week') : t('Previous day')}
           </button>
           <label className="pos-register-filter">
-            <span className="sr-only">{view === 'week' ? 'Week of' : 'Day'} (Sri Lanka)</span>
+            <span className="sr-only">
+              {view === 'week' ? t('Week of (Sri Lanka)') : t('Day (Sri Lanka)')}
+            </span>
             <input type="date" value={anchor} onChange={(event) => moveTo(event.target.value)} />
           </label>
           <button
@@ -121,16 +125,16 @@ export function PosCakeCalendar() {
             className="button secondary small"
             onClick={() => moveTo(addDays(anchor, step))}
           >
-            {view === 'week' ? 'Next week' : 'Next day'}
+            {view === 'week' ? t('Next week') : t('Next day')}
           </button>
           <button type="button" className="button secondary small" onClick={() => moveTo(today())}>
-            Today
+            {t('Today')}
           </button>
           <span className="pos-spacer" />
           <label className="pos-register-filter">
-            Register
+            {t('Register')}
             <select value={registerId} onChange={(event) => reset(setRegisterId)(event.target.value)}>
-              <option value="">All registers</option>
+              <option value="">{t('All registers')}</option>
               {registers.data?.items.map((register) => (
                 <option key={register.id} value={register.id}>
                   {text(register.name)}
@@ -139,9 +143,9 @@ export function PosCakeCalendar() {
             </select>
           </label>
           <label className="pos-register-filter">
-            Maker
+            {t('Maker')}
             <select value={makerId} onChange={(event) => reset(setMakerId)(event.target.value)}>
-              <option value="">All makers</option>
+              <option value="">{t('All makers')}</option>
               {makers.map((user) => (
                 <option key={text(user.id)} value={text(user.id)}>
                   {text(user.name)}
@@ -150,9 +154,9 @@ export function PosCakeCalendar() {
             </select>
           </label>
           <label className="pos-register-filter">
-            Stage
+            {t('Stage')}
             <select value={stage} onChange={(event) => reset(setStage)(event.target.value)}>
-              <option value="">All stages</option>
+              <option value="">{t('All stages')}</option>
               {STAGE_FILTERS.map((code) => (
                 <option key={code} value={code}>
                   {FULFILMENT_STATUS[code].label}
@@ -163,7 +167,7 @@ export function PosCakeCalendar() {
         </div>
         {registers.isError && (
           <p role="alert" className="form-error">
-            Register and maker choices could not be loaded.
+            {t('Register and maker choices could not be loaded.')}
           </p>
         )}
         {error && (
@@ -171,7 +175,7 @@ export function PosCakeCalendar() {
             {error}
           </p>
         )}
-        {schedule.isPending && <p role="status">Loading cake production…</p>}
+        {schedule.isPending && <p role="status">{t('Loading cake production…')}</p>}
         {schedule.isError && (
           <p role="alert" className="form-error">
             {schedule.error.message}
@@ -179,8 +183,10 @@ export function PosCakeCalendar() {
         )}
         {schedule.data && !items.length && (
           <Empty
-            title={view === 'week' ? 'No cake orders this week' : 'No cake orders on this day'}
-            body="Cakes appear on their production day, or on their pickup day until production is scheduled."
+            title={view === 'week' ? t('No cake orders this week') : t('No cake orders on this day')}
+            body={t(
+              'Cakes appear on their production day, or on their pickup day until production is scheduled.',
+            )}
           />
         )}
         {schedule.data && !!items.length && (
@@ -193,7 +199,7 @@ export function PosCakeCalendar() {
                     timeZone: 'UTC',
                   })}{' '}
                   {date(day)}
-                  {day === today() && <span className="badge blue">today</span>}
+                  {day === today() && <span className="badge blue">{t('today')}</span>}
                 </h3>
                 <DaySummary
                   day={summaries.data?.days.find((entry) => entry.date === day)}
@@ -214,7 +220,7 @@ export function PosCakeCalendar() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="pos-muted">No cakes</p>
+                  <p className="pos-muted">{t('No cakes')}</p>
                 )}
               </section>
             ))}
@@ -228,7 +234,7 @@ export function PosCakeCalendar() {
               disabled={cursors.length === 1 || schedule.isFetching}
               onClick={() => setCursors((pages) => pages.slice(0, -1))}
             >
-              Previous page
+              {t('Previous page')}
             </button>
             <button
               type="button"
@@ -239,7 +245,7 @@ export function PosCakeCalendar() {
                 if (next) setCursors((pages) => [...pages, next]);
               }}
             >
-              Next page
+              {t('Next page')}
             </button>
           </div>
         )}
@@ -272,8 +278,9 @@ function CakeCard({
   onOpen: () => void;
   onError: (message: string) => void;
 }) {
+  const { locale, t } = useLocale();
   const cake = pickup.cake;
-  const maker = makerName(cake, makers);
+  const maker = makerName(cake, makers, t);
   return (
     <li className="pos-order pos-cake-card">
       <div className="pos-order-top">
@@ -284,17 +291,25 @@ function CakeCard({
       </div>
       <OrderBadges row={pickup} payments={payments} />
       <div className="pos-order-meta">
-        {cake?.production_at && <span>Production {localTime(cake.production_at).split(' ').at(-1)}</span>}
-        <span>Pickup {localTime(pickup.pickup_at)}</span>
-        <span>{maker ? 'Maker ' + maker : 'No maker'}</span>
+        {cake?.production_at && (
+          <span>
+            {t('Production {time}', { time: localTime(cake.production_at, locale).split(' ').at(-1) ?? '' })}
+          </span>
+        )}
+        <span>{t('Pickup {time}', { time: localTime(pickup.pickup_at, locale) })}</span>
+        <span>{maker ? t('Maker {name}', { name: maker }) : t('No maker')}</span>
         {cake?.event && <span>{cake.event}</span>}
         {cake?.size && <span>{cake.size}</span>}
       </div>
-      {cake?.allergens && <p className="pos-cake-allergens">Allergens: {cake.allergens}</p>}
+      {cake?.allergens && (
+        <p className="pos-cake-allergens">
+          {t('Allergens')}: {cake.allergens}
+        </p>
+      )}
       {payments && (
         <div className="pos-order-money">
           <span>
-            Deposit{' '}
+            {t('Deposit')}{' '}
             <b>
               <Money value={pickup.advance_amount} />
             </b>
@@ -311,14 +326,15 @@ function CakeCard({
 }
 
 function DaySummary({ day, payments }: { day: CalendarDay | undefined; payments: boolean }) {
+  const { t } = useLocale();
   if (!day) return null;
   return (
     <p className="pos-cake-summary">
-      {daySummary(day)}
+      {daySummary(day, t)}
       {payments && day.balance_due > 0 && (
         <>
-          {' · Balance due '}
-          <Money value={day.balance_due} />
+          {' · '}
+          {t('Balance due')} <Money value={day.balance_due} />
         </>
       )}
     </p>

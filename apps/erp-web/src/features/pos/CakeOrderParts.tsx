@@ -27,15 +27,24 @@ import {
 } from './cakeOrders';
 import type { CakePickup } from './cakeOrders';
 import { Money, PosDialog, str } from './shared';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
+
+const PILL_TITLES = {
+  Order: 'Order status',
+  Fulfilment: 'Fulfilment status',
+  Payment: 'Payment status',
+} as const;
 
 function StatusPill({ kind, code }: { kind: 'Order' | 'Fulfilment' | 'Payment'; code: string }) {
+  const { known, t } = useLocale();
   const map = kind === 'Order' ? ORDER_STATUS : kind === 'Fulfilment' ? FULFILMENT_STATUS : PAYMENT_STATUS;
   const status = statusOf(map, code);
   return (
-    <span className={`badge ${status.tone}`} title={`${kind} status`}>
+    <span className={`badge ${status.tone}`} title={t(PILL_TITLES[kind])}>
       <i />
-      <span className="sr-only">{kind}: </span>
-      {status.label}
+      <span className="sr-only">{t(kind)}: </span>
+      {known(status.label) ?? status.label}
     </span>
   );
 }
@@ -55,29 +64,30 @@ const has = (value: unknown) => value !== null && value !== undefined && value !
 
 /** Booked total, deposit, balance due and (from V115 reads) paid, collected, refunded and credit figures. */
 export function PaymentFacts({ row }: { row: Row }) {
+  const { t } = useLocale();
   const open = orderStatus(row) === 'OPEN';
   return (
     <div className="pos-order-money">
       <span>
-        Booked{' '}
+        {t('Booked')}{' '}
         <b>
           <Money value={row.quoted_total} />
         </b>
       </span>
       <span>
-        Deposit{' '}
+        {t('Deposit')}{' '}
         <b>
           <Money value={row.advance_amount} />
         </b>
       </span>
       {open && (
         <span>
-          Balance due <b className="pos-cake-balance">{posCents(balanceDueCents(row))}</b>
+          {t('Balance due')} <b className="pos-cake-balance">{posCents(balanceDueCents(row))}</b>
         </span>
       )}
       {has(row.paid_total) && (
         <span>
-          Paid{' '}
+          {t('Paid')}{' '}
           <b>
             <Money value={row.paid_total} />
           </b>
@@ -85,7 +95,7 @@ export function PaymentFacts({ row }: { row: Row }) {
       )}
       {has(row.collected_total) && serverCents(row.collected_total) > 0n && (
         <span>
-          Collected sales{' '}
+          {t('Collected sales')}{' '}
           <b>
             <Money value={row.collected_total} />
           </b>
@@ -93,7 +103,7 @@ export function PaymentFacts({ row }: { row: Row }) {
       )}
       {has(row.refunded_total) && serverCents(row.refunded_total) > 0n && (
         <span>
-          Refunded{' '}
+          {t('Refunded')}{' '}
           <b>
             <Money value={row.refunded_total} />
           </b>
@@ -101,7 +111,7 @@ export function PaymentFacts({ row }: { row: Row }) {
       )}
       {!open && (has(row.advance_remaining) || has(row.advance_available_as_credit)) && (
         <span>
-          Deposit as credit{' '}
+          {t('Deposit as credit')}{' '}
           <b>
             <Money
               value={has(row.advance_remaining) ? row.advance_remaining : row.advance_available_as_credit}
@@ -115,12 +125,13 @@ export function PaymentFacts({ row }: { row: Row }) {
 
 /** The structured cake details (event, design, flavour, size, allergens) as a definition list. */
 export function CakeFacts({ pickup, makers }: { pickup: CakePickup; makers?: Row[] }) {
+  const { locale, t } = useLocale();
   const cake = pickup.cake;
   if (!cake) return null;
-  const facts: [string, string][] = [
+  const facts: [ShopText, string][] = [
     ['Event', text(cake.event)],
-    ['Production', localTime(cake.production_at)],
-    ['Maker', makerName(cake, makers)],
+    ['Production', localTime(cake.production_at, locale)],
+    ['Maker', makerName(cake, makers, t)],
     ['Flavour', text(cake.flavour)],
     ['Size', text(cake.size)],
   ];
@@ -129,15 +140,19 @@ export function CakeFacts({ pickup, makers }: { pickup: CakePickup; makers?: Row
       <dl className="pos-shift-facts">
         {facts.map(([label, value]) => (
           <div key={label}>
-            <dt>{label}</dt>
+            <dt>{t(label)}</dt>
             <dd>{value || '—'}</dd>
           </div>
         ))}
       </dl>
-      {cake.design && <p className="pos-order-note">Design — {cake.design}</p>}
+      {cake.design && (
+        <p className="pos-order-note">
+          {t('Design')} — {cake.design}
+        </p>
+      )}
       {cake.allergens && (
         <p className="pos-order-note pos-cake-allergens">
-          <strong>Allergens</strong> — {cake.allergens}
+          <strong>{t('Allergens')}</strong> — {cake.allergens}
         </p>
       )}
     </>
@@ -152,6 +167,7 @@ export function NextStageButton({
   pickup: CakePickup;
   onError: (message: string) => void;
 }) {
+  const { t } = useLocale();
   const refresh = usePosRefresh();
   const [pending, setPending] = useState(false);
   const next = canChangeProduction(pickup) ? nextStage(fulfilmentStatus(pickup)) : null;
@@ -176,8 +192,8 @@ export function NextStageButton({
   }
   return (
     <button type="button" className="button primary small" disabled={pending} onClick={() => void move()}>
-      {pending ? 'Saving…' : STAGE_ACTION[next]}
-      <span className="sr-only"> for {text(pickup.number)}</span>
+      {pending ? t('Saving…') : t(STAGE_ACTION[next])}
+      <span className="sr-only"> {t('for {number}', { number: text(pickup.number) })}</span>
     </button>
   );
 }
@@ -192,15 +208,16 @@ export function ProductionDialog({
   makers: Row[];
   onClose: () => void;
 }) {
+  const { known, locale, t } = useLocale();
   const refresh = usePosRefresh();
   const current = fulfilmentStatus(pickup);
   const next = nextStage(current);
   const stages = PRODUCTION_STAGES.filter((stage) => stage === current || stage === next);
   return (
     <PosDialog
-      title={'Production — ' + text(pickup.number)}
+      title={t('Production — {number}', { number: text(pickup.number) })}
       subtitle={text(pickup.customer)}
-      submit="Save production"
+      submit={t('Save production')}
       onClose={onClose}
       run={async (form, key) => {
         const body = productionBody(pickup, {
@@ -210,23 +227,23 @@ export function ProductionDialog({
           reason: str(form, 'reason'),
         });
         if (!hasProductionChange(body))
-          throw new Error('Change the stage, the production time or the maker.');
+          throw new Error(t('Change the stage, the production time or the maker.'));
         await request('/pos/pickups/' + encodeURIComponent(text(pickup.id)) + '/production', body, key);
         await refresh();
       }}
     >
       <label>
-        Production stage
+        {t('Production stage')}
         <select name="stage" defaultValue={current}>
           {stages.map((stage) => (
             <option key={stage} value={stage}>
-              {statusOf(FULFILMENT_STATUS, stage).label}
+              {known(statusOf(FULFILMENT_STATUS, stage).label) ?? statusOf(FULFILMENT_STATUS, stage).label}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Production date and time (Sri Lanka)
+        {t('Production date and time (Sri Lanka)')}
         <input
           name="productionAt"
           type="datetime-local"
@@ -235,9 +252,9 @@ export function ProductionDialog({
         />
       </label>
       <label>
-        Maker
+        {t('Maker')}
         <select name="makerId" defaultValue={pickup.cake?.maker_id ?? ''}>
-          <option value="">Not assigned</option>
+          <option value="">{t('Not assigned')}</option>
           {makers.map((user) => (
             <option key={text(user.id)} value={text(user.id)}>
               {text(user.name)}
@@ -246,10 +263,12 @@ export function ProductionDialog({
         </select>
       </label>
       <label>
-        Note (optional)
+        {t('Note (optional)')}
         <input name="reason" maxLength={200} autoComplete="off" />
       </label>
-      <p className="pos-muted">Pickup {localTime(pickup.pickup_at)}. A cake moves one stage at a time.</p>
+      <p className="pos-muted">
+        {t('Pickup {time}. A cake moves one stage at a time.', { time: localTime(pickup.pickup_at, locale) })}
+      </p>
     </PosDialog>
   );
 }
@@ -268,6 +287,7 @@ export function CakeOrderDetail({
   production: boolean;
   onClose: () => void;
 }) {
+  const { locale, t } = useLocale();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   if (editing) return <ProductionDialog pickup={pickup} makers={makers} onClose={() => setEditing(false)} />;
@@ -276,13 +296,17 @@ export function CakeOrderDetail({
       <div className="pos-form">
         <OrderBadges row={pickup} payments={payments} />
         <p className="pos-muted">
-          Pickup {localTime(pickup.pickup_at)} · {text(pickup.register_name)}
-          {pickup.customer_reference ? ` · Ref ${text(pickup.customer_reference)}` : ''}
+          {t('Pickup {time}', { time: localTime(pickup.pickup_at, locale) })} · {text(pickup.register_name)}
+          {pickup.customer_reference
+            ? ` · ${t('Ref {reference}', { reference: text(pickup.customer_reference) })}`
+            : ''}
         </p>
         <CakeFacts pickup={pickup} makers={makers} />
         {pickup.instructions && <p className="pos-order-note">{text(pickup.instructions)}</p>}
         {payments && <PaymentFacts row={pickup} />}
-        {pickup.sale_number && <p className="pos-muted">Sale receipt {text(pickup.sale_number)}</p>}
+        {pickup.sale_number && (
+          <p className="pos-muted">{t('Sale receipt {number}', { number: text(pickup.sale_number) })}</p>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -291,12 +315,12 @@ export function CakeOrderDetail({
       </div>
       <div className="dialog-footer">
         <button type="button" className="button secondary" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
         {production && canChangeProduction(pickup) && (
           <>
             <button type="button" className="button secondary" onClick={() => setEditing(true)}>
-              Schedule and maker
+              {t('Schedule and maker')}
             </button>
             <NextStageButton pickup={pickup} onError={setError} />
           </>

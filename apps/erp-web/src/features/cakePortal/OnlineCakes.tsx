@@ -34,20 +34,23 @@ import type { RequestDetail, RequestStatus, SetupView, StaffProduct } from './ap
 import { GROUPS } from './price';
 import type { Group, Options, OptionRow } from './price';
 import './cakePortal.css';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 const when = (iso: unknown) => text(iso).replace('T', ' ').slice(0, 16);
 
 export function StatusBadge({ status }: { status: RequestStatus }) {
+  const { known } = useLocale();
   const s = STATUS_LABEL[status] ?? { label: status, tone: 'gray' };
   return (
     <span className={`badge ${s.tone}`}>
       <i />
-      {s.label}
+      {known(s.label) ?? s.label}
     </span>
   );
 }
 
-const FILTERS: { value: string; label: string; statuses?: RequestStatus[] }[] = [
+const FILTERS: { value: string; label: ShopText; statuses?: RequestStatus[] }[] = [
   { value: 'REQUESTED', label: 'New' },
   { value: 'CHANGE_PROPOSED', label: 'Change proposed' },
   { value: 'AWAITING_DEPOSIT', label: 'Awaiting deposit' },
@@ -60,14 +63,15 @@ const FILTERS: { value: string; label: string; statuses?: RequestStatus[] }[] = 
  * transfer deposit) and the order page itself (on or off, link and QR code, rules, deposit and the cakes offered).
  */
 export function PosOnlineCakes() {
+  const { t } = useLocale();
   const [tab, setTab] = useState('requests');
   return (
     <>
       <Tabs
-        label="Online cakes"
+        label={t('Online cakes')}
         items={[
-          { value: 'requests', label: 'Requests' },
-          { value: 'page', label: 'Order page' },
+          { value: 'requests', label: t('Requests') },
+          { value: 'page', label: t('Order page') },
         ]}
         value={tab}
         onChange={setTab}
@@ -78,6 +82,7 @@ export function PosOnlineCakes() {
 }
 
 function RequestsPane() {
+  const { t } = useLocale();
   const [status, setStatus] = useState('REQUESTED');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -85,9 +90,9 @@ function RequestsPane() {
   const list = useRequests(status, q);
   const counts = list.data?.counts ?? {};
   const columns: Column[] = [
-    { label: 'Request', key: 'number' },
+    { label: t('Request'), key: 'number' },
     {
-      label: 'Customer',
+      label: t('Customer'),
       render: (r) => (
         <>
           {text(r.customer_name)}
@@ -97,16 +102,18 @@ function RequestsPane() {
       ),
     },
     {
-      label: 'Cake',
+      label: t('Cake'),
       render: (r) => (
         <>
           {text(r.product_name)}
-          {Number(r.photos) > 0 && <span className="pos-muted"> · {text(r.photos)} photo(s)</span>}
+          {Number(r.photos) > 0 && (
+            <span className="pos-muted"> · {t('{count} photo(s)', { count: text(r.photos) })}</span>
+          )}
         </>
       ),
     },
     {
-      label: 'Pickup',
+      label: t('Pickup'),
       key: 'pickup_at',
       render: (r) => (
         <>
@@ -114,23 +121,23 @@ function RequestsPane() {
           {r.proposed_pickup_at && (
             <>
               <br />
-              <span className="pos-muted">proposed {when(r.proposed_pickup_at)}</span>
+              <span className="pos-muted">{t('proposed {time}', { time: when(r.proposed_pickup_at) })}</span>
             </>
           )}
         </>
       ),
     },
-    { label: 'Price', render: (r) => <Money value={r.proposed_price ?? r.price} /> },
-    { label: 'Deposit', render: (r) => <Money value={r.deposit_amount} /> },
+    { label: t('Price'), render: (r) => <Money value={r.proposed_price ?? r.price} /> },
+    { label: t('Deposit'), render: (r) => <Money value={r.deposit_amount} /> },
     {
-      label: 'Status',
+      label: t('Status'),
       render: (r) => (
         <>
           <StatusBadge status={r.status as RequestStatus} />
           {r.transfer_reported_at && r.status === 'AWAITING_DEPOSIT' && (
             <>
               <br />
-              <span className="pos-muted">transfer reported</span>
+              <span className="pos-muted">{t('transfer reported')}</span>
             </>
           )}
           {r.order_number && (
@@ -146,20 +153,24 @@ function RequestsPane() {
   return (
     <>
       <Tabs
-        label="Request status"
+        label={t('Request status')}
         compact
-        items={FILTERS.map((f) => ({ ...f, count: f.value ? counts[f.value as RequestStatus] : undefined }))}
+        items={FILTERS.map((f) => ({
+          ...f,
+          label: t(f.label),
+          count: f.value ? counts[f.value as RequestStatus] : undefined,
+        }))}
         value={status}
         onChange={setStatus}
       />
-      <section className="pos-pane-body" aria-label="Online cake requests">
+      <section className="pos-pane-body" aria-label={t('Online cake requests')}>
         <div className="pos-toolbar">
           <label className="search-input pos-receipt-search">
             <Search size={16} aria-hidden="true" />
             <input
               type="search"
-              aria-label="Search request, customer or phone"
-              placeholder="Search request, customer or phone"
+              aria-label={t('Search request, customer or phone')}
+              placeholder={t('Search request, customer or phone')}
               maxLength={100}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -172,21 +183,23 @@ function RequestsPane() {
             disabled={list.isFetching}
             onClick={() => void list.refetch()}
           >
-            <RefreshCw size={14} aria-hidden="true" /> Refresh
+            <RefreshCw size={14} aria-hidden="true" /> {t('Refresh')}
           </button>
         </div>
-        {list.isPending && <p role="status">Loading requests…</p>}
+        {list.isPending && <p role="status">{t('Loading requests…')}</p>}
         {list.isError && (
           <p role="alert" className="form-error">
-            Requests could not be loaded: {list.error.message}
+            {t('Requests could not be loaded: {problem}', { problem: list.error.message })}
           </p>
         )}
         {list.data && !list.data.items.length && (
-          <p className="pos-muted">No online requests {status ? 'with this status' : 'yet'}.</p>
+          <p className="pos-muted">
+            {status ? t('No online requests with this status.') : t('No online requests yet.')}
+          </p>
         )}
         {list.data && list.data.items.length > 0 && (
           <Table
-            label="Online cake requests"
+            label={t('Online cake requests')}
             rows={list.data.items as unknown as Row[]}
             columns={columns}
             onRow={(r) => setOpen(r.id)}
@@ -194,7 +207,7 @@ function RequestsPane() {
           />
         )}
         {list.data?.next && (
-          <p className="pos-muted">Showing the latest 100. Search to find older requests.</p>
+          <p className="pos-muted">{t('Showing the latest 100. Search to find older requests.')}</p>
         )}
       </section>
       {open && <RequestDrawer id={open} onClose={() => setOpen(null)} />}
@@ -205,6 +218,7 @@ function RequestsPane() {
 type Prompt = 'accept' | 'decline' | 'propose' | 'cancel' | 'verify' | null;
 
 function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+  const { status, t } = useLocale();
   const { can, notify } = useWorkspace();
   const detail = useRequest(id);
   const refresh = useOnlineCakesRefresh();
@@ -218,24 +232,29 @@ function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     notify(message);
   };
   return (
-    <Overlay title={d ? `Online request ${d.number}` : 'Online request'} onClose={onClose} wide drawer>
-      {detail.isPending && <p role="status">Loading…</p>}
+    <Overlay
+      title={d ? t('Online request {number}', { number: d.number }) : t('Online request')}
+      onClose={onClose}
+      wide
+      drawer
+    >
+      {detail.isPending && <p role="status">{t('Loading…')}</p>}
       {detail.isError && <p className="form-error">{detail.error.message}</p>}
       {d && (
         <div className="pos-form">
           <dl className="pay-facts">
-            <dt>Status</dt>
+            <dt>{t('Status')}</dt>
             <dd>
               <StatusBadge status={d.status} />
               {d.order &&
-                ` Cake order ${d.order.number} (${text(d.order.cake_stage).toLowerCase().replaceAll('_', ' ')})`}
+                ` ${t('Cake order {number} ({stage})', { number: d.order.number, stage: status(text(d.order.cake_stage)) })}`}
             </dd>
-            <dt>Customer</dt>
+            <dt>{t('Customer')}</dt>
             <dd>
               {d.customer_name} · {d.customer_phone}
               {d.customer_email ? ` · ${d.customer_email}` : ''} · {d.language.toUpperCase()}
             </dd>
-            <dt>Cake</dt>
+            <dt>{t('Cake')}</dt>
             <dd>
               {d.product_name}
               {(d.selection.parts ?? []).map((p) => (
@@ -247,61 +266,66 @@ function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </dd>
             {d.message && (
               <>
-                <dt>Message</dt>
+                <dt>{t('Message')}</dt>
                 <dd>“{d.message}”</dd>
               </>
             )}
             {d.notes && (
               <>
-                <dt>Notes</dt>
+                <dt>{t('Notes')}</dt>
                 <dd>{d.notes}</dd>
               </>
             )}
-            <dt>Pickup</dt>
+            <dt>{t('Pickup')}</dt>
             <dd>{when(d.pickup_at)}</dd>
-            <dt>Price</dt>
+            <dt>{t('Price')}</dt>
             <dd>
-              <Money value={d.price} /> (deposit <Money value={d.deposit_amount} />)
+              <Money value={d.price} /> ({t('deposit')} <Money value={d.deposit_amount} />)
             </dd>
             {d.status === 'CHANGE_PROPOSED' && (
               <>
-                <dt>Proposed</dt>
+                <dt>{t('Proposed')}</dt>
                 <dd>
                   {d.proposed_price != null && <Money value={d.proposed_price} />}{' '}
                   {d.proposed_pickup_at && when(d.proposed_pickup_at)} · {d.proposal_note}
                   <br />
-                  <span className="pos-muted">Waiting for the customer to accept on the status page.</span>
+                  <span className="pos-muted">
+                    {t('Waiting for the customer to accept on the status page.')}
+                  </span>
                 </dd>
               </>
             )}
             {d.decision_note && (
               <>
-                <dt>Reason</dt>
+                <dt>{t('Reason')}</dt>
                 <dd>{d.decision_note}</dd>
               </>
             )}
             {d.transfer_reported_at && (
               <>
-                <dt>Transfer</dt>
+                <dt>{t('Transfer')}</dt>
                 <dd>
-                  Reported {when(d.transfer_reported_at)}
-                  {d.transfer_reference ? ` · reference ${d.transfer_reference}` : ''} · bank reference{' '}
-                  {d.bank_reference}
+                  {t('Reported {time}', { time: when(d.transfer_reported_at) })}
+                  {d.transfer_reference
+                    ? ` · ${t('reference {reference}', { reference: d.transfer_reference })}`
+                    : ''}
+                  {' · '}
+                  {t('bank reference {reference}', { reference: d.bank_reference })}
                 </dd>
               </>
             )}
             {d.paid_via && (
               <>
-                <dt>Deposit paid</dt>
-                <dd>{d.paid_via === 'PAYHERE' ? 'Online (PayHere)' : 'Bank transfer'}</dd>
+                <dt>{t('Deposit paid')}</dt>
+                <dd>{d.paid_via === 'PAYHERE' ? t('Online (PayHere)') : t('Bank transfer')}</dd>
               </>
             )}
           </dl>
           {d.photos.length > 0 && (
-            <div className="online-cakes-photos" aria-label="Reference photos">
+            <div className="online-cakes-photos" aria-label={t('Reference photos')}>
               {d.photos.map((p) => (
                 <a key={p.position} href={p.data_url} target="_blank" rel="noreferrer">
-                  <img src={p.data_url} alt={`Reference photo ${p.position}`} />
+                  <img src={p.data_url} alt={t('Reference photo {position}', { position: p.position })} />
                 </a>
               ))}
             </div>
@@ -309,27 +333,27 @@ function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <div className="pos-toolbar">
             {editor && d.status === 'REQUESTED' && (
               <button type="button" className="button primary" onClick={() => setPrompt('accept')}>
-                Accept
+                {t('Accept')}
               </button>
             )}
             {editor && ['REQUESTED', 'CHANGE_PROPOSED'].includes(d.status) && (
               <>
                 <button type="button" className="button secondary" onClick={() => setPrompt('propose')}>
-                  Propose a change
+                  {t('Propose a change')}
                 </button>
                 <button type="button" className="button secondary" onClick={() => setPrompt('decline')}>
-                  Decline
+                  {t('Decline')}
                 </button>
               </>
             )}
             {reviewer && d.status === 'AWAITING_DEPOSIT' && d.transfer_method_id && (
               <button type="button" className="button primary" onClick={() => setPrompt('verify')}>
-                Verify bank transfer
+                {t('Verify bank transfer')}
               </button>
             )}
             {editor && d.status === 'AWAITING_DEPOSIT' && (
               <button type="button" className="button secondary" onClick={() => setPrompt('cancel')}>
-                Cancel request
+                {t('Cancel request')}
               </button>
             )}
             <button
@@ -343,19 +367,19 @@ function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               }
             >
               <Copy size={14} aria-hidden="true" />{' '}
-              {copied ? 'Status link copied' : 'Copy customer status link'}
+              {copied ? t('Status link copied') : t('Copy customer status link')}
             </button>
           </div>
           {d.payments.length > 0 && (
             <p className="pos-muted">
-              Online payments: {d.payments.map((p) => `${p.number} ${p.status.toLowerCase()}`).join(', ')}
+              {t('Online payments')}: {d.payments.map((p) => `${p.number} ${status(p.status)}`).join(', ')}
             </p>
           )}
-          <ol className="cake-timeline" aria-label="History">
+          <ol className="cake-timeline" aria-label={t('History')}>
             {d.events.map((e, i) => (
               <li key={i}>
                 <span>
-                  {text(e.kind).toLowerCase().replaceAll('_', ' ')}
+                  {status(text(e.kind))}
                   {e.note ? `: ${e.note}` : ''}
                   {e.actor ? ` · ${e.actor}` : ''}
                 </span>
@@ -367,41 +391,41 @@ function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       )}
       {d && prompt === 'accept' && (
         <PosDialog
-          title={`Accept ${d.number}`}
-          subtitle="The customer is asked to pay the deposit."
-          submit="Accept"
+          title={t('Accept {number}', { number: d.number })}
+          subtitle={t('The customer is asked to pay the deposit.')}
+          submit={t('Accept')}
           onClose={() => setPrompt(null)}
           run={async (f, key) => {
             await acceptRequest(d.id, str(f, 'note'), key);
-            await done(`${d.number} accepted. The customer can now pay the deposit.`);
+            await done(t('{number} accepted. The customer can now pay the deposit.', { number: d.number }));
           }}
         >
           <label>
-            Note for the customer (optional)
+            {t('Note for the customer (optional)')}
             <input name="note" maxLength={400} autoComplete="off" />
           </label>
         </PosDialog>
       )}
       {d && prompt === 'decline' && (
         <ReasonDialog
-          title={`Decline ${d.number}`}
-          submit="Decline"
-          label="Reason (sent to the customer)"
+          title={t('Decline {number}', { number: d.number })}
+          submit={t('Decline')}
+          label={t('Reason (sent to the customer)')}
           onClose={() => setPrompt(null)}
           run={async (reason, key) => {
             await declineRequest(d.id, reason, key);
-            await done(`${d.number} declined.`);
+            await done(t('{number} declined.', { number: d.number }));
           }}
         />
       )}
       {d && prompt === 'cancel' && (
         <ReasonDialog
-          title={`Cancel ${d.number}`}
-          submit="Cancel request"
+          title={t('Cancel {number}', { number: d.number })}
+          submit={t('Cancel request')}
           onClose={() => setPrompt(null)}
           run={async (reason, key) => {
             await cancelRequest(d.id, reason, key);
-            await done(`${d.number} cancelled.`);
+            await done(t('{number} cancelled.', { number: d.number }));
           }}
         />
       )}
@@ -420,11 +444,12 @@ function ProposeDialog({
   onClose: () => void;
   done: (message: string) => Promise<void>;
 }) {
+  const { t } = useLocale();
   return (
     <PosDialog
-      title={`Propose a change to ${request.number}`}
-      subtitle="The customer accepts it on the status page, or cancels the request."
-      submit="Send proposal"
+      title={t('Propose a change to {number}', { number: request.number })}
+      subtitle={t('The customer accepts it on the status page, or cancels the request.')}
+      submit={t('Send proposal')}
       onClose={onClose}
       run={async (f, key) => {
         const price = str(f, 'price');
@@ -440,23 +465,23 @@ function ProposeDialog({
           },
           key,
         );
-        await done(`Proposal sent for ${request.number}.`);
+        await done(t('Proposal sent for {number}.', { number: request.number }));
       }}
     >
       <label>
-        New price (leave empty to keep {text(request.price)})
+        {t('New price (leave empty to keep {price})', { price: text(request.price) })}
         <input name="price" type="number" min="0.01" step="0.01" inputMode="decimal" />
       </label>
       <label>
-        New pickup date (optional)
+        {t('New pickup date (optional)')}
         <input name="date" type="date" />
       </label>
       <label>
-        New pickup time (optional)
+        {t('New pickup time (optional)')}
         <input name="time" type="time" step={900} />
       </label>
       <label>
-        Why (sent to the customer)
+        {t('Why (sent to the customer)')}
         <input name="note" required minLength={3} maxLength={400} autoComplete="off" />
       </label>
     </PosDialog>
@@ -472,26 +497,30 @@ function VerifyDialog({
   onClose: () => void;
   done: (message: string) => Promise<void>;
 }) {
+  const { t } = useLocale();
   const lines = useStatementLines(request.id, true);
   const items = lines.data?.items ?? [];
   return (
     <PosDialog
-      title={`Verify the deposit for ${request.number}`}
-      subtitle={`Pick the bank statement credit for the deposit of ${text(request.deposit_amount)} (reference ${request.bank_reference}).`}
-      submit="Verify and book the cake"
+      title={t('Verify the deposit for {number}', { number: request.number })}
+      subtitle={t('Pick the bank statement credit for the deposit of {amount} (reference {reference}).', {
+        amount: text(request.deposit_amount),
+        reference: request.bank_reference,
+      })}
+      submit={t('Verify and book the cake')}
       wide
       disabled={!items.length}
       onClose={onClose}
       run={async (f, key) => {
         await verifyTransfer(request.id, str(f, 'line'), str(f, 'note'), key);
-        await done(`Deposit verified: ${request.number} is now a cake order.`);
+        await done(t('Deposit verified: {number} is now a cake order.', { number: request.number }));
       }}
     >
-      {lines.isPending && <p role="status">Loading statement lines…</p>}
+      {lines.isPending && <p role="status">{t('Loading statement lines…')}</p>}
       {lines.isError && <p className="form-error">{lines.error.message}</p>}
       {lines.data && !items.length && (
         <p className="pos-muted">
-          No unmatched credit on the transfer account fits. Import the latest bank statement.
+          {t('No unmatched credit on the transfer account fits. Import the latest bank statement.')}
         </p>
       )}
       {items.map((l, i) => (
@@ -499,12 +528,12 @@ function VerifyDialog({
           <input type="radio" name="line" value={l.id} defaultChecked={i === 0} required />
           {l.date} · <Money value={l.amount} /> · {l.description}
           {l.reference ? ` · ${l.reference}` : ''}
-          {l.reference_matched ? ' · reference matches' : ''}
-          {!l.within_tolerance ? ' · amount differs' : ''}
+          {l.reference_matched ? ` · ${t('reference matches')}` : ''}
+          {!l.within_tolerance ? ` · ${t('amount differs')}` : ''}
         </label>
       ))}
       <label>
-        Note (optional)
+        {t('Note (optional)')}
         <input name="note" maxLength={400} autoComplete="off" />
       </label>
     </PosDialog>
@@ -513,7 +542,7 @@ function VerifyDialog({
 
 // ------------------------------------------------------------------ the order page
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAYS: ShopText[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /** The QR poster for the counter: the shop's name, the order page's QR code and the words in three languages. */
 export function posterHtml(shopName: string, url: string) {
@@ -529,18 +558,19 @@ p{font-size:18px;margin:6px 0}svg{width:320px;height:320px;margin:24px auto;disp
 }
 
 function OrderPagePane() {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const setup = useSetup();
   const editor = can(...EDITOR_ROLES);
-  if (setup.isPending) return <p role="status">Loading the order page…</p>;
+  if (setup.isPending) return <p role="status">{t('Loading the order page…')}</p>;
   if (setup.isError)
     return (
       <p role="alert" className="form-error">
-        The order page could not be loaded: {setup.error.message}
+        {t('The order page could not be loaded: {problem}', { problem: setup.error.message })}
       </p>
     );
   return (
-    <section className="pos-pane-body" aria-label="Online order page">
+    <section className="pos-pane-body" aria-label={t('Online order page')}>
       <LinkPanel view={setup.data} editor={editor} />
       <SettingsForm view={setup.data} editor={editor} />
       <ProductsPanel view={setup.data} editor={editor} />
@@ -549,6 +579,7 @@ function OrderPagePane() {
 }
 
 function LinkPanel({ view, editor }: { view: SetupView; editor: boolean }) {
+  const { t } = useLocale();
   const { notify } = useWorkspace();
   const refresh = useOnlineCakesRefresh();
   const [busy, setBusy] = useState(false);
@@ -556,14 +587,14 @@ function LinkPanel({ view, editor }: { view: SetupView; editor: boolean }) {
   const url = view.slug_url ?? view.share_url;
   const name = view.settings.shop_name || 'Our cakes';
   if (!view.configured)
-    return <p className="pos-muted">Save the settings below to create the order page and its link.</p>;
+    return <p className="pos-muted">{t('Save the settings below to create the order page and its link.')}</p>;
   async function rotate() {
     setBusy(true);
     setError('');
     try {
       await rotateLink(newRequestKey());
       await refresh();
-      notify('A new share link was made; the previous one no longer opens the page.');
+      notify(t('A new share link was made; the previous one no longer opens the page.'));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -572,18 +603,18 @@ function LinkPanel({ view, editor }: { view: SetupView; editor: boolean }) {
   }
   return (
     <div className="online-cakes-link">
-      {url && <QrCode value={url} size={160} label={`QR code for ${url}`} />}
+      {url && <QrCode value={url} size={160} label={t('QR code for {url}', { url })} />}
       <div className="online-cakes-link-text">
-        <strong>{view.settings.enabled ? 'The order page is on' : 'The order page is off'}</strong>
+        <strong>{view.settings.enabled ? t('The order page is on') : t('The order page is off')}</strong>
         {view.slug_url && (
           <label>
-            Page address
+            {t('Page address')}
             <input readOnly value={view.slug_url} onFocus={(e) => e.target.select()} />
           </label>
         )}
         {view.share_url && (
           <label>
-            Share link
+            {t('Share link')}
             <input readOnly value={view.share_url} onFocus={(e) => e.target.select()} />
           </label>
         )}
@@ -594,7 +625,7 @@ function LinkPanel({ view, editor }: { view: SetupView; editor: boolean }) {
               className="button secondary small"
               onClick={() => void navigator.clipboard?.writeText(url)}
             >
-              <Copy size={14} aria-hidden="true" /> Copy link
+              <Copy size={14} aria-hidden="true" /> {t('Copy link')}
             </button>
           )}
           {url && (
@@ -603,7 +634,7 @@ function LinkPanel({ view, editor }: { view: SetupView; editor: boolean }) {
               className="button secondary small"
               onClick={() => printHtml(posterHtml(name, url))}
             >
-              <Printer size={14} aria-hidden="true" /> Print QR poster
+              <Printer size={14} aria-hidden="true" /> {t('Print QR poster')}
             </button>
           )}
           {editor && (
@@ -613,15 +644,16 @@ function LinkPanel({ view, editor }: { view: SetupView; editor: boolean }) {
               disabled={busy}
               onClick={() => void rotate()}
             >
-              {busy && <LoaderCircle className="spin" size={14} />} New share link
+              {busy && <LoaderCircle className="spin" size={14} />} {t('New share link')}
             </button>
           )}
         </div>
         {error && <p className="form-error">{error}</p>}
         {!view.online_payments_ready && (
           <p className="pos-muted">
-            Online deposits need PayHere set up under Online payments. Until then customers pay by bank
-            transfer.
+            {t(
+              'Online deposits need PayHere set up under Online payments. Until then customers pay by bank transfer.',
+            )}
           </p>
         )}
       </div>
@@ -630,6 +662,7 @@ function LinkPanel({ view, editor }: { view: SetupView; editor: boolean }) {
 }
 
 function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
+  const { t } = useLocale();
   const { notify } = useWorkspace();
   const refresh = useOnlineCakesRefresh();
   const s = view.settings;
@@ -671,7 +704,7 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
         newRequestKey(),
       );
       await refresh();
-      notify('Online order settings saved.');
+      notify(t('Online order settings saved.'));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -679,34 +712,34 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
     }
   }
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label="Order page settings">
+    <form onSubmit={(e) => void submit(e)} aria-label={t('Order page settings')}>
       <fieldset className="pos-form" disabled={!editor || pending}>
-        <legend>Settings</legend>
+        <legend>{t('Settings')}</legend>
         <label className="pay-check">
-          <input type="checkbox" name="enabled" defaultChecked={s.enabled} /> Take cake orders online
+          <input type="checkbox" name="enabled" defaultChecked={s.enabled} /> {t('Take cake orders online')}
         </label>
         <label>
-          Page address /order/…
+          {t('Page address /order/…')}
           <input
             name="slug"
             defaultValue={s.slug ?? ''}
             pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]"
             maxLength={40}
-            placeholder="your-shop"
+            placeholder={t('your-shop')}
           />
         </label>
         <label>
-          Shop name on the page
+          {t('Shop name on the page')}
           <input name="shopName" defaultValue={s.shop_name ?? ''} maxLength={80} />
         </label>
         <label>
-          Welcome text
+          {t('Welcome text')}
           <textarea name="intro" defaultValue={s.intro ?? ''} maxLength={400} rows={2} />
         </label>
         <label>
-          Shop (register) whose cake orders these become
+          {t('Shop (register) whose cake orders these become')}
           <select name="registerId" defaultValue={s.register_id ?? ''}>
-            <option value="">Choose a register</option>
+            <option value="">{t('Choose a register')}</option>
             {view.registers
               .filter((r) => r.active || r.id === s.register_id)
               .map((r) => (
@@ -717,7 +750,7 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
           </select>
         </label>
         <fieldset>
-          <legend>Open days</legend>
+          <legend>{t('Open days')}</legend>
           {DAYS.map((day, i) => (
             <label key={day} className="pay-check">
               <input
@@ -725,20 +758,20 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
                 name={`day${i + 1}`}
                 defaultChecked={s.open_days.includes(String(i + 1))}
               />{' '}
-              {day}
+              {t(day)}
             </label>
           ))}
         </fieldset>
         <label>
-          Pickups from
+          {t('Pickups from')}
           <input name="opensAt" type="time" defaultValue={s.opens_at} required />
         </label>
         <label>
-          Pickups until
+          {t('Pickups until')}
           <input name="closesAt" type="time" defaultValue={s.closes_at} required />
         </label>
         <label>
-          Pickup slot (minutes)
+          {t('Pickup slot (minutes)')}
           <select name="slotMinutes" defaultValue={String(s.slot_minutes)}>
             {[15, 30, 60].map((m) => (
               <option key={m} value={m}>
@@ -748,11 +781,11 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
           </select>
         </label>
         <label>
-          Notice (days, unless a cake sets its own)
+          {t('Notice (days, unless a cake sets its own)')}
           <input name="leadDays" type="number" min={0} max={60} defaultValue={s.lead_days} required />
         </label>
         <label>
-          Orders taken up to (days ahead)
+          {t('Orders taken up to (days ahead)')}
           <input
             name="maxDaysAhead"
             type="number"
@@ -763,25 +796,26 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
           />
         </label>
         <label>
-          Cakes per day at most (empty: no limit)
+          {t('Cakes per day at most (empty: no limit)')}
           <input name="dailyLimit" type="number" min={1} max={500} defaultValue={s.daily_limit ?? ''} />
         </label>
         <label>
-          Requests per hour at most (spam guard)
+          {t('Requests per hour at most (spam guard)')}
           <input name="hourlyLimit" type="number" min={1} max={500} defaultValue={s.hourly_limit} required />
         </label>
         <fieldset>
-          <legend>Deposit</legend>
+          <legend>{t('Deposit')}</legend>
           <label className="pay-check">
-            <input type="radio" checked={kind === 'PERCENT'} onChange={() => setKind('PERCENT')} /> A
-            percentage
+            <input type="radio" checked={kind === 'PERCENT'} onChange={() => setKind('PERCENT')} />{' '}
+            {t('A percentage')}
           </label>
           <label className="pay-check">
-            <input type="radio" checked={kind === 'FIXED'} onChange={() => setKind('FIXED')} /> A fixed amount
+            <input type="radio" checked={kind === 'FIXED'} onChange={() => setKind('FIXED')} />{' '}
+            {t('A fixed amount')}
           </label>
           {kind === 'PERCENT' ? (
             <label>
-              Percent of the price
+              {t('Percent of the price')}
               <input
                 name="depositPercent"
                 type="number"
@@ -794,7 +828,7 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
             </label>
           ) : (
             <label>
-              Amount (Rs.)
+              {t('Amount (Rs.)')}
               <input
                 name="depositFixed"
                 type="number"
@@ -807,11 +841,11 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
           )}
         </fieldset>
         <label>
-          Message on the cake: characters at most (0: no messages)
+          {t('Message on the cake: characters at most (0: no messages)')}
           <input name="messageMax" type="number" min={0} max={120} defaultValue={s.message_max} required />
         </label>
         <label>
-          Message price (Rs.)
+          {t('Message price (Rs.)')}
           <input
             name="messagePrice"
             type="number"
@@ -828,12 +862,12 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
             defaultChecked={s.payhere}
             disabled={!view.online_payments_ready}
           />{' '}
-          Deposit online with PayHere
+          {t('Deposit online with PayHere')}
         </label>
         <label>
-          Bank transfer deposits to
+          {t('Bank transfer deposits to')}
           <select name="transferMethodId" defaultValue={s.transfer_method_id ?? ''}>
-            <option value="">No bank transfers</option>
+            <option value="">{t('No bank transfers')}</option>
             {view.transfer_methods
               .filter((m) => m.enabled || m.id === s.transfer_method_id)
               .map((m) => (
@@ -844,7 +878,7 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
           </select>
         </label>
         <label>
-          Bank transfer instructions for the customer
+          {t('Bank transfer instructions for the customer')}
           <textarea
             name="bankInstructions"
             defaultValue={s.bank_instructions ?? ''}
@@ -860,7 +894,7 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
         {editor && (
           <div className="pos-toolbar">
             <button className="button primary">
-              {pending && <LoaderCircle className="spin" size={15} />} Save settings
+              {pending && <LoaderCircle className="spin" size={15} />} {t('Save settings')}
             </button>
           </div>
         )}
@@ -870,37 +904,42 @@ function SettingsForm({ view, editor }: { view: SetupView; editor: boolean }) {
 }
 
 function ProductsPanel({ view, editor }: { view: SetupView; editor: boolean }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState<StaffProduct | 'new' | null>(null);
   const columns: Column[] = [
-    { label: 'Code', key: 'code' },
-    { label: 'Cake', key: 'name' },
+    { label: t('Code'), key: 'code' },
+    { label: t('Cake'), key: 'name' },
     {
-      label: 'Sizes',
+      label: t('Sizes'),
       render: (r) =>
         ((r.options as unknown as Options).sizes ?? []).map((s) => `${s.label} ${text(s.price)}`).join(', '),
     },
-    { label: 'Notice', render: (r) => (r.lead_days == null ? 'shop default' : `${text(r.lead_days)} days`) },
-    { label: 'Item', render: (r) => text(r.item_sku) },
-    { label: 'On the page', render: (r) => (r.active ? 'Yes' : 'No') },
+    {
+      label: t('Notice'),
+      render: (r) =>
+        r.lead_days == null ? t('shop default') : t('{count} days', { count: text(r.lead_days) }),
+    },
+    { label: t('Item'), render: (r) => text(r.item_sku) },
+    { label: t('On the page'), render: (r) => (r.active ? t('Yes') : t('No')) },
   ];
   return (
     <div>
       <div className="pos-toolbar">
-        <strong>Cakes on the page</strong>
+        <strong>{t('Cakes on the page')}</strong>
         <span className="pos-spacer" />
         {editor && (
           <button type="button" className="button secondary small" onClick={() => setOpen('new')}>
-            <Plus size={14} aria-hidden="true" /> Add a cake
+            <Plus size={14} aria-hidden="true" /> {t('Add a cake')}
           </button>
         )}
       </div>
       {!view.products.length ? (
         <p className="pos-muted">
-          No cakes yet. Add the cakes customers can order, with their sizes and prices.
+          {t('No cakes yet. Add the cakes customers can order, with their sizes and prices.')}
         </p>
       ) : (
         <Table
-          label="Cakes on the order page"
+          label={t('Cakes on the order page')}
           rows={view.products as unknown as Row[]}
           columns={columns}
           onRow={editor ? (r) => setOpen(view.products.find((p) => p.id === r.id) ?? null) : undefined}
@@ -911,7 +950,7 @@ function ProductsPanel({ view, editor }: { view: SetupView; editor: boolean }) {
   );
 }
 
-const GROUP_LABEL: Record<Group, string> = {
+const GROUP_LABEL: Record<Group, ShopText> = {
   sizes: 'Sizes (price, quantity of the linked item)',
   shapes: 'Shapes (extra)',
   flavours: 'Flavours (extra)',
@@ -949,14 +988,17 @@ export function parseOptions(lines: string, group: Group): OptionRow[] {
 }
 
 function ProductDialog({ product, onClose }: { product: StaffProduct | null; onClose: () => void }) {
+  const { t } = useLocale();
   const { notify } = useWorkspace();
   const refresh = useOnlineCakesRefresh();
-  const options = product?.options ?? { sizes: [{ code: '1KG', label: '1 kg', price: '' }] };
+  const options = product?.options ?? { sizes: [{ code: '1KG', label: t('1 kg'), price: '' }] };
   return (
     <PosDialog
-      title={product ? `Edit ${product.name}` : 'Add a cake'}
-      subtitle="One option per line: CODE | Name | amount. A size can add | quantity (how many of the linked item the bake plan counts, e.g. 2 for a 2 kg cake of a 1 kg item); an icing colour | #rrggbb."
-      submit="Save cake"
+      title={product ? t('Edit {name}', { name: product.name }) : t('Add a cake')}
+      subtitle={t(
+        'One option per line: CODE | Name | amount. A size can add | quantity (how many of the linked item the bake plan counts, e.g. 2 for a 2 kg cake of a 1 kg item); an icing colour | #rrggbb.',
+      )}
+      submit={t('Save cake')}
       wide
       onClose={onClose}
       run={async (f, key) => {
@@ -978,11 +1020,11 @@ function ProductDialog({ product, onClose }: { product: StaffProduct | null; onC
           key,
         );
         await refresh();
-        notify(`${str(f, 'name')} saved.`);
+        notify(t('{name} saved.', { name: str(f, 'name') }));
       }}
     >
       <label>
-        Code
+        {t('Code')}
         <input
           name="code"
           defaultValue={product?.code ?? ''}
@@ -992,29 +1034,29 @@ function ProductDialog({ product, onClose }: { product: StaffProduct | null; onC
         />
       </label>
       <label>
-        Name
+        {t('Name')}
         <input name="name" defaultValue={product?.name ?? ''} required minLength={2} maxLength={80} />
       </label>
       <label>
-        Description
+        {t('Description')}
         <input name="description" defaultValue={product?.description ?? ''} maxLength={400} />
       </label>
       <label>
-        Notice in days (empty: the shop's default)
+        {t("Notice in days (empty: the shop's default)")}
         <input name="leadDays" type="number" min={0} max={60} defaultValue={product?.lead_days ?? ''} />
       </label>
       <label>
-        Order on the page
+        {t('Order on the page')}
         <input name="sortOrder" type="number" min={0} max={9999} defaultValue={product?.sort_order ?? 0} />
       </label>
       <label className="pay-check">
-        <input type="checkbox" name="active" defaultChecked={product?.active ?? true} /> Show on the order
-        page
+        <input type="checkbox" name="active" defaultChecked={product?.active ?? true} />{' '}
+        {t('Show on the order page')}
       </label>
       <div className="online-cakes-options">
         {GROUPS.map((group) => (
           <label key={group}>
-            {GROUP_LABEL[group]}
+            {t(GROUP_LABEL[group])}
             <textarea
               name={group}
               defaultValue={optionsText(options, group)}
@@ -1025,7 +1067,9 @@ function ProductDialog({ product, onClose }: { product: StaffProduct | null; onC
         ))}
       </div>
       {product?.item_sku && (
-        <p className="pos-muted">Linked to item {product.item_sku} (its photo shows on the page).</p>
+        <p className="pos-muted">
+          {t('Linked to item {sku} (its photo shows on the page).', { sku: product.item_sku })}
+        </p>
       )}
     </PosDialog>
   );
