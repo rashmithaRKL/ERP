@@ -95,6 +95,8 @@ class StartPackDemoSeedTest extends IntegrationTestBase {
 
     @Test
     void anOrdinaryWorkspaceIsNeverSeeded() {
+        // Another test class may have left the sample client's workspace behind: without it nothing is seeded.
+        forget();
         var t = createTenant();
         assertThat(seed.seed()).isFalse();
         assertThat(count("SELECT COUNT(*) FROM shop_profiles WHERE tenant_id=?", t.id()))
