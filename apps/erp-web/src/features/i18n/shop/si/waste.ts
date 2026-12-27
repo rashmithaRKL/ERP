@@ -111,7 +111,7 @@ export const siWaste = {
   Trend: 'ප්‍රවණතාව',
   Units: 'ඒකක',
   'Until (blank: close)': 'දක්වා (හිස්: වසන තෙක්)',
-  Waste: 'නාස්ති කරන්න',
+  Waste: 'නාස්තිය',
   'Waste %': 'නාස්තිය %',
   'Waste and expiry are for the shop, planners and finance':
     'නාස්තිය සහ කල් ඉකුත් වීම සාප්පුව, සැලසුම්කරුවන් සහ මූල්‍ය අංශය සඳහායි',

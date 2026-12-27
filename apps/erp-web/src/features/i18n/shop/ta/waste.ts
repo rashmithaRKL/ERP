@@ -113,7 +113,7 @@ export const taWaste = {
   Trend: 'போக்கு',
   Units: 'அலகுகள்',
   'Until (blank: close)': 'வரை (காலி: மூடும் வரை)',
-  Waste: 'வீணாக்கு',
+  Waste: 'வீண்',
   'Waste %': 'வீண் %',
   'Waste and expiry are for the shop, planners and finance':
     'வீண் மற்றும் காலாவதி கடை, திட்டமிடுபவர்கள் மற்றும் நிதிப் பிரிவுக்கானது',
