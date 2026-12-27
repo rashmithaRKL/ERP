@@ -324,6 +324,7 @@ export function CashMovement({
   registerId,
   registerName,
   receiptWidth,
+  receiptLanguage,
   limit,
   noSaleApproval,
   onClose,
@@ -333,6 +334,8 @@ export function CashMovement({
   registerId: string;
   registerName: unknown;
   receiptWidth: unknown;
+  /** V135: the register's receipt language, for the drawer slip. */
+  receiptLanguage?: unknown;
   limit: unknown;
   /** V99: the register's `no_sale_requires_approval`. */
   noSaleApproval: boolean;
@@ -373,7 +376,9 @@ export function CashMovement({
           <button
             type="button"
             className="button primary"
-            onClick={() => printHtml(drawerTicketHtml(registerName, receiptWidth, drawerRecord))}
+            onClick={() =>
+              printHtml(drawerTicketHtml(registerName, receiptWidth, drawerRecord, receiptLanguage))
+            }
           >
             Print drawer slip
           </button>

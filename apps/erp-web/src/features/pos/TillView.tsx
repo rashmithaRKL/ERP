@@ -1212,6 +1212,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           registerId={registerId}
           registerName={till.register?.name}
           receiptWidth={till.register?.receipt_width}
+          receiptLanguage={till.register?.receipt_language}
           limit={till.register?.cash_out_limit}
           noSaleApproval={noSaleNeedsApproval(till.register)}
           onClose={closeDialog}

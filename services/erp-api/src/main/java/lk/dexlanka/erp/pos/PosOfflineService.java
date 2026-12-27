@@ -151,6 +151,7 @@ public class PosOfflineService {
                 "warehouse_name",
                 "receipt_prefix",
                 "receipt_width",
+                "receipt_language",
                 "prices_include_tax",
                 "max_discount_pct",
                 "header_text",

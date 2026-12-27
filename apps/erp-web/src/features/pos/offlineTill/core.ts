@@ -376,6 +376,7 @@ export function offlineReceipt(
     register_name: text(pack.register.name),
     register_code: text(pack.register.code),
     receipt_width: text(pack.register.receipt_width),
+    receipt_language: text(pack.register.receipt_language),
     header_text: text(pack.register.header_text),
     footer_text: text(pack.register.footer_text),
     prices_include_tax: pack.register.prices_include_tax !== false,

@@ -98,8 +98,9 @@ public class PosSetupService {
                             """
                             INSERT INTO pos_registers(id,tenant_id,code,name,warehouse_id,receipt_prefix,receipt_width,header_text,
                                 footer_text,prices_include_tax,max_discount_pct,second_person_override,variance_threshold,
-                                cash_out_limit,active,void_approval_amount,no_sale_requires_approval,created_by,updated_by)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                cash_out_limit,active,void_approval_amount,no_sale_requires_approval,receipt_language,
+                                created_by,updated_by)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             id,
                             a.tenant(),
                             c.code(),
@@ -119,6 +120,7 @@ public class PosSetupService {
                                     ? null
                                     : c.voidApprovalAmount().orElse(null),
                             c.noSaleRequiresApproval() == null || c.noSaleRequiresApproval(),
+                            c.receiptLanguage() == null ? "EN" : c.receiptLanguage(),
                             a.id(),
                             a.id());
             ensureDefaultMethods(a);
@@ -164,8 +166,8 @@ public class PosSetupService {
                             """
                             UPDATE pos_registers SET name=?,warehouse_id=?,receipt_width=?,header_text=?,footer_text=?,
                                 prices_include_tax=?,max_discount_pct=?,second_person_override=?,variance_threshold=?,
-                                cash_out_limit=?,active=?,void_approval_amount=?,no_sale_requires_approval=?,updated_by=?,
-                                updated_at=now()
+                                cash_out_limit=?,active=?,void_approval_amount=?,no_sale_requires_approval=?,
+                                receipt_language=?,updated_by=?,updated_at=now()
                             WHERE tenant_id=? AND id=?""",
                             c.name().strip(),
                             c.warehouseId(),
@@ -186,6 +188,7 @@ public class PosSetupService {
                             c.noSaleRequiresApproval() == null
                                     ? r.get("no_sale_requires_approval")
                                     : c.noSaleRequiresApproval(),
+                            c.receiptLanguage() == null ? r.get("receipt_language") : c.receiptLanguage(),
                             a.id(),
                             a.tenant(),
                             id);
