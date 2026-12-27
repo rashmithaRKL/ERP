@@ -11,8 +11,10 @@ import { useState } from 'react';
 import '../features/bakery/bakery.css';
 import '../features/waste/waste.css';
 import '../features/branches/branches.css';
+import { useLocale } from '../features/i18n/LocaleProvider';
+import type { ShopText } from '../features/i18n/shop/keys';
 
-const TABS = [
+const TABS: { value: string; label: ShopText }[] = [
   { value: 'orders', label: 'Orders' },
   { value: 'customers', label: 'Customers' },
   { value: 'price-lists', label: 'Price lists' },
@@ -24,9 +26,10 @@ const TABS = [
  * terms, standing daily orders, the day's orders with their delivery notes and invoices.
  */
 export default function WholesalePage() {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    TABS.map((item) => item.value),
     'orders',
   );
   const [day, setDay] = useState(today());
@@ -35,14 +38,19 @@ export default function WholesalePage() {
     return (
       <Panel>
         <Empty
-          title="Wholesale is for sales, the stores and finance"
-          body="Ask your administrator for access."
+          title={t('Wholesale is for sales, the stores and finance')}
+          body={t('Ask your administrator for access.')}
         />
       </Panel>
     );
   return (
     <Panel className="inventory-panel bake-panel">
-      <Tabs label="Wholesale views" items={TABS} value={tab} onChange={setTab} />
+      <Tabs
+        label={t('Wholesale views')}
+        items={TABS.map((item) => ({ ...item, label: t(item.label) }))}
+        value={tab}
+        onChange={setTab}
+      />
       <QueryState pending={overview.isPending} error={overview.error} retry={() => void overview.refetch()}>
         {overview.data && (
           <>
