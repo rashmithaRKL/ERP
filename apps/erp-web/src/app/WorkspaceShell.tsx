@@ -55,6 +55,7 @@ import { preloadWhenIdle } from './lazyPage';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
 import { CompanySwitcher } from './CompanySwitcher';
 import { WorkspaceSwitcher } from '../features/account/WorkspaceSwitcher';
+import type { ShopText } from '../features/i18n/shop/keys';
 import { ProfileDialog } from './ProfileDialog';
 import { SignOutButton } from './SignOutButton';
 import {
@@ -81,7 +82,7 @@ const preloadLink = (event: SyntheticEvent) => {
   if (link instanceof HTMLAnchorElement) preloadRoute(link.pathname);
 };
 
-const shortLabels: Record<string, string> = {
+const shortLabels: Record<string, ShopText> = {
   '/manufacturing': 'Production',
   '/planning': 'Planning',
   '/sales': 'Sales',
@@ -100,7 +101,7 @@ export default function WorkspaceShell({
   dark: boolean;
   onToggleTheme: () => void;
 }) {
-  const { locale, t } = useLocale();
+  const { known, locale, t } = useLocale();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -123,7 +124,9 @@ export default function WorkspaceShell({
   const cashier = user.role === 'CASHIER';
   const brand = brandOf(user);
   const WorkspaceIcon = workspaceIcon(user);
-  const title = current?.label ?? 'Overview';
+  const title = t(current?.label ?? 'Overview');
+  const heading = current?.heading ? known(current.heading) : title;
+  const description = current?.description ? known(current.description) : undefined;
   // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
   const included = hasModule(user, current?.module);
   const compactPos = path === '/pos' && included;
@@ -181,15 +184,15 @@ export default function WorkspaceShell({
       if (!rows.length)
         return notify(
           partialExport
-            ? 'No matching rows in the current snapshot.'
-            : 'There is nothing to export on this page yet.',
+            ? t('No matching rows in the current snapshot.')
+            : t('There is nothing to export on this page yet.'),
         );
       const filename = title.replaceAll(' ', '-').replace(/[()&]/g, '').toLowerCase();
       csv(partialExport ? `${filename}-partial` : filename, rows);
       notify(
         partialExport
-          ? 'Partial CSV downloaded. The workspace snapshot contains a limited set of records.'
-          : 'CSV export downloaded.',
+          ? t('Partial CSV downloaded. The workspace snapshot contains a limited set of records.')
+          : t('CSV export downloaded.'),
       );
     } catch (e) {
       notify((e as Error).message);
@@ -198,7 +201,7 @@ export default function WorkspaceShell({
   const action = included && hasModule(user, current?.action?.module) ? current?.action : undefined;
   // V36/V42: business writes are refused while the licence or an ended trial makes the workspace read-only.
   const blocked = user.publicDemo
-    ? 'The public demo uses read-only sample data.'
+    ? t('The public demo uses read-only sample data.')
     : writeBlock(data?.licence, user.entitlements);
 
   return (
@@ -236,9 +239,7 @@ export default function WorkspaceShell({
                   {favoriteItems.map((n) => (
                     <NavLink key={n.path} to={n.path} end className="nav-item">
                       <Star size={16} />
-                      <span className="nav-label" lang="en-LK">
-                        {n.label}
-                      </span>
+                      <span className="nav-label">{t(n.label)}</span>
                     </NavLink>
                   ))}
                 </div>
@@ -263,9 +264,7 @@ export default function WorkspaceShell({
                               />
                             )}
                             <n.icon size={17} strokeWidth={1.65} />
-                            <span className="nav-label" lang="en-LK">
-                              {n.label}
-                            </span>
+                            <span className="nav-label">{t(n.label)}</span>
                             {n.path === '/manufacturing' && !!active.length && (
                               <span className="nav-count">{formatLocaleNumber(locale, active.length)}</span>
                             )}
@@ -341,18 +340,18 @@ export default function WorkspaceShell({
               <WorkspaceIcon size={16} />
               <span>{t('shell.workspace')}</span>
               <ChevronRight size={13} />
-              <strong lang="en-LK">{title}</strong>
+              <strong>{title}</strong>
             </div>
             <div className="topbar-right">
               <OfflineOutbox />
               {!cashier && (
                 <button
                   className="button secondary small assistant-trigger"
-                  aria-label="Ask ERP"
+                  aria-label={t('Ask ERP')}
                   onClick={() => setAssistant(true)}
                 >
                   <Sparkles size={16} aria-hidden />
-                  <span>Ask ERP</span>
+                  <span>{t('Ask ERP')}</span>
                 </button>
               )}
               <button
@@ -391,8 +390,8 @@ export default function WorkspaceShell({
           <main id="main-content" tabIndex={-1} className={compactPos ? 'pos-workspace-main' : undefined}>
             {user.publicDemo && (
               <div className="demo-ribbon hosted-demo-notice">
-                <strong>Public demo</strong>
-                <span>Read-only sample data</span>
+                <strong>{t('Public demo')}</strong>
+                <span>{t('Read-only sample data')}</span>
               </div>
             )}
             <LicenceBanner licence={data?.licence} role={user.role} />
@@ -406,10 +405,12 @@ export default function WorkspaceShell({
                     <div>
                       <div className="eyebrow">
                         <span className="eyebrow-line" />
-                        {current?.eyebrow ?? text(data?.company.name || user.tenant.name).toUpperCase()}
+                        {(current?.eyebrow && known(current.eyebrow)) ??
+                          current?.eyebrow ??
+                          text(data?.company.name || user.tenant.name).toUpperCase()}
                       </div>
                       <h1>
-                        <span lang="en-LK">{current?.heading ?? title}</span>
+                        <span lang={heading ? undefined : 'en-LK'}>{heading ?? current?.heading}</span>
                         {included && (
                           <button
                             className={`favorite-button ${favorites.includes(path) ? 'is-favorite' : ''}`}
@@ -420,11 +421,12 @@ export default function WorkspaceShell({
                           </button>
                         )}
                       </h1>
-                      <p lang="en-LK">
-                        {current?.description ||
+                      <p lang={description || !current?.description ? undefined : 'en-LK'}>
+                        {description ||
+                          current?.description ||
                           (makesProducts(user)
-                            ? 'Manage your factory operations in one place.'
-                            : 'Manage your business in one place.')}
+                            ? t('Manage your factory operations in one place.')
+                            : t('Manage your business in one place.'))}
                       </p>
                     </div>
                     <div className="page-actions">
@@ -442,7 +444,7 @@ export default function WorkspaceShell({
                           onClick={() => action.run(ws)}
                         >
                           <Plus size={16} />
-                          {action.label}
+                          {t(action.label)}
                         </button>
                       )}
                     </div>
@@ -560,11 +562,11 @@ export default function WorkspaceShell({
                 {brand.workspace
                   ? POWERED_BY
                   : makesProducts(user)
-                    ? 'Built for the factory floor.'
-                    : 'Built for your business.'}
+                    ? t('Built for the factory floor.')
+                    : t('Built for your business.')}
               </span>
               <span>
-                {user.tenant.demo ? 'Sample data · Asia/Colombo' : 'Asia/Colombo'}
+                {user.tenant.demo ? `${t('Sample data')} · Asia/Colombo` : 'Asia/Colombo'}
                 <span className="footer-dot">·</span>
                 <button onClick={() => setHelp(true)}>
                   {t('shell.helpDocumentation')}
@@ -579,7 +581,7 @@ export default function WorkspaceShell({
           items={[
             ...quick.map((item) => ({
               to: item.path,
-              label: item.path === '/' ? t('shell.home') : (shortLabels[item.path] ?? item.label),
+              label: item.path === '/' ? t('shell.home') : t(shortLabels[item.path] ?? item.label),
               icon: item.icon,
               active: path === item.path,
             })),
@@ -644,7 +646,7 @@ export default function WorkspaceShell({
               onClose={() => ws.closeBomEditor()}
               onSuccess={() => {
                 refresh();
-                notify('Transaction posted successfully.');
+                notify(t('Transaction posted successfully.'));
               }}
             />
           )}
@@ -656,7 +658,7 @@ export default function WorkspaceShell({
               onClose={() => ws.closeForm()}
               onSuccess={() => {
                 refresh();
-                notify('Transaction posted successfully.');
+                notify(t('Transaction posted successfully.'));
               }}
             />
           )}
@@ -699,7 +701,7 @@ export default function WorkspaceShell({
               onClose={() => setPassword(false)}
               onChanged={() => {
                 setPassword(false);
-                notify('Password changed successfully. Your other sessions were signed out.');
+                notify(t('Password changed successfully. Your other sessions were signed out.'));
               }}
             />
           )}

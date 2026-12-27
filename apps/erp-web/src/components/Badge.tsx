@@ -1,6 +1,8 @@
 import { text } from '../lib/format';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 export function Badge({ value }: { value: unknown }) {
+  const { status } = useLocale();
   const label = text(value).replaceAll('_', ' ').toLowerCase();
   const tone = /passed|released|completed|closed|delivered|running|approved/.test(label)
     ? 'green'
@@ -14,7 +16,7 @@ export function Badge({ value }: { value: unknown }) {
   return (
     <span className={`badge ${tone}`}>
       <i />
-      {label}
+      {status(value)}
     </span>
   );
 }

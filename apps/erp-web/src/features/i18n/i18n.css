@@ -1,0 +1,57 @@
+/*
+ * V135 Sinhala and Tamil. The app's Latin fonts (DM Sans, Manrope) have no Sinhala or Tamil letters, so each script
+ * names its system fonts after the theme's own font: Noto Sans where installed (Android, Linux, many Windows PCs),
+ * Nirmala UI and Iskoola Pota or Latha on Windows, the Sangam fonts on Apple devices. No web font is downloaded.
+ * Negative letter-spacing breaks the joined letters of both scripts, so headings keep normal spacing there.
+ */
+:root:lang(si-LK),
+[lang^='si'] {
+  font-family: var(--font-body), 'Noto Sans Sinhala', 'Nirmala UI', 'Iskoola Pota', 'Sinhala Sangam MN', 'Sinhala MN',
+    sans-serif;
+}
+
+:root:lang(ta-LK),
+[lang^='ta'] {
+  font-family: var(--font-body), 'Noto Sans Tamil', 'Nirmala UI', 'Latha', 'Tamil Sangam MN', 'InaiMathi', sans-serif;
+}
+
+:root:lang(si-LK) :is(h1, h2, h3, .eyebrow, .badge, .nav-label, th),
+:root:lang(ta-LK) :is(h1, h2, h3, .eyebrow, .badge, .nav-label, th) {
+  letter-spacing: normal;
+}
+
+/* Longer Sinhala and Tamil words wrap inside buttons and tiles instead of pushing the till wider than its screen. */
+:root:lang(si-LK) :is(button, .button, .badge, th, td, label, dt, dd),
+:root:lang(ta-LK) :is(button, .button, .badge, th, td, label, dt, dd) {
+  overflow-wrap: anywhere;
+}
+
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+
+.language-switch button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: calc(13px * var(--font-scale));
+}
+
+.language-switch button[aria-pressed='true'] {
+  border-color: var(--heading);
+  background: var(--heading);
+  color: var(--surface);
+}
+
+.language-switch.compact button {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: calc(12px * var(--font-scale));
+}

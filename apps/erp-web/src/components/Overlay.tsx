@@ -4,6 +4,7 @@ import { motion, useDragControls, useIsPresent } from 'motion/react';
 import { X } from 'lucide-react';
 import { usePlatform } from '../app/platform';
 import { easeOut, spring, useMotionPreferences } from '../motion/motion';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 /** Bottom sheets on phones in a native style: iOS settles without a bounce, Android rises with one. */
 const sheetSprings = {
@@ -35,6 +36,7 @@ export function Overlay({
   className?: string;
   focusFirstField?: boolean;
 }) {
+  const { t } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const present = useIsPresent();
@@ -127,7 +129,7 @@ export function Overlay({
           <h2 id={titleId}>{title}</h2>
           {subtitle && <p id={`${titleId}-subtitle`}>{subtitle}</p>}
         </div>
-        <button className="icon-button" aria-label="Close dialog" disabled={!present} onClick={onClose}>
+        <button className="icon-button" aria-label={t('Close dialog')} disabled={!present} onClick={onClose}>
           <X size={20} />
         </button>
       </div>

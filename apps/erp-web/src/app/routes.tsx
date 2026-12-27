@@ -45,6 +45,7 @@ import type { User } from '../lib/api';
 import { canNavigate, hasModule, pageModule } from '../features/subscription/modules';
 import { lazyPage } from './lazyPage';
 import type { LazyPage } from './lazyPage';
+import type { ShopText } from '../features/i18n/shop/keys';
 
 // Each page is its own chunk, downloaded on first visit or earlier (hover/focus in navigation, idle time).
 const AccountingPage = lazyPage(() => import('../pages/AccountingPage'));
@@ -123,7 +124,7 @@ export function sampleDataKey(user: User) {
 
 /** Primary button in the page heading. Shown when `workspace.can(...roles)` (ADMIN always included). */
 export type PageAction = {
-  label: string;
+  label: ShopText;
   roles: string[];
   module?: string;
   run: (workspace: Workspace) => void;
@@ -132,8 +133,8 @@ export type PageAction = {
 export type PageRoute = {
   path: string;
   module?: string;
-  /** Navigation, breadcrumb, command palette and page title text. */
-  label: string;
+  /** Navigation, breadcrumb, command palette and page title text (V135: translated through the shop catalogs). */
+  label: ShopText;
   icon: LucideIcon;
   /** Roles that see the page in the sidebar, favorites and command palette (omit for everyone). Not a route guard. */
   roles?: string[];

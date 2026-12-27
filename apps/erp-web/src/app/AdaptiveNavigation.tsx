@@ -98,7 +98,7 @@ export function WorkspaceNavigationMenu({
   const [query, setQuery] = useState('');
   const search = query.trim().toLocaleLowerCase();
   const matches = routes.filter(({ label, description }) =>
-    [label, description].some((text) => text?.toLocaleLowerCase().includes(search)),
+    [label, t(label), description].some((text) => text?.toLocaleLowerCase().includes(search)),
   );
   const groups = [
     {
@@ -137,7 +137,7 @@ export function WorkspaceNavigationMenu({
                     <li key={item.path}>
                       <NavLink to={item.path} end onClick={onClose}>
                         <item.icon size={19} aria-hidden />
-                        <span>{item.label}</span>
+                        <span>{t(item.label)}</span>
                         <ChevronRight size={16} aria-hidden />
                       </NavLink>
                     </li>

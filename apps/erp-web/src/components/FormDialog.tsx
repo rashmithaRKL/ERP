@@ -5,6 +5,7 @@ import { newRequestKey } from '../lib/idempotency';
 import { LookupPicker } from './LookupPicker';
 import type { LookupFilter, LookupKind } from './lookup';
 import { Overlay } from './Overlay';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 export type Field = {
   name: string;
@@ -50,6 +51,7 @@ export function FormDialog({
   /** V36: why saving is not possible right now (read-only licence); shown in the form, submit disabled. */
   blocked?: string;
 }) {
+  const { t } = useLocale();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const requestKey = useRef(newRequestKey());
@@ -83,7 +85,7 @@ export function FormDialog({
             <label className="field" key={f.name}>
               <span>
                 {f.label}
-                {f.optional && <small>Optional</small>}
+                {f.optional && <small>{t('Optional')}</small>}
               </span>
               {f.control ? (
                 f.control
@@ -96,12 +98,12 @@ export function FormDialog({
                   label={f.label}
                   required={!f.optional}
                   defaultValue={f.defaultValue}
-                  emptyLabel={f.optional ? 'No selection' : undefined}
+                  emptyLabel={f.optional ? t('No selection') : undefined}
                 />
               ) : f.options ? (
                 <select name={f.name} required={!f.optional} defaultValue={f.defaultValue || ''}>
                   <option value="" disabled={!f.optional}>
-                    Select {f.label.toLowerCase()}
+                    {t('Select {what}', { what: f.label.toLowerCase() })}
                   </option>
                   {f.options.map((o) => (
                     <option key={o.value} value={o.value}>
@@ -144,11 +146,11 @@ export function FormDialog({
         </div>
         <div className="dialog-footer">
           <button type="button" className="button secondary" onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="button primary" disabled={pending || !!blocked} title={blocked}>
             {pending && <LoaderCircle className="spin" size={16} />}
-            {spec.submit || 'Save changes'}
+            {spec.submit || t('Save changes')}
           </button>
         </div>
       </form>

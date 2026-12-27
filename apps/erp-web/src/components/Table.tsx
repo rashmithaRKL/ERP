@@ -6,6 +6,7 @@ import type { Row } from '../lib/api';
 import { fmt, text } from '../lib/format';
 import { easeOut, useMotionPreferences } from '../motion/motion';
 import { Empty } from './Empty';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 /** A column renders `render(row)` when given, otherwise `row[key]` as text. A `key` makes the header sortable. */
 export type Column = { label: string; key?: string; render?: (r: Row) => ReactNode; className?: string };
@@ -59,7 +60,7 @@ export function Table({
   rows,
   columns,
   search = false,
-  placeholder = 'Search records…',
+  placeholder,
   onRow,
   compact = false,
   pageSize = 8,
@@ -79,6 +80,7 @@ export function Table({
   /** Delegates the sortable headers to a server-paged list that supplies rows in the selected order. */
   serverSort?: { value?: TableSort; onChange: (value?: TableSort) => void };
 }) {
+  const { t } = useLocale();
   const { reduced } = useMotionPreferences();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -111,8 +113,8 @@ export function Table({
           <div className="search-input">
             <Search size={16} />
             <input
-              aria-label={placeholder}
-              placeholder={placeholder}
+              aria-label={placeholder ?? t('Search records…')}
+              placeholder={placeholder ?? t('Search records…')}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -121,13 +123,13 @@ export function Table({
             />
           </div>
           <span className="muted" aria-live="polite">
-            {fmt(filtered.length)} records
+            {filtered.length === 1 ? t('1 record') : t('{count} records', { count: fmt(filtered.length) })}
           </span>
         </div>
       )}
       {columns.some((column) => column.key) && (
         <label className="adaptive-table-sort">
-          <span>Sort records</span>
+          <span>{t('Sort records')}</span>
           <select
             value={sortColumn < 0 ? '' : `${sortColumn}:${sort?.desc ? 'desc' : 'asc'}`}
             onChange={(event) => {
@@ -136,7 +138,7 @@ export function Table({
               setSort(key ? { key, desc: direction === 'desc' } : undefined);
             }}
           >
-            <option value="">Default order</option>
+            <option value="">{t('Default order')}</option>
             {columns.flatMap((column, index) =>
               column.key
                 ? [
@@ -159,7 +161,11 @@ export function Table({
         data-scrolled={scroll.scrolled || undefined}
         data-more={scroll.more || undefined}
         {...(scroll.overflow
-          ? { role: 'region', tabIndex: 0, 'aria-label': `${label || 'Table'}, scrolls sideways` }
+          ? {
+              role: 'region',
+              tabIndex: 0,
+              'aria-label': t('{table}, scrolls sideways', { table: label || t('Table') }),
+            }
           : {})}
       >
         <table aria-label={label} role="table">
@@ -232,21 +238,24 @@ export function Table({
         </table>
         {!visible.length && (
           <Empty
-            title={query ? 'No matching records' : 'No records yet'}
-            body={query ? 'Try a different search.' : undefined}
+            title={query ? t('No matching records') : t('No records yet')}
+            body={query ? t('Try a different search.') : undefined}
           />
         )}
       </div>
       {!compact && (
         <div className="table-footer">
           <span>
-            Showing {filtered.length ? safePage * pageSize + 1 : 0}–
-            {Math.min((safePage + 1) * pageSize, filtered.length)} of {fmt(filtered.length)}
+            {t('Showing {from}–{to} of {count}', {
+              from: filtered.length ? safePage * pageSize + 1 : 0,
+              to: Math.min((safePage + 1) * pageSize, filtered.length),
+              count: fmt(filtered.length),
+            })}
           </span>
           <div>
             <button
               className="icon-button"
-              aria-label="Previous page"
+              aria-label={t('Previous page')}
               disabled={safePage === 0}
               onClick={() => setPage(safePage - 1)}
             >
@@ -257,7 +266,7 @@ export function Table({
             </span>
             <button
               className="icon-button"
-              aria-label="Next page"
+              aria-label={t('Next page')}
               disabled={(safePage + 1) * pageSize >= filtered.length}
               onClick={() => setPage(safePage + 1)}
             >

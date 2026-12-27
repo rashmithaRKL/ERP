@@ -22,11 +22,14 @@ import App from './app/App';
 import { startPlatform } from './app/platform';
 import { registerShellWorker } from './app/serviceWorker/register';
 import { UpdatePrompt } from './app/serviceWorker/UpdatePrompt';
+import { loadShopCatalog } from './features/i18n/catalog';
 import { LocaleProvider } from './features/i18n/LocaleProvider';
+import { readLocale } from './features/i18n/locale';
 import { MotionProvider } from './motion/motion';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/manrope';
 import './styles.css';
+import './features/i18n/i18n.css';
 import './motion/motion.css';
 import './features/audit/audit.css';
 import './app/adaptiveWorkspace.css';
@@ -39,17 +42,22 @@ if (import.meta.env.PROD) registerShellWorker();
 const client = new QueryClient({
   defaultOptions: { queries: { staleTime: 15000, retry: 1, refetchOnWindowFocus: false } },
 });
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={client}>
-      <BrowserRouter>
-        <MotionProvider>
-          <LocaleProvider>
-            <App />
-            <UpdatePrompt />
-          </LocaleProvider>
-        </MotionProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
+const render = () =>
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={client}>
+        <BrowserRouter>
+          <MotionProvider>
+            <LocaleProvider>
+              <App />
+              <UpdatePrompt />
+            </LocaleProvider>
+          </MotionProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+// V135: a device set to Sinhala or Tamil opens in it (its words are a lazy chunk); give up waiting after 2 s.
+Promise.race([loadShopCatalog(readLocale()), new Promise((done) => setTimeout(done, 2000))])
+  .catch(() => undefined)
+  .finally(render);

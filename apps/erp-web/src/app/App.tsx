@@ -20,6 +20,7 @@ import { reconcileStorageOwner, readDevice, storageOwner, writeDevice } from '..
 import { Login } from './Login';
 import { PageErrorBoundary, PageSkeleton } from './PageLoader';
 import { OPERATOR_PATH, SIGN_IN_PATH, sessionScope, sessionSurface } from './session';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 const WorkspaceShell = lazy(() => import('./WorkspaceShell'));
 const ScopedWorkspace = lazy(() => import('./ScopedWorkspace'));
@@ -37,10 +38,11 @@ const OfflineTillApp = lazy(() =>
 
 /** Shown before the session is known, so it carries no brand: neither the vendor's nor the last workspace's. */
 function OpeningWorkspace() {
+  const { t } = useLocale();
   return (
     <div className="boot" role="status">
       <LoaderCircle className="spin" />
-      <p>Opening your workspace…</p>
+      <p>{t('Opening your workspace…')}</p>
     </div>
   );
 }
@@ -51,6 +53,7 @@ function OpeningWorkspace() {
  * company-wide workspace. A change of principal, workspace, role or warehouse scope discards every cached record.
  */
 export default function App() {
+  const { t } = useLocale();
   const qc = useQueryClient();
   const navigate = useNavigate();
   // V97: the public activation link works with or without a session, and opening it must not start one. V129: so do
@@ -196,15 +199,15 @@ export default function App() {
     return (
       <div className="boot">
         <TriangleAlert size={32} />
-        <h2>The workspace could not connect</h2>
+        <h2>{t('The workspace could not connect')}</h2>
         <p>{userQuery.error.message}</p>
-        <p>Check the connection to the server, then try again.</p>
+        <p>{t('Check the connection to the server, then try again.')}</p>
         <button className="button primary" onClick={() => userQuery.refetch()}>
-          Try again
+          {t('Try again')}
         </button>
         {offlineReady && (
           <button className="button secondary" onClick={() => setOfflineTill(true)}>
-            Open the offline till
+            {t('Open the offline till')}
           </button>
         )}
       </div>

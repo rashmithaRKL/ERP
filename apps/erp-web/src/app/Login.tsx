@@ -6,8 +6,10 @@ import { request, token } from '../lib/api';
 import { browserTimeZone, FORGOT_PASSWORD_PATH } from '../features/account/account';
 import { platformBrand } from '../features/branding/brand';
 import { SignInBrand, SignInFoot } from '../features/branding/WorkspaceBrand';
+import { LanguageSwitcher } from '../features/i18n/LanguageSwitcher';
 import { DemoAccounts } from './DemoAccounts';
 import type { AuthConfig, DemoAccount } from './DemoAccounts';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 /**
  * Sign-in screen, shown by the App gate when there is no session: in every deployment, and in the demo after a
@@ -15,6 +17,7 @@ import type { AuthConfig, DemoAccount } from './DemoAccounts';
  * shared with clients shows the bare form.
  */
 export function Login({ onSuccess }: { onSuccess: () => void }) {
+  const { t } = useLocale();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -64,31 +67,32 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
       <div className="login-story">
         <SignInBrand brand={platformBrand} />
         <div>
-          <span className="eyebrow">BUILT FOR THE FACTORY FLOOR</span>
+          <span className="eyebrow">{t('BUILT FOR THE FACTORY FLOOR')}</span>
           <h1>
-            Better visibility.
+            {t('Better visibility.')}
             <br />
-            Smoother production.
+            {t('Smoother production.')}
           </h1>
           <p>
-            From the first raw material to the final delivery.
+            {t('From the first raw material to the final delivery.')}
             <br />
-            Bring your entire manufacturing operation together.
+            {t('Bring your entire manufacturing operation together.')}
           </p>
         </div>
         <SignInFoot brand={platformBrand} />
       </div>
       <div className="login-form">
+        <LanguageSwitcher compact />
         <Factory size={30} />
-        <h2>Welcome to your workspace</h2>
-        <p>Sign in to keep your factory moving.</p>
+        <h2>{t('Welcome to your workspace')}</h2>
+        <p>{t('Sign in to keep your factory moving.')}</p>
         <form ref={form} onSubmit={submit}>
           <label className="field">
-            <span>Work email</span>
+            <span>{t('Work email')}</span>
             <input name="email" type="email" autoComplete="username" required />
           </label>
           <label className="field">
-            <span>Password</span>
+            <span>{t('Password')}</span>
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
           {error && (
@@ -97,13 +101,14 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
             </div>
           )}
           <button className="button primary" disabled={pending}>
-            {pending && <LoaderCircle className="spin" size={16} />}Sign in
+            {pending && <LoaderCircle className="spin" size={16} />}
+            {t('Sign in')}
             <ArrowRight size={16} />
           </button>
         </form>
         <small>
-          <a href={FORGOT_PASSWORD_PATH}>Forgot password?</a> Otherwise contact your company administrator for
-          account assistance.
+          <a href={FORGOT_PASSWORD_PATH}>{t('Forgot password?')}</a>{' '}
+          {t('Otherwise contact your company administrator for account assistance.')}
         </small>
         {config.data?.demo && (accounts.length > 0 || personas) && (
           <DemoAccounts accounts={accounts} personas={personas} onUse={use} />
