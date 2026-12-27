@@ -7,6 +7,8 @@ import { serverCents } from '../receivables/money';
 import { POS, qs } from './api';
 import { posCents } from './money';
 import type { Requirement } from './cart';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
 
 /**
  * V116 cash on delivery (`docs/api/bakery-cod-operations.md`). A delivery takes a whole open pickup. Its status, the
@@ -348,12 +350,12 @@ export function useRemainingQuote(registerId: string | undefined, pickupId: stri
 }
 
 /** A plain check before sending: the server repeats it. Returns the first problem, or ''. */
-export function planProblem(input: PlanInput, now: number = Date.now()): string {
-  if (!input.recipient.trim()) return 'Enter the recipient.';
-  if (!/^[0-9+()\-\s]{7,40}$/.test(input.phone.trim())) return 'Enter a phone number of 7 to 40 digits.';
-  if (input.address.trim().length < 5) return 'Enter the delivery address.';
+export function planProblem(input: PlanInput, now: number = Date.now(), t: Translate = englishText): string {
+  if (!input.recipient.trim()) return t('Enter the recipient.');
+  if (!/^[0-9+()\-\s]{7,40}$/.test(input.phone.trim())) return t('Enter a phone number of 7 to 40 digits.');
+  if (input.address.trim().length < 5) return t('Enter the delivery address.');
   if (!input.promisedAt || input.promisedAt <= colomboInput(now))
-    return 'Choose a delivery slot in the future.';
+    return t('Choose a delivery slot in the future.');
   return '';
 }
 

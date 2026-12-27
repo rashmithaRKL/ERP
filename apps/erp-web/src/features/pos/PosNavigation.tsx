@@ -10,8 +10,10 @@ import { badgeCount, TRANSFER_DECIDERS } from './bankTransfer';
 import { useCodEnabled } from './cod';
 import { activeNavKey, navChange, posNavItems, posPanel } from './shellNav';
 import './pos-navigation.css';
+import { useLocale } from '../i18n/LocaleProvider';
 
 export function PosNavigation({ compact = false }: { compact?: boolean }) {
+  const { t } = useLocale();
   const { can, data, user } = useWorkspace();
   const cod = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
   const views = posViews(can, cod);
@@ -53,11 +55,11 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <label className="pos-section-picker">
-        POS section
+        {t('POS section')}
         <select value={active} onChange={(event) => select(event.target.value)}>
           {items.map(({ key, label }) => (
             <option value={key} key={key}>
-              {label}
+              {t(label)}
               {count(key) > 0 ? ` (${count(key)})` : ''}
             </option>
           ))}
@@ -67,7 +69,7 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <ul className="pos-sidebar-sections" aria-label="Point of sale sections">
+    <ul className="pos-sidebar-sections" aria-label={t('Point of sale sections')}>
       {items.map(({ key, label }) => (
         <li key={key}>
           <button
@@ -76,11 +78,15 @@ export function PosNavigation({ compact = false }: { compact?: boolean }) {
             aria-current={active === key ? 'page' : undefined}
             onClick={() => select(key)}
           >
-            <span>{label}</span>
+            <span>{t(label)}</span>
             {count(key) > 0 && (
               <span
                 className="nav-count"
-                aria-label={key === 'bank-transfers' ? `${count(key)} transfers to verify` : undefined}
+                aria-label={
+                  key === 'bank-transfers'
+                    ? t('{count} transfers to verify', { count: count(key) })
+                    : undefined
+                }
               >
                 {count(key)}
               </span>

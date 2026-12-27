@@ -1,4 +1,5 @@
 import type { PosView } from './api';
+import type { ShopText } from '../i18n/shop/keys';
 
 /**
  * The sections under the till route, selected through `?panel=`.
@@ -17,20 +18,21 @@ export type PosNavKey = 'sale' | PosPanel | Exclude<PosView, 'till'>;
 
 export type PosNavItem = {
   key: PosNavKey;
-  label: string;
+  /** English key of the shop catalogs; the navigation shows it through `t`. */
+  label: ShopText;
   /** The `?tab=` the item shows. */
   tab: PosView;
   /** The cashier section it selects, if any. */
   panel: PosPanel | null;
 };
 
-const tillSection = (key: 'sale' | PosPanel, label: string): PosNavItem => ({
+const tillSection = (key: 'sale' | PosPanel, label: ShopText): PosNavItem => ({
   key,
   label,
   tab: 'till',
   panel: key === 'sale' ? null : key,
 });
-const pageSection = (key: Exclude<PosView, 'till'>, label: string): PosNavItem => ({
+const pageSection = (key: Exclude<PosView, 'till'>, label: ShopText): PosNavItem => ({
   key,
   label,
   tab: key,

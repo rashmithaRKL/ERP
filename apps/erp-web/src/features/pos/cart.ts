@@ -3,6 +3,8 @@ import { posCents } from './money';
 import { serverCents } from '../receivables/money';
 import { lineSerialProblem } from '../serials/serials';
 import type { SerialFormat } from '../serials/serials';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
 
 /**
  * Point-of-sale cart and tender maths (V84). The server prices every cart (`POST /pos/registers/{id}/quote`) and is the
@@ -163,24 +165,29 @@ export function removeLine(cart: Cart, key: string): Cart {
 }
 
 /** The first problem of the cart in words ('' when it can be quoted). */
-export function cartProblem(cart: Cart): string {
-  if (!cart.lines.length) return 'Add an item to the sale.';
+export function cartProblem(cart: Cart, t: Translate = englishText): string {
+  if (!cart.lines.length) return t('Add an item to the sale.');
   for (const [i, l] of cart.lines.entries()) {
-    if (!validQuantity(l.quantity)) return `Line ${i + 1}: enter a quantity above zero (up to six decimals).`;
-    if (l.openPrice && toCents(l.unitPrice ?? '') === null) return `Enter a price for ${l.description}.`;
+    const line = i + 1;
+    if (!validQuantity(l.quantity))
+      return t('Line {line}: enter a quantity above zero (up to six decimals).', { line });
+    if (l.openPrice && toCents(l.unitPrice ?? '') === null)
+      return t('Enter a price for {item}.', { item: l.description });
     if (l.unitPrice !== null && toCents(l.unitPrice) === null)
-      return `Line ${i + 1}: the price is not valid.`;
-    if (l.discountPct && l.discountAmount) return `Line ${i + 1}: give a percentage or an amount, not both.`;
+      return t('Line {line}: the price is not valid.', { line });
+    if (l.discountPct && l.discountAmount)
+      return t('Line {line}: give a percentage or an amount, not both.', { line });
     if (l.discountPct && !validPercent(l.discountPct))
-      return `Line ${i + 1}: the discount percentage is not valid.`;
+      return t('Line {line}: the discount percentage is not valid.', { line });
     if (l.discountAmount && toCents(l.discountAmount) === null)
-      return `Line ${i + 1}: the discount is not valid.`;
+      return t('Line {line}: the discount is not valid.', { line });
     const serials = lineSerialProblem(l);
     if (serials) return serials;
   }
-  if (cart.saleDiscountPct && !validPercent(cart.saleDiscountPct)) return 'The sale discount is not valid.';
+  if (cart.saleDiscountPct && !validPercent(cart.saleDiscountPct))
+    return t('The sale discount is not valid.');
   if (cart.saleDiscountAmount && toCents(cart.saleDiscountAmount) === null)
-    return 'The sale discount is not valid.';
+    return t('The sale discount is not valid.');
   return '';
 }
 
@@ -341,6 +348,7 @@ export function checkTenders(
   tenders: TenderDraft[],
   named: boolean,
   storeCredit: bigint | null = null,
+  tr: Translate = englishText,
 ): TenderCheck {
   let nonCash = 0n;
   let cash: bigint | null = null;
@@ -352,37 +360,42 @@ export function checkTenders(
   for (const t of tenders) {
     const amount = toCents(t.amount);
     if (amount === null || amount <= 0n) {
-      fail(`Enter the ${t.name} amount.`);
+      fail(tr('Enter the {method} amount.', { method: t.name }));
       continue;
     }
-    if (t.referenceRequired && !t.reference.trim()) fail(`${t.name} needs a reference.`);
-    if (t.cardLast4 && !/^\d{4}$/.test(t.cardLast4)) fail('Card digits are the last four numbers.');
+    if (t.referenceRequired && !t.reference.trim())
+      fail(tr('{method} needs a reference.', { method: t.name }));
+    if (t.cardLast4 && !/^\d{4}$/.test(t.cardLast4)) fail(tr('Card digits are the last four numbers.'));
     if (t.approvalCode && !/^[A-Za-z0-9]{1,12}$/.test(t.approvalCode))
-      fail('The approval code is letters and digits.');
+      fail(tr('The approval code is letters and digits.'));
     if (t.terminalId?.trim() && !/^[A-Za-z0-9_-]{1,20}$/.test(t.terminalId.trim()))
-      fail('The terminal ID is letters, digits, dashes (up to 20).');
+      fail(tr('The terminal ID is letters, digits, dashes (up to 20).'));
     if ((t.type === 'ON_ACCOUNT' || t.type === 'STORE_CREDIT') && !named)
-      fail(`${t.name} needs a named customer.`);
+      fail(tr('{method} needs a named customer.', { method: t.name }));
     if (t.type === 'CASH') {
-      if (cash !== null) fail('Take cash as one payment line.');
+      if (cash !== null) fail(tr('Take cash as one payment line.'));
       cash = (cash ?? 0n) + amount;
     } else nonCash += amount;
     if (t.type === 'STORE_CREDIT') credit += amount;
   }
   if (storeCredit !== null && credit > storeCredit)
-    fail(`The customer has ${rs(storeCredit)} of store credit.`);
+    fail(tr('The customer has {amount} of store credit.', { amount: rs(storeCredit) }));
   if (nonCash > total)
-    fail(`Card, bank, account and store-credit payments cannot be more than ${rs(total)}.`);
+    fail(
+      tr('Card, bank, account and store-credit payments cannot be more than {amount}.', {
+        amount: rs(total),
+      }),
+    );
   const due = total - nonCash > 0n ? total - nonCash : 0n;
   let change = 0n;
   let remaining = due;
   if (cash !== null) {
-    if (due === 0n) fail('No cash is due: the other payments cover the total.');
-    else if (cash < due) fail(`The cash given is ${rs(due - cash)} short.`);
+    if (due === 0n) fail(tr('No cash is due: the other payments cover the total.'));
+    else if (cash < due) fail(tr('The cash given is {amount} short.', { amount: rs(due - cash) }));
     else change = cash - due;
     remaining = cash >= due ? 0n : due - cash;
-  } else if (due > 0n) fail(`${rs(due)} still to pay.`);
-  if (!tenders.length) fail('Choose a payment method.');
+  } else if (due > 0n) fail(tr('{amount} still to pay.', { amount: rs(due) }));
+  if (!tenders.length) fail(tr('Choose a payment method.'));
   return { nonCash, cash: cash ?? 0n, remaining, change, problem };
 }
 

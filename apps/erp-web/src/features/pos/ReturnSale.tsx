@@ -18,6 +18,7 @@ import { OverrideDialog, useAsk } from './OverrideDialog';
 import { returnReceiptHtml } from './receipt';
 import { Money, PosDialog, opt, str } from './shared';
 import { lineSerialProps, ReturnLineSerials, returnSerials } from '../serials/PosSerials';
+import { useLocale } from '../i18n/LocaleProvider';
 
 type ReturnLine = {
   saleLineId?: string;
@@ -49,6 +50,7 @@ export function ReturnSale({
   onClose: () => void;
   onExchange?: (id: string, customerId: string | null, customerName: string) => void;
 }) {
+  const { t } = useLocale();
   const refresh = usePosRefresh();
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [withoutReceipt, setWithoutReceipt] = useState(false);
@@ -82,10 +84,10 @@ export function ReturnSale({
 
   if (finished)
     return (
-      <Overlay title={`Return ${text(finished.return.number)}`} onClose={onClose}>
+      <Overlay title={t('Return {number}', { number: text(finished.return.number) })} onClose={onClose}>
         <div className="pos-form">
           <p className="pos-done" role="status">
-            <span>{finished.return.kind === 'RETURN' ? 'Refund recorded' : 'Receipt voided'}</span>
+            <span>{finished.return.kind === 'RETURN' ? t('Refund recorded') : t('Receipt voided')}</span>
             <strong>
               <Money value={finished.return.total_amount} />
             </strong>
@@ -93,10 +95,10 @@ export function ReturnSale({
         </div>
         <div className="dialog-footer">
           <button className="button secondary" onClick={onClose}>
-            Done
+            {t('Done')}
           </button>
           <button className="button secondary" onClick={() => printHtml(returnReceiptHtml(finished))}>
-            Print return receipt
+            {t('Print return receipt')}
           </button>
           {finished.return.kind === 'RETURN' && onExchange && (
             <button
@@ -110,7 +112,7 @@ export function ReturnSale({
                 onClose();
               }}
             >
-              Start exchange
+              {t('Start exchange')}
             </button>
           )}
         </div>
@@ -131,8 +133,8 @@ export function ReturnSale({
     if (approval)
       return (
         <PosDialog
-          title={`Void ${text(receipt.sale.number)}`}
-          submit="Void receipt"
+          title={t('Void {number}', { number: text(receipt.sale.number) })}
+          submit={t('Void receipt')}
           onClose={() => {
             setVoiding(false);
             setApproval(null);
@@ -149,14 +151,14 @@ export function ReturnSale({
           }
         >
           <label>
-            Reason <input name="reason" minLength={3} maxLength={200} required />
+            {t('Reason')} <input name="reason" minLength={3} maxLength={200} required />
           </label>
         </PosDialog>
       );
     return (
-      <Overlay title="Void receipt" onClose={() => setVoiding(false)}>
+      <Overlay title={t('Void receipt')} onClose={() => setVoiding(false)}>
         <div className="pos-form">
-          <p>Voiding reverses the full receipt and refunds the original payment methods.</p>
+          <p>{t('Voiding reverses the full receipt and refunds the original payment methods.')}</p>
           <button
             className="button primary"
             onClick={() =>
@@ -164,11 +166,11 @@ export function ReturnSale({
                 action: 'VOID_SALE',
                 subject: text(receipt.sale.number),
                 amount: receipt.sale.total_amount,
-                reason: 'Void the complete receipt',
+                reason: t('Void the complete receipt'),
               })
             }
           >
-            Request manager approval
+            {t('Request manager approval')}
           </button>
         </div>
       </Overlay>
@@ -196,18 +198,18 @@ export function ReturnSale({
     const needed = pendingReturnApproval(draft.quote, approval);
     if (needed)
       return (
-        <Overlay title="Manager approval required" onClose={closeDraft}>
+        <Overlay title={t('Manager approval required')} onClose={closeDraft}>
           <div className="pos-form">
             <p>
-              {text(needed.reason) || 'Refund approval'} · <Money value={draft.quote.total_amount} />
+              {text(needed.reason) || t('Refund approval')} · <Money value={draft.quote.total_amount} />
             </p>
             {cashRefundable != null && (
               <p className="pos-muted">
-                Cash refundable on this receipt: <Money value={cashRefundable} />
+                {t('Cash refundable on this receipt:')} <Money value={cashRefundable} />
               </p>
             )}
             <button className="button primary" autoFocus onClick={() => setApprovalRequest(needed)}>
-              Request manager approval
+              {t('Request manager approval')}
             </button>
           </div>
         </Overlay>
@@ -215,8 +217,8 @@ export function ReturnSale({
     return (
       <>
         <PosDialog
-          title="Refund payment"
-          submit="Record refund"
+          title={t('Refund payment')}
+          submit={t('Record refund')}
           onClose={closeDraft}
           closeOnSuccess={false}
           disabled={!allowedMethods.size || total <= 0n}
@@ -224,13 +226,13 @@ export function ReturnSale({
             const refunds = [...allowedMethods.keys()].flatMap((methodId) => {
               const amount = str(form, methodId);
               const cents = amount ? toCents(amount) : 0n;
-              if (cents === null || cents < 0n) throw new Error('Enter a valid refund amount.');
+              if (cents === null || cents < 0n) throw new Error(t('Enter a valid refund amount.'));
               return cents > 0n
                 ? [{ methodId, amount: centsToDecimal(cents), reference: opt(form, methodId + '-reference') }]
                 : [];
             });
             if (refunds.reduce((sum, refund) => sum + serverCents(refund.amount), 0n) !== total)
-              throw new Error('The refund amounts must add up to the return total.');
+              throw new Error(t('The refund amounts must add up to the return total.'));
             const sent = await submitReturn({
               draft: draft.body,
               refunds,
@@ -244,20 +246,20 @@ export function ReturnSale({
           }}
         >
           <strong>
-            Total refund · <Money value={draft.quote.total_amount} />
+            {t('Total refund')} · <Money value={draft.quote.total_amount} />
           </strong>
           {cashRefundable != null && (
             <p className="pos-muted">
-              Cash refundable · <Money value={cashRefundable} dash={false} />
+              {t('Cash refundable')} · <Money value={cashRefundable} dash={false} />
               {tenderApproval
-                ? ' · approved above this'
-                : ' (the cash the sale kept, less cash already refunded). More cash needs a supervisor.'}
+                ? ` · ${t('approved above this')}`
+                : ` (${t('the cash the sale kept, less cash already refunded')}). ${t('More cash needs a supervisor.')}`}
             </p>
           )}
           {[...allowedMethods.entries()].map(([id, name]) => (
             <div className="pos-row" key={id}>
               <label>
-                {name} amount{' '}
+                {t('{method} amount', { method: name })}{' '}
                 <input
                   name={id}
                   type="number"
@@ -267,7 +269,7 @@ export function ReturnSale({
                 />
               </label>
               <label>
-                {name} reference <input name={id + '-reference'} maxLength={80} />
+                {t('{method} reference', { method: name })} <input name={id + '-reference'} maxLength={80} />
               </label>
             </div>
           ))}
@@ -280,10 +282,10 @@ export function ReturnSale({
   if (!receipt && !withoutReceipt)
     return (
       <PosDialog
-        title="Returns"
+        title={t('Returns')}
         embedded={embedded}
-        subtitle="Scan or type the number on the customer's receipt, or return without one."
-        submit="Find receipt"
+        subtitle={t("Scan or type the number on the customer's receipt, or return without one.")}
+        submit={t('Find receipt')}
         onClose={onClose}
         closeOnSuccess={false}
         run={async (form) =>
@@ -291,7 +293,7 @@ export function ReturnSale({
         }
       >
         <label>
-          Receipt number{' '}
+          {t('Receipt number')}{' '}
           <input
             name="number"
             className="pos-receipt-input"
@@ -303,7 +305,7 @@ export function ReturnSale({
         </label>
         <button type="button" className="button secondary" onClick={() => setWithoutReceipt(true)}>
           <RotateCcw size={16} aria-hidden="true" />
-          Return without receipt
+          {t('Return without receipt')}
         </button>
       </PosDialog>
     );
@@ -312,9 +314,11 @@ export function ReturnSale({
   const completed = receipt?.sale.status === 'COMPLETED';
   return (
     <PosDialog
-      title={receipt ? `Return ${text(receipt.sale.number)}` : 'Return without receipt'}
+      title={
+        receipt ? t('Return {number}', { number: text(receipt.sale.number) }) : t('Return without receipt')
+      }
       embedded={embedded}
-      submit="Review refund"
+      submit={t('Review refund')}
       wide
       onClose={onClose}
       closeOnSuccess={false}
@@ -349,7 +353,7 @@ export function ReturnSale({
               unitPrice: opt(form, key + '-price'),
               ...returnSerials(form, key + '-serials', str(form, key), text(product.name)),
             }));
-        if (!returnLines.length) throw new Error('Enter a quantity to return.');
+        if (!returnLines.length) throw new Error(t('Enter a quantity to return.'));
         const body = {
           sessionId,
           saleId: text(receipt?.sale.id) || undefined,
@@ -366,22 +370,22 @@ export function ReturnSale({
             <span>{text(receipt.sale.business_date)}</span>
             {receipt.sale.customer_name && <span>{text(receipt.sale.customer_name)}</span>}
             <span>
-              Receipt total <Money value={receipt.sale.total_amount} />
+              {t('Receipt total')} <Money value={receipt.sale.total_amount} />
             </span>
           </div>
-          {!completed && <p>This receipt has been voided.</p>}
-          {completed && !lines.length && <p>All items on this receipt have been returned.</p>}
+          {!completed && <p>{t('This receipt has been voided.')}</p>}
+          {completed && !lines.length && <p>{t('All items on this receipt have been returned.')}</p>}
           {completed &&
             lines.map((line) => (
               <div className="pos-return-line" key={text(line.id)}>
                 <span>
                   {text(line.description)}
                   <small>
-                    {text(line.returnable)} {text(line.unit)} available
+                    {t('{quantity} available', { quantity: `${text(line.returnable)} ${text(line.unit)}` })}
                   </small>
                 </span>
                 <input
-                  aria-label={`Return quantity for ${text(line.description)}`}
+                  aria-label={t('Return quantity for {item}', { item: text(line.description) })}
                   name={text(line.id)}
                   type="number"
                   min="0"
@@ -390,11 +394,11 @@ export function ReturnSale({
                 />
                 {line.kind === 'ITEM' && (
                   <select
-                    aria-label={`Stock destination for ${text(line.description)}`}
+                    aria-label={t('Stock destination for {item}', { item: text(line.description) })}
                     name={text(line.id) + '-restock'}
                   >
-                    <option value="ORIGINAL_LOT">Original stock</option>
-                    <option value="QUARANTINE">Quarantine</option>
+                    <option value="ORIGINAL_LOT">{t('Original stock')}</option>
+                    <option value="QUARANTINE">{t('Quarantine')}</option>
                   </select>
                 )}
                 <ReturnLineSerials
@@ -408,14 +412,15 @@ export function ReturnSale({
             ))}
           {completed && receipt.sale.session_id === sessionId && receipt.returns.length === 0 && (
             <button type="button" className="button secondary" onClick={() => setVoiding(true)}>
-              Void full receipt
+              {t('Void full receipt')}
             </button>
           )}
         </>
       ) : (
         <>
           <label>
-            Find priced items <input value={search} onChange={(event) => setSearch(event.target.value)} />
+            {t('Find priced items')}{' '}
+            <input value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
           {products.isError && <p role="alert">{products.error.message}</p>}
           {q && (
@@ -440,7 +445,7 @@ export function ReturnSale({
               <strong>{text(product.name)}</strong>
               <div className="pos-row">
                 <label>
-                  Quantity{' '}
+                  {t('Quantity')}{' '}
                   <input name={key} type="number" min="0.000001" step="0.000001" defaultValue="1" required />
                 </label>
                 <ReturnLineSerials
@@ -451,7 +456,7 @@ export function ReturnSale({
                   {...lineSerialProps(product, false)}
                 />
                 <label>
-                  Refund unit price{' '}
+                  {t('Refund unit price')}{' '}
                   <input
                     name={key + '-price'}
                     type="number"
@@ -466,15 +471,15 @@ export function ReturnSale({
                 className="button secondary small"
                 onClick={() => setSelected(selected.filter((entry) => entry.key !== key))}
               >
-                Remove item
+                {t('Remove item')}
               </button>
             </div>
           ))}
-          <p className="pos-muted">Returned stock without a receipt goes to quarantine.</p>
+          <p className="pos-muted">{t('Returned stock without a receipt goes to quarantine.')}</p>
         </>
       )}
       <label>
-        Reason <input name="reason" minLength={3} maxLength={200} required />
+        {t('Reason')} <input name="reason" minLength={3} maxLength={200} required />
       </label>
     </PosDialog>
   );

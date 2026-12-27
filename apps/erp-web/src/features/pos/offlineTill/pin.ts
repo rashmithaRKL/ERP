@@ -5,6 +5,9 @@
  * the account password. Five wrong codes, or the expiry, lock it until the cashier signs in online again.
  */
 
+import { englishText } from '../../i18n/catalog';
+import type { Translate } from '../../i18n/LocaleProvider';
+
 export const UNLOCK_ATTEMPTS = 5;
 export const UNLOCK_ITERATIONS = 150_000;
 
@@ -48,11 +51,11 @@ async function derive(pin: string, salt: Uint8Array, iterations: number): Promis
 }
 
 /** Why this code cannot be the unlock code (empty when it can). */
-export function unlockCodeProblem(pin: string): string {
-  if (!/^[0-9]{6,12}$/.test(pin)) return 'Use 6 to 12 digits.';
-  if (/^(\d)\1+$/.test(pin)) return 'Choose a code that is not one repeated digit.';
+export function unlockCodeProblem(pin: string, t: Translate = englishText): string {
+  if (!/^[0-9]{6,12}$/.test(pin)) return t('Use 6 to 12 digits.');
+  if (/^(\d)\1+$/.test(pin)) return t('Choose a code that is not one repeated digit.');
   if ('01234567890123'.includes(pin) || '98765432109876'.includes(pin))
-    return 'Choose a code that is not a sequence.';
+    return t('Choose a code that is not a sequence.');
   return '';
 }
 

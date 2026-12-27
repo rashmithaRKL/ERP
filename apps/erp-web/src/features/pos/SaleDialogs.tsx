@@ -12,6 +12,7 @@ import type { Entry } from './cart';
 import { posMoney } from './money';
 import { toEntry } from './sale';
 import { Money } from './shared';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /**
  * Weight-based sale (V88 labels): scan the scale's printed label, which carries the weight, or pick a priced item and
@@ -28,6 +29,7 @@ export function WeightSale({
   onAdd: (entry: Entry, quantity: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [label, setLabel] = useState('');
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Row | null>(null);
@@ -69,13 +71,13 @@ export function WeightSale({
   const quantity = validQuantity(weight);
   return (
     <Overlay
-      title="Weight-based sale"
-      subtitle="Scan the scale label, or enter the weight by hand"
+      title={t('Weight-based sale')}
+      subtitle={t('Scan the scale label, or enter the weight by hand')}
       onClose={onClose}
     >
       <form className="pos-form" onSubmit={scanLabel}>
         <label>
-          Scale label barcode
+          {t('Scale label barcode')}
           <span className="pos-sale-inline">
             <input
               value={label}
@@ -87,7 +89,7 @@ export function WeightSale({
               disabled={busy || !online}
             />
             <button type="submit" className="button primary" disabled={busy || !online || !label.trim()}>
-              <ScanBarcode size={16} aria-hidden="true" /> Add
+              <ScanBarcode size={16} aria-hidden="true" /> {t('Add')}
             </button>
           </span>
         </label>
@@ -95,10 +97,10 @@ export function WeightSale({
       <div className="pos-form pos-sale-divider">
         {!picked && (
           <label>
-            Item sold by weight
+            {t('Item sold by weight')}
             <input
               type="search"
-              placeholder="Search by name or SKU"
+              placeholder={t('Search by name or SKU')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               disabled={!online}
@@ -122,7 +124,7 @@ export function WeightSale({
                 >
                   <strong>{text(row.name)}</strong>
                   <small>
-                    {text(row.sku)} · per {text(row.unit)}
+                    {text(row.sku)} · {t('per {unit}', { unit: text(row.unit) })}
                   </small>
                   <span className="pos-price">
                     <Money value={row.unit_price} />
@@ -130,20 +132,21 @@ export function WeightSale({
                 </button>
               ))}
             {catalog.isSuccess && !catalog.data.items.length && (
-              <p className="pos-muted">No matching items.</p>
+              <p className="pos-muted">{t('No matching items.')}</p>
             )}
           </div>
         )}
         {picked && (
           <>
             <p>
-              <strong>{text(picked.name)}</strong> · {posMoney(picked.unit_price)} per {text(picked.unit)}{' '}
+              <strong>{text(picked.name)}</strong> · {posMoney(picked.unit_price)}{' '}
+              {t('per {unit}', { unit: text(picked.unit) })}{' '}
               <button type="button" className="button secondary" onClick={() => setPicked(null)}>
-                Change item
+                {t('Change item')}
               </button>
             </p>
             <label>
-              Weight ({text(picked.unit)})
+              {t('Weight ({unit})', { unit: text(picked.unit) })}
               <input
                 inputMode="decimal"
                 autoComplete="off"
@@ -153,7 +156,7 @@ export function WeightSale({
               />
             </label>
             <p id="pos-weight-hint" className="pos-muted">
-              Up to six decimals, as shown on the scale.
+              {t('Up to six decimals, as shown on the scale.')}
             </p>
           </>
         )}
@@ -162,11 +165,11 @@ export function WeightSale({
             {error}
           </p>
         )}
-        {!online && <p role="status">Reconnect to look up items.</p>}
+        {!online && <p role="status">{t('Reconnect to look up items.')}</p>}
       </div>
       <div className="dialog-footer">
         <button type="button" className="button secondary" onClick={onClose}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           type="button"
@@ -178,7 +181,7 @@ export function WeightSale({
             onClose();
           }}
         >
-          <Scale size={16} aria-hidden="true" /> Add to sale
+          <Scale size={16} aria-hidden="true" /> {t('Add to sale')}
         </button>
       </div>
     </Overlay>

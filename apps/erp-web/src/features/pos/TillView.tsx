@@ -72,17 +72,20 @@ import { noSaleNeedsApproval, quantityReduction, voidLimit } from './controls';
 import type { VoidDraft } from './controls';
 import { VoidDialog } from './VoidDialog';
 import './pos-sale.css';
+import { useLocale } from '../i18n/LocaleProvider';
 
 export default function TillView() {
+  const { t } = useLocale();
   const [registerId, , explicit] = useRegisterChoice();
   const till = useTillQuery(registerId, true, explicit);
-  if (till.isError && !till.data) return <Empty title="Could not load the till" body={till.error.message} />;
-  if (!till.data) return <p role="status">Loading registers…</p>;
+  if (till.isError && !till.data)
+    return <Empty title={t('Could not load the till')} body={till.error.message} />;
+  if (!till.data) return <p role="status">{t('Loading registers…')}</p>;
   if (!till.data.register)
     return (
       <Empty
-        title="No registers available"
-        body="Ask a POS manager to set up a register or assign you to one."
+        title={t('No registers available')}
+        body={t('Ask a POS manager to set up a register or assign you to one.')}
       />
     );
   const id = till.data.register.id;
@@ -102,6 +105,7 @@ function useSettled<T>(value: T, delay: number): T {
 }
 
 function TillRegister({ till, registerId }: { till: Till; registerId: string }) {
+  const { t } = useLocale();
   const { user, notify, can } = useWorkspace();
   const refresh = usePosRefresh();
   const ownShift = !!till.session && till.session_is_mine === true && !till.session_stale;
@@ -171,14 +175,14 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     !!transferSessionId && till.methods.some((method) => method.type === 'BANK'),
   );
   const maySell = !!sessionId && till.session_is_mine === true && !till.session_stale;
-  const block = shiftBlock(till, can(...MANAGERS));
+  const block = shiftBlock(till, can(...MANAGERS), t);
   const recoverAction = block?.recover && (
     <button
       type="button"
       className="button primary"
       onClick={() => updateParams(recoveryLink(registerId, sessionId))}
     >
-      Recover shift
+      {t('Recover shift')}
     </button>
   );
   const locked = busy || !!pending;
@@ -204,7 +208,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     enabled: online && searchCustomers,
   });
 
-  const problem = cartProblem(cart);
+  const problem = cartProblem(cart, t);
   const cartDetails = useItemDetails(
     registerId,
     cart.lines.map((line) => line.itemId ?? ''),
@@ -230,12 +234,16 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   const tile = tiles.find((t) => t.key === tileChoice)?.key ?? tiles[0]?.key ?? null;
 
   const panel = posPanel(params.get('panel'));
-  const panelResult = panelDialog(panel, {
-    maySell,
-    hasSession: !!till.session,
-    locked,
-    blocked: !!block,
-  });
+  const panelResult = panelDialog(
+    panel,
+    {
+      maySell,
+      hasSession: !!till.session,
+      locked,
+      blocked: !!block,
+    },
+    t,
+  );
   const panelOpen = panelResult && 'dialog' in panelResult ? panelResult.dialog : null;
   const panelProblem = panelResult && 'problem' in panelResult ? panelResult.problem : '';
   const active = dialog ?? panelOpen;
@@ -346,9 +354,9 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     enabled: !panel && maySell,
     searchInput,
     onScan: (code) => {
-      if (locked) setError('Finish or check the payment in progress before scanning the next item.');
+      if (locked) setError(t('Finish or check the payment in progress before scanning the next item.'));
       else if (!online && !sellingOffline)
-        setError(offlineTill.problem || 'Reconnect to scan: the cart stays on this device.');
+        setError(offlineTill.problem || t('Reconnect to scan: the cart stays on this device.'));
       else {
         const quantity = pendingQuantity(query);
         if (quantity) setQuery('');
@@ -370,7 +378,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       if (onlyReceipt && online && !locked) {
         setShowReceipt(false);
         lookUp(code, null);
-      } else notify(`Scan ${code} was not added. Close the open window first, then scan again.`);
+      } else notify(t('Scan {code} was not added. Close the open window first, then scan again.', { code }));
     },
     onType: (typed) => {
       if (locked) return;
@@ -386,7 +394,9 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     }
     if (!online && offlinePack) {
       if (locked || !maySell || cartProblem(cart)) return;
-      const reason = offlineCartProblem(cart, offlinePack) || offlineQuote(cart, offlinePack).problem;
+      const reason =
+        offlineCartProblem(cart, offlinePack, new Date(), t) ||
+        offlineQuote(cart, offlinePack, new Date(), t).problem;
       if (reason) setError(reason);
       else {
         setError('');
@@ -423,7 +433,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       // V128: a booking is priced without today's markdowns.
       const priced = await request<Quote>(quotePath + qs({ markdowns: 'false' }), cartBody(target));
       if (priced.overrides.length) {
-        setError('Remove price overrides or discounts that require supervisor approval before booking.');
+        setError(t('Remove price overrides or discounts that require supervisor approval before booking.'));
         return;
       }
       setQuote(priced);
@@ -482,7 +492,9 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         });
         setShowReceipt(true);
       } else {
-        notify(`Sale ${text(result.sale.number)} saved. Copies are available in Receipts.`);
+        notify(
+          t('Sale {number} saved. Copies are available in Receipts.', { number: text(result.sale.number) }),
+        );
       }
       void refresh();
     } catch (err) {
@@ -490,12 +502,16 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       offlineTill.markUnreachable(err);
       if (failure === 'uncertain') {
         setPaying(false);
-        setError('The sale may have been recorded. Retry to get its result before ringing up another sale.');
+        setError(
+          t('The sale may have been recorded. Retry to get its result before ringing up another sale.'),
+        );
       } else if (failure === 'recovery') {
         // Midnight cut-over: the sale was not recorded. Keep the cart and the pending payment for after recovery.
         setPaying(false);
         setError(
-          'This shift now belongs to an earlier business date, so the sale was not recorded. The cart and payment stay saved on this device. Ask a POS manager to recover the shift.',
+          t(
+            'This shift now belongs to an earlier business date, so the sale was not recorded. The cart and payment stay saved on this device. Ask a POS manager to recover the shift.',
+          ),
         );
         void refresh();
       } else {
@@ -519,8 +535,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
   /** V123: an offline sale: numbered from this device's block, saved on the device, printed at once. */
   async function completeOffline(tenders: TenderDraft[]) {
     if (inFlight.current || !offlinePack) return;
-    const priced = offlineQuote(cart, offlinePack);
-    const reason = offlineCartProblem(cart, offlinePack) || offlineTenderProblem(tenders) || priced.problem;
+    const priced = offlineQuote(cart, offlinePack, new Date(), t);
+    const reason =
+      offlineCartProblem(cart, offlinePack, new Date(), t) ||
+      offlineTenderProblem(tenders, t) ||
+      priced.problem;
     if (reason) {
       setError(reason);
       return;
@@ -541,7 +560,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       } catch {
         // A blocked print still leaves the sale saved; the cashier prints a copy once it has synced.
       }
-      notify(`Offline sale ${sold.number} saved on this device. It syncs when the network is back.`);
+      notify(
+        t('Offline sale {number} saved on this device. It syncs when the network is back.', {
+          number: sold.number,
+        }),
+      );
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -570,13 +593,13 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       showSale();
       setError(
         kind === 'CAKE'
-          ? 'Add the cake to the sale first.'
-          : 'Add products to the sale, then return to Reservations.',
+          ? t('Add the cake to the sale first.')
+          : t('Add products to the sale, then return to Reservations.'),
       );
       return;
     }
     if (cart.parkedId || cart.exchangeReturnId) {
-      setError('Finish the resumed bill or exchange before booking a pickup.');
+      setError(t('Finish the resumed bill or exchange before booking a pickup.'));
       return;
     }
     if (!cart.customerId) {
@@ -597,8 +620,15 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     const limit = text(till.register?.max_discount_pct);
     notify(
       cart.lines.length && !shownQuote
-        ? 'The sale is still being priced. Try again in a moment.'
-        : `Nothing in this sale needs approval. Discounts${limit ? ` above ${limit}%` : ''}, price overrides and voids ask for a supervisor PIN when needed.`,
+        ? t('The sale is still being priced. Try again in a moment.')
+        : limit
+          ? t(
+              'Nothing in this sale needs approval. Discounts above {limit}%, price overrides and voids ask for a supervisor PIN when needed.',
+              { limit },
+            )
+          : t(
+              'Nothing in this sale needs approval. Discounts, price overrides and voids ask for a supervisor PIN when needed.',
+            ),
     );
   }
 
@@ -651,110 +681,131 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         <p className="pos-sale-notice offline" role="status">
           <strong>
             {offlineTill.shopServer
-              ? `Cloud offline · selling through ${offlineTill.shopServer.name}`
-              : 'Offline · selling from this device'}
+              ? t('Cloud offline · selling through {server}', { server: offlineTill.shopServer.name })
+              : t('Offline · selling from this device')}
           </strong>{' '}
-          ({offlineTill.age}). Cash and card only; receipts are numbered from this till&apos;s offline block (
-          {offlineTill.remaining} left)
-          {offlineTill.queued ? ` · ${offlineTill.queued} waiting to sync` : ''}
+          {t(
+            "({age}). Cash and card only; receipts are numbered from this till's offline block ({left} left)",
+            {
+              age: offlineTill.age,
+              left: offlineTill.remaining,
+            },
+          )}
+          {offlineTill.queued ? ` · ${t('{count} waiting to sync', { count: offlineTill.queued })}` : ''}
           {offlineTill.shopServer?.queued
-            ? ` · ${offlineTill.shopServer.queued} held by the shop server for the cloud`
+            ? ` · ${t('{count} held by the shop server for the cloud', { count: offlineTill.shopServer.queued })}`
             : ''}
           .
         </p>
       )}
       {!online && !sellingOffline && (
         <p className="pos-sale-notice offline" role="status">
-          Offline. Your cart is saved on this device.{' '}
+          {t('Offline. Your cart is saved on this device.')}{' '}
           {pending
-            ? 'Reconnect to check the payment in progress.'
-            : offlineTill.problem || 'Reconnect to take payment.'}
+            ? t('Reconnect to check the payment in progress.')
+            : offlineTill.problem || t('Reconnect to take payment.')}
         </p>
       )}
       {online && maySell && (offlineTill.queued > 0 || offlineTill.syncing) && (
         <p className="pos-sale-notice offline" role="status">
           {offlineTill.syncing
-            ? 'Syncing offline sales…'
-            : `${offlineTill.queued} offline sales waiting to sync.`}{' '}
+            ? t('Syncing offline sales…')
+            : t('{count} offline sales waiting to sync.', { count: offlineTill.queued })}{' '}
           {!offlineTill.syncing && (
             <button
               type="button"
               className="button secondary small"
               onClick={() => void offlineTill.syncNow()}
             >
-              Sync now
+              {t('Sync now')}
             </button>
           )}
         </p>
       )}
       {offlineTill.rejected.length > 0 && (
         <p className="pos-sale-notice error" role="alert">
-          {offlineTill.rejected.length} offline{' '}
-          {offlineTill.rejected.length === 1 ? 'sale was' : 'sales were'} refused by the server and{' '}
-          {offlineTill.rejected.length === 1 ? 'is' : 'are'} kept on this device (
-          {offlineTill.rejected.map((sale) => sale.number).join(', ')}): {offlineTill.rejected[0].failure}.
-          Show a POS manager.
+          {offlineTill.rejected.length === 1
+            ? t(
+                '1 offline sale was refused by the server and is kept on this device ({numbers}): {reason}.',
+                {
+                  numbers: offlineTill.rejected.map((sale) => sale.number).join(', '),
+                  reason: offlineTill.rejected[0].failure ?? '',
+                },
+              )
+            : t(
+                '{count} offline sales were refused by the server and are kept on this device ({numbers}): {reason}.',
+                {
+                  count: offlineTill.rejected.length,
+                  numbers: offlineTill.rejected.map((sale) => sale.number).join(', '),
+                  reason: offlineTill.rejected[0].failure ?? '',
+                },
+              )}{' '}
+          {t('Show a POS manager.')}
         </p>
       )}
       {online && maySell && !offlineTill.problem && (
         <p className="pos-sale-offline-ready" role="status">
-          Offline ready · {offlineTill.age} ·{' '}
+          {t('Offline ready · {age}', { age: offlineTill.age })} ·{' '}
           <button type="button" className="text-button" onClick={() => setUnlockDialog(true)}>
-            {offlineTill.unlockSet ? 'Change offline unlock code' : 'Set an offline unlock code'}
+            {offlineTill.unlockSet ? t('Change offline unlock code') : t('Set an offline unlock code')}
           </button>
         </p>
       )}
       {unlockDialog && (
         <PosDialog
-          title="Offline unlock code"
-          subtitle="Opens this till on this device when the app starts without a connection. Kept here only as a salted hash; the server never sees it."
-          submit="Save code"
+          title={t('Offline unlock code')}
+          subtitle={t(
+            'Opens this till on this device when the app starts without a connection. Kept here only as a salted hash; the server never sees it.',
+          )}
+          submit={t('Save code')}
           onClose={() => setUnlockDialog(false)}
           run={async (form) => {
             if (!unlockSupported())
-              throw new Error('This browser can keep an unlock code only over HTTPS or on localhost.');
+              throw new Error(t('This browser can keep an unlock code only over HTTPS or on localhost.'));
             const pin = str(form, 'pin');
-            const problem = unlockCodeProblem(pin);
+            const problem = unlockCodeProblem(pin, t);
             if (problem) throw new Error(problem);
-            if (pin !== str(form, 'repeat')) throw new Error('The two codes are not the same.');
+            if (pin !== str(form, 'repeat')) throw new Error(t('The two codes are not the same.'));
             await offlineTill.saveUnlock(pin, { name: text(user.name), tenantName: text(user.tenant.name) });
-            notify('Offline unlock code saved on this device.');
+            notify(t('Offline unlock code saved on this device.'));
           }}
         >
           <label>
-            Code (6 to 12 digits){' '}
+            {t('Code (6 to 12 digits)')}{' '}
             <input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required />
           </label>
           <label>
-            Repeat the code{' '}
+            {t('Repeat the code')}{' '}
             <input name="repeat" type="password" inputMode="numeric" autoComplete="new-password" required />
           </label>
         </PosDialog>
       )}
       {pending && !paying && (
         <div className="pos-pending" role="status">
-          <strong>Payment awaiting confirmation</strong>
+          <strong>{t('Payment awaiting confirmation')}</strong>
           <Money value={pending.total} />
           <button
             className="button primary"
             disabled={!online || busy}
             onClick={() => void complete(pending)}
           >
-            Check payment
+            {t('Check payment')}
           </button>
         </div>
       )}
       {receipt && !paying && (
         <div className="pos-pending" role="status">
-          <strong>Sale {receipt.number} saved · receipt not printed</strong>
-          {(till.unprinted_receipts ?? 0) > 1 && <span>{till.unprinted_receipts} to resolve</span>}
+          <strong>{t('Sale {number} saved · receipt not printed', { number: receipt.number })}</strong>
+          {(till.unprinted_receipts ?? 0) > 1 && (
+            <span>{t('{count} to resolve', { count: till.unprinted_receipts ?? 0 })}</span>
+          )}
           <button
             type="button"
             className="button secondary"
             disabled={busy}
             onClick={() => setShowReceipt(true)}
           >
-            Resolve receipt
+            {t('Resolve receipt')}
           </button>
         </div>
       )}
@@ -773,7 +824,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           {block && <>{block.body} </>}
           {panelProblem} {recoverAction}{' '}
           <button type="button" className="button secondary" onClick={() => updateParams({ panel: null })}>
-            Dismiss
+            {t('Dismiss')}
           </button>
         </p>
       )}
@@ -841,7 +892,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                 onXReport={() => setXReport(true)}
                 onCloseSession={() => setDialog('close')}
               />
-              <h3 className="pos-pane-body">Shift history</h3>
+              <h3 className="pos-pane-body">{t('Shift history')}</h3>
               <PosHistory kind="sessions" registerId={registerId} />
             </>
           )}
@@ -852,12 +903,17 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           {notices}
           {!pending && (
             <Empty
-              title={block?.title ?? (till.session ? 'Register in use' : 'No open session')}
+              title={block?.title ?? (till.session ? t('Register in use') : t('No open session'))}
               body={
                 block?.body ??
                 (till.session
-                  ? `This register is open under ${text(till.session.cashier) || 'another cashier'}. Ask them to close the shift or select another assigned register.`
-                  : 'Open the register with its starting cash amount to begin selling.')
+                  ? t(
+                      'This register is open under {cashier}. Ask them to close the shift or select another assigned register.',
+                      {
+                        cashier: text(till.session.cashier) || t('another cashier'),
+                      },
+                    )
+                  : t('Open the register with its starting cash amount to begin selling.'))
               }
             />
           )}
@@ -869,7 +925,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                 disabled={locked || !online}
                 onClick={() => setDialog('open')}
               >
-                Open session
+                {t('Open session')}
               </button>
             </div>
           )}
@@ -892,25 +948,25 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           >
             <section className="pos-sale-quick" aria-labelledby="pos-sale-quick-title">
               <h3 id="pos-sale-quick-title">
-                <Zap size={18} aria-hidden="true" /> Quick Actions
+                <Zap size={18} aria-hidden="true" /> {t('Quick Actions')}
               </h3>
               <div className="pos-sale-quick-row">
                 <button type="button" disabled={locked || !online} aria-keyshortcuts="F8" onClick={holdBill}>
                   <CirclePause size={24} aria-hidden="true" />
                   <span>
-                    <strong>Hold bill</strong>
+                    <strong>{t('Hold bill')}</strong>
                     <small>
                       {cart.lines.length && !cart.parkedId
-                        ? 'Park sale'
-                        : `Parked bills (${till.parked.length})`}
+                        ? t('Park sale')
+                        : t('Parked bills ({count})', { count: till.parked.length })}
                     </small>
                   </span>
                 </button>
                 <button type="button" disabled={locked || !online} onClick={() => setDialog('weight')}>
                   <Scale size={24} aria-hidden="true" />
                   <span>
-                    <strong>Weight-based sale</strong>
-                    <small>Scale label or weight</small>
+                    <strong>{t('Weight-based sale')}</strong>
+                    <small>{t('Scale label or weight')}</small>
                   </span>
                 </button>
                 <button
@@ -920,16 +976,18 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                 >
                   <Cake size={24} aria-hidden="true" />
                   <span>
-                    <strong>Custom cake order</strong>
-                    <small>Book pickup</small>
+                    <strong>{t('Custom cake order')}</strong>
+                    <small>{t('Book pickup')}</small>
                   </span>
                 </button>
                 <button type="button" disabled={locked || !online} onClick={supervisorApproval}>
                   <ShieldCheck size={24} aria-hidden="true" />
                   <span>
-                    <strong>Supervisor approval</strong>
+                    <strong>{t('Supervisor approval')}</strong>
                     <small>
-                      {missing.length ? `${missing.length} needed now` : 'Discount / price / void'}
+                      {missing.length
+                        ? t('{count} needed now', { count: missing.length })
+                        : t('Discount / price / void')}
                     </small>
                   </span>
                   {missing.length > 0 && (
@@ -950,7 +1008,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             locked={locked}
             online={online}
             payOffline={sellingOffline}
-            problem={receipt ? 'Resolve the previous receipt before taking payment.' : problem}
+            problem={receipt ? t('Resolve the previous receipt before taking payment.') : problem}
             missing={missing}
             tiles={tiles}
             tile={tile}
@@ -962,7 +1020,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
               setVoidDraft(target === 'cart' ? { kind: 'CART' } : { kind: 'LINE', line: target })
             }
             onReduce={(line, quantity) => {
-              if (!online) setError('Reconnect to lower a quantity: every reduction is logged as a void.');
+              if (!online) setError(t('Reconnect to lower a quantity: every reduction is logged as a void.'));
               else setVoidDraft({ kind: 'QUANTITY', line, quantity });
             }}
             onCustomer={() => setSearchCustomers(true)}
@@ -974,8 +1032,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       )}
       {active === 'open' && !till.session && !till.register_recovery_pending && (
         <PosDialog
-          title="Open register session"
-          submit="Open session"
+          title={t('Open register session')}
+          submit={t('Open session')}
           disabled={!online}
           onClose={closeDialog}
           run={async (form, key) => {
@@ -984,7 +1042,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           }}
         >
           <label>
-            Opening cash{' '}
+            {t('Opening cash')}{' '}
             <input name="openingFloat" type="number" min="0" step="0.01" defaultValue="0" required />
           </label>
         </PosDialog>
@@ -994,8 +1052,8 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       )}
       {searchCustomers && (
         <Overlay
-          title="Choose customer"
-          subtitle={bookAfterCustomer ? 'A pickup order needs a named customer' : undefined}
+          title={t('Choose customer')}
+          subtitle={bookAfterCustomer ? t('A pickup order needs a named customer') : undefined}
           onClose={() => {
             setSearchCustomers(false);
             setBookAfterCustomer(false);
@@ -1003,7 +1061,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         >
           <div className="pos-form">
             <label>
-              Search by name{' '}
+              {t('Search by name')}{' '}
               <input value={customerQuery} onChange={(e) => setCustomerQuery(e.target.value)} />
             </label>
             {!bookAfterCustomer && (
@@ -1014,7 +1072,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                   setSearchCustomers(false);
                 }}
               >
-                Walk-in customer
+                {t('Walk-in customer')}
               </button>
             )}
             {customers.isError && <p role="alert">{customers.error.message}</p>}
@@ -1093,8 +1151,11 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             change(emptyCart());
             notify(
               result.advance_receipt
-                ? `Pickup ${result.number} booked. Advance receipt ${result.advance_receipt}.`
-                : `Pickup ${result.number} booked.`,
+                ? t('Pickup {number} booked. Advance receipt {receipt}.', {
+                    number: result.number,
+                    receipt: result.advance_receipt,
+                  })
+                : t('Pickup {number} booked.', { number: result.number }),
             );
             void refresh();
           }}
@@ -1202,7 +1263,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           onClose={closeDialog}
           onDone={() => {
             void refresh();
-            notify('Session count submitted. Open Shift history for the report.');
+            notify(t('Session count submitted. Open Shift history for the report.'));
           }}
         />
       )}
@@ -1218,7 +1279,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           onClose={closeDialog}
           onDone={() => {
             void refresh();
-            notify('Drawer activity recorded successfully.');
+            notify(t('Drawer activity recorded successfully.'));
           }}
         />
       )}
@@ -1241,6 +1302,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
 
 /** The X report of the cashier's open session (blind: no expected cash or tender totals before the count). */
 function XReport({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+  const { t } = useLocale();
   const report = useQuery({
     queryKey: [POS, 'sessions', sessionId],
     queryFn: ({ signal }) =>
@@ -1249,15 +1311,15 @@ function XReport({ sessionId, onClose }: { sessionId: string; onClose: () => voi
       }),
   });
   return (
-    <Overlay wide title="X report" onClose={onClose}>
+    <Overlay wide title={t('X report')} onClose={onClose}>
       <div className="pos-pane-body">
-        {report.isPending && <p role="status">Loading report…</p>}
+        {report.isPending && <p role="status">{t('Loading report…')}</p>}
         {report.isError && <p role="alert">{report.error.message}</p>}
         {report.data && <SessionReportView report={report.data} />}
       </div>
       <div className="dialog-footer">
         <button className="button secondary" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
     </Overlay>

@@ -1,4 +1,37 @@
 import type { siNotifications } from '../si/notifications';
 
 /** V135 shop words, Tamil: notifications; needs native-speaker review (docs/FEATURES.md, "Shop languages"). */
-export const taNotifications = {} satisfies Record<keyof typeof siNotifications, string>;
+export const taNotifications = {
+  SMS: 'SMS',
+  WhatsApp: 'WhatsApp',
+  'E-mail': 'மின்னஞ்சல்',
+  English: 'ஆங்கிலம்',
+  Sinhala: 'சிங்களம்',
+  Tamil: 'தமிழ்',
+  Waiting: 'காத்திருக்கிறது',
+  Retrying: 'மீண்டும் முயல்கிறது',
+  Sent: 'அனுப்பப்பட்டது',
+  Failed: 'தோல்வி',
+  'Not sent': 'அனுப்பப்படவில்லை',
+  'The customer asked not to receive messages': 'செய்திகள் வேண்டாம் என்று வாடிக்கையாளர் கேட்டுள்ளார்',
+  'No mobile number or e-mail address': 'கைபேசி எண் அல்லது மின்னஞ்சல் முகவரி இல்லை',
+  'Not a mobile number or e-mail address that can receive messages':
+    'செய்திகளைப் பெறக்கூடிய கைபேசி எண் அல்லது மின்னஞ்சல் முகவரி அல்ல',
+  'This channel is not set up': 'இந்த வழி அமைக்கப்படவில்லை',
+  'The hourly limit stayed full for a day': 'மணிநேர வரம்பு ஒரு நாள் முழுவதும் நிரம்பியிருந்தது',
+  'The provider refused the credentials': 'சேவை வழங்குநர் சான்றுகளை மறுத்தார்',
+  'The provider refused the message': 'சேவை வழங்குநர் செய்தியை மறுத்தார்',
+  'The provider did not answer in time': 'சேவை வழங்குநர் நேரத்தில் பதிலளிக்கவில்லை',
+  'The provider could not be reached': 'சேவை வழங்குநரை அணுக முடியவில்லை',
+  'A secure connection to the provider failed': 'சேவை வழங்குநருடனான பாதுகாப்பான இணைப்பு தோல்வியடைந்தது',
+  'The provider does not offer a secure connection': 'சேவை வழங்குநர் பாதுகாப்பான இணைப்பை வழங்கவில்லை',
+  'The provider settings are incomplete': 'சேவை வழங்குநர் அமைப்புகள் முழுமையில்லை',
+  'Sending was interrupted': 'அனுப்புதல் இடைநிறுத்தப்பட்டது',
+  'The provider answered with error {code}': 'சேவை வழங்குநர் {code} பிழையுடன் பதிலளித்தார்',
+  '{count} SMS (Sinhala/Tamil letters)': '{count} SMS (சிங்கள/தமிழ் எழுத்துகள்)',
+  '{count} SMS': '{count} SMS',
+  '{count} characters': '{count} எழுத்துகள்',
+  'Enter the customer’s mobile number.': 'வாடிக்கையாளரின் கைபேசி எண்ணை உள்ளிடவும்.',
+  'Enter a phone number such as 077 123 4567.': '077 123 4567 போன்ற தொலைபேசி எண்ணை உள்ளிடவும்.',
+  'Enter a mobile number (07X) for SMS and WhatsApp.': 'SMS மற்றும் WhatsApp க்குக் கைபேசி எண்ணை (07X) உள்ளிடவும்.',
+} satisfies Record<keyof typeof siNotifications, string>;

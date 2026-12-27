@@ -42,12 +42,13 @@ import {
 import type { Details, ProductGroup, Stock } from './catalogBrowse';
 import { useInsights, useItemDetails } from './insights';
 import { posMoney } from './money';
-import { categoryIcon, categoryName, keyCategories } from './sale';
+import { categoryIcon, categoryName, keyCategories, QUICK_KEYS } from './sale';
 import { ProductThumb, tilePhotos } from './ProductThumb';
 import type { CategoryIcon } from './sale';
 import { splitQuantity } from './scanner';
 import { searchPack } from './offlineTill/core';
 import './pos-till.css';
+import { useLocale } from '../i18n/LocaleProvider';
 
 const ICONS: Record<CategoryIcon, LucideIcon> = {
   cake: Cake,
@@ -110,6 +111,7 @@ export function SaleCatalog({
   /** The quick actions under the grid. */
   children?: ReactNode;
 }) {
+  const { t } = useLocale();
   const [view, setView] = useState<View>(ALL);
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [active, setActive] = useState(-1);
@@ -223,11 +225,13 @@ export function SaleCatalog({
   const listId = 'pos-sale-results';
 
   return (
-    <section className="pos-sale-main" aria-label="Products">
+    <section className="pos-sale-main" aria-label={t('Products')}>
       <form className="pos-sale-search" onSubmit={submit} role="search">
         <label className="search-input pos-sale-search-field">
           <Search size={16} aria-hidden="true" />
-          <span className="sr-only">Scan a barcode or search products by name, SKU, barcode or brand</span>
+          <span className="sr-only">
+            {t('Scan a barcode or search products by name, SKU, barcode or brand')}
+          </span>
           <input
             ref={inputRef}
             type="search"
@@ -238,7 +242,7 @@ export function SaleCatalog({
             aria-controls={listId}
             aria-activedescendant={selected >= 0 ? `pos-tile-${selected}` : undefined}
             aria-keyshortcuts="F2"
-            placeholder="Scan, or search name / SKU / brand (F2) · 6* for six"
+            placeholder={t('Scan, or search name / SKU / brand (F2) · 6* for six')}
             value={query}
             onChange={(event) => {
               onQuery(event.target.value);
@@ -251,7 +255,7 @@ export function SaleCatalog({
         {prefix && (
           <span className="pos-till-qty" role="status" aria-live="polite">
             × {prefix}
-            <span className="sr-only"> for the next item added</span>
+            <span className="sr-only"> {t('for the next item added')}</span>
           </span>
         )}
         <button
@@ -263,29 +267,29 @@ export function SaleCatalog({
             event.preventDefault();
             inputRef.current?.focus();
           }}
-          title="Scan or look up a barcode"
+          title={t('Scan or look up a barcode')}
         >
           <ScanBarcode size={17} aria-hidden="true" />
-          <span className="sr-only">Look up barcode</span>
+          <span className="sr-only">{t('Look up barcode')}</span>
         </button>
       </form>
-      <div className="pos-sale-chips" role="group" aria-label="Product categories">
+      <div className="pos-sale-chips" role="group" aria-label={t('Product categories')}>
         <Chip pressed={!searching && current.kind === 'all'} onClick={() => showView(ALL)} icon={LayoutGrid}>
-          All
+          {t('All')}
         </Chip>
         <Chip
           pressed={!searching && current.kind === 'recent'}
           onClick={() => showView({ kind: 'recent' })}
           icon={History}
         >
-          Recent
+          {t('Recent')}
         </Chip>
         <Chip
           pressed={!searching && current.kind === 'frequent'}
           onClick={() => showView({ kind: 'frequent' })}
           icon={Flame}
         >
-          Top sellers
+          {t('Top sellers')}
         </Chip>
         {tree.map((category) => (
           <Chip
@@ -304,12 +308,16 @@ export function SaleCatalog({
             onClick={() => showView({ kind: 'keys', name })}
             icon={ICONS[categoryIcon(name)]}
           >
-            {name}
+            {name === QUICK_KEYS ? t(QUICK_KEYS) : name}
           </Chip>
         ))}
       </div>
       {!searching && current.kind === 'category' && node && node.subcategories.length > 0 && (
-        <div className="pos-till-subcats" role="group" aria-label={`${node.name} subcategories`}>
+        <div
+          className="pos-till-subcats"
+          role="group"
+          aria-label={t('{category} subcategories', { category: node.name })}
+        >
           <button
             type="button"
             className="pos-till-subcat"
@@ -317,7 +325,7 @@ export function SaleCatalog({
             onClick={() => showView({ ...current, sub: '' })}
           >
             {current.sub ? <ArrowLeft size={14} aria-hidden="true" /> : null}
-            All {node.name}
+            {t('All {category}', { category: node.name })}
             <small>{node.count}</small>
           </button>
           {node.subcategories.map((sub) => (
@@ -337,8 +345,9 @@ export function SaleCatalog({
       <div className="pos-sale-grid-wrap">
         {!online && !offlineRows && (current.kind !== 'keys' || searching) && (
           <p className="pos-sale-muted" role="status">
-            Reconnect to search the catalog. Quick-key categories still work and the cart stays on this
-            device.
+            {t(
+              'Reconnect to search the catalog. Quick-key categories still work and the cart stays on this device.',
+            )}
           </p>
         )}
         {failed && (
@@ -348,14 +357,14 @@ export function SaleCatalog({
         )}
         {loading && (
           <p className="pos-sale-muted" role="status">
-            Loading products…
+            {t('Loading products…')}
           </p>
         )}
         <div
           className="pos-sale-grid"
           id={listId}
           role={searching ? 'listbox' : undefined}
-          aria-label={searching ? 'Search results' : undefined}
+          aria-label={searching ? t('Search results') : undefined}
         >
           {tiles.map((group, index) => {
             const row = group.rows[0];
@@ -378,7 +387,7 @@ export function SaleCatalog({
                 sku={group.rows.length === 1 ? text(row.sku || row.charge_code) : ''}
                 detail={
                   group.rows.length > 1
-                    ? `${group.rows.length} options${group.axes.length ? ` · ${group.axes.map((a) => a.name).join(', ')}` : ''}`
+                    ? `${t('{count} options', { count: group.rows.length })}${group.axes.length ? ` · ${group.axes.map((a) => a.name).join(', ')}` : ''}`
                     : [text(row.brand), packLabel(row, details)].filter(Boolean).join(' · ')
                 }
                 price={group.rows.length > 1 ? fromPrice(group.rows) : row.unit_price}
@@ -398,39 +407,41 @@ export function SaleCatalog({
           {!searching && current.kind === 'all' && baseRows.length >= limit && limit < LAST_PAGE && (
             <button type="button" className="pos-sale-more" onClick={() => setLimit(LAST_PAGE)}>
               <LayoutGrid size={30} aria-hidden="true" />
-              <strong>More products</strong>
-              <span>View more items</span>
+              <strong>{t('More products')}</strong>
+              <span>{t('View more items')}</span>
             </button>
           )}
           {!searching && current.kind === 'all' && baseRows.length >= LAST_PAGE && (
             <p className="pos-sale-more" role="note">
               <Search size={17} aria-hidden="true" />
-              <strong>More products</strong>
-              <span>Search by name or SKU to find the rest</span>
+              <strong>{t('More products')}</strong>
+              <span>{t('Search by name or SKU to find the rest')}</span>
             </p>
           )}
         </div>
         {searching && !loading && !tiles.length && searched.isSuccess && (
-          <p className="pos-sale-muted">No matching items. Press Enter to look the code up as a barcode.</p>
+          <p className="pos-sale-muted">
+            {t('No matching items. Press Enter to look the code up as a barcode.')}
+          </p>
         )}
         {searching && tiles.length > 0 && (
           <p className="pos-sale-muted pos-till-hint">
-            ↑ ↓ choose a result, Enter adds it. Enter with none chosen looks the code up.
+            {t('↑ ↓ choose a result, Enter adds it. Enter with none chosen looks the code up.')}
           </p>
         )}
         {!searching && current.kind === 'all' && base.isSuccess && !baseRows.length && (
-          <p className="pos-sale-muted">No items are priced on this register.</p>
+          <p className="pos-sale-muted">{t('No items are priced on this register.')}</p>
         )}
         {!searching && current.kind === 'recent' && insights.isSuccess && !tiles.length && (
           <p className="pos-sale-muted">
-            Your recent items on this register appear here after your first sale.
+            {t('Your recent items on this register appear here after your first sale.')}
           </p>
         )}
         {!searching && current.kind === 'frequent' && insights.isSuccess && !tiles.length && (
-          <p className="pos-sale-muted">No sales on this register in the last 30 days.</p>
+          <p className="pos-sale-muted">{t('No sales on this register in the last 30 days.')}</p>
         )}
         {!searching && current.kind === 'keys' && !tiles.length && (
-          <p className="pos-sale-muted">No matching quick keys.</p>
+          <p className="pos-sale-muted">{t('No matching quick keys.')}</p>
         )}
       </div>
       {children}
@@ -531,7 +542,8 @@ function ProductCard({
   disabled: boolean;
   onAdd: () => void;
 }) {
-  const label = stockText(stock, unit);
+  const { t } = useLocale();
+  const label = stockText(stock, unit, t);
   return (
     <button
       type="button"
@@ -545,20 +557,20 @@ function ProductCard({
       <span className="pos-card-title">
         <ProductThumb name={name} src={photo} media={media} />
         <span className="pos-card-name">
-          <span className="sr-only">Add </span>
+          <span className="sr-only">{t('Add')} </span>
           {name}
         </span>
       </span>
       <span className="pos-card-sku">
-        {sku && `SKU: ${sku}`}
+        {sku && t('SKU: {sku}', { sku })}
         {sku && (detail || unit) && ' · '}
         {detail || unit}
       </span>
       <span className="pos-card-price">
         {openPrice
-          ? 'Open price'
+          ? t('Open price')
           : price == null
-            ? 'No price'
+            ? t('No price')
             : `${detail.includes('options') ? 'from ' : ''}${posMoney(price)}`}
       </span>
       <span className="pos-card-foot">
@@ -592,10 +604,16 @@ export function VariantPicker({
   onClose: () => void;
   onAdd: (row: Row) => void;
 }) {
+  const { t } = useLocale();
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const options = pickVariant(group, chosen, details);
   return (
-    <Overlay title={group.name} subtitle="Choose the option to add" onClose={onClose} focusFirstField={false}>
+    <Overlay
+      title={group.name}
+      subtitle={t('Choose the option to add')}
+      onClose={onClose}
+      focusFirstField={false}
+    >
       <div className="pos-till-picker">
         {group.axes.map((axis) => (
           <div key={axis.name} className="pos-till-axis" role="group" aria-label={axis.name}>
@@ -625,7 +643,7 @@ export function VariantPicker({
             const stock = stockOf(row, details);
             const variant = Object.values(variantOf(row, details)).join(' · ');
             const pack = packLabel(row, details);
-            const label = stockText(stock, text(row.unit));
+            const label = stockText(stock, text(row.unit), t);
             return (
               <li key={rowKey(row)}>
                 <button
@@ -643,14 +661,16 @@ export function VariantPicker({
                     <small>{[variant, pack, text(row.sku)].filter(Boolean).join(' · ')}</small>
                   </span>
                   <span className="pos-till-option-end">
-                    <strong>{row.open_price === true ? 'Open price' : posMoney(row.unit_price)}</strong>
+                    <strong>{row.open_price === true ? t('Open price') : posMoney(row.unit_price)}</strong>
                     {label && <small className={`pos-stock ${stockClass(stock)}`}>{label}</small>}
                   </span>
                 </button>
               </li>
             );
           })}
-          {!options.length && <li className="pos-sale-muted">No option matches. Clear a choice above.</li>}
+          {!options.length && (
+            <li className="pos-sale-muted">{t('No option matches. Clear a choice above.')}</li>
+          )}
         </ul>
       </div>
     </Overlay>

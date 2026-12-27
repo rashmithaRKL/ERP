@@ -8,6 +8,7 @@ import { posMoney } from './money';
 import { VOID_REASONS, voidBody, voidRequirement, withApproval } from './controls';
 import type { VoidDraft } from './controls';
 import { useAsk } from './OverrideDialog';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /**
  * V99 void dialog of the till: a quantity reduction, a removed line or the abandoned cart is logged with `POST
@@ -36,6 +37,7 @@ export function VoidDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { t } = useLocale();
   const key = useRef(newRequestKey());
   const retryKey = useRef(newRequestKey());
   const [pending, setPending] = useState(false);
@@ -79,19 +81,19 @@ export function VoidDialog({
   if (dialog) return dialog;
   const title =
     draft.kind === 'CART'
-      ? 'Cancel current sale'
+      ? t('Cancel current sale')
       : draft.kind === 'LINE'
-        ? `Remove ${draft.line.description}`
-        : `Lower ${draft.line.description} to ${draft.quantity}`;
+        ? t('Remove {item}', { item: draft.line.description })
+        : t('Lower {item} to {quantity}', { item: draft.line.description, quantity: draft.quantity });
   const removed = voidBody(sessionId, cartId, draft, amount, '').quantity;
   const what =
     draft.kind === 'CART'
-      ? 'Every line removed'
-      : [removed, draft.line.unit, 'removed'].filter(Boolean).join(' ');
+      ? t('Every line removed')
+      : t('{quantity} removed', { quantity: [removed, draft.line.unit].filter(Boolean).join(' ') });
   return (
     <Overlay
       title={title}
-      subtitle="Logged as a void with its reason"
+      subtitle={t('Logged as a void with its reason')}
       focusFirstField={false}
       onClose={() => !pending && onClose()}
     >
@@ -102,20 +104,23 @@ export function VoidDialog({
             <strong>{posMoney(amount)}</strong>
           </p>
           {limit && (
-            <p className="pos-muted">Voids of {posMoney(limit)} or more need a supervisor's approval.</p>
+            <p className="pos-muted">
+              {t("Voids of {amount} or more need a supervisor's approval.", { amount: posMoney(limit) })}
+            </p>
           )}
           <fieldset className="pos-void-reasons" disabled={pending}>
-            <legend>Reason</legend>
+            <legend>{t('Reason')}</legend>
             <div className="pos-quick">
               {reasons.map((reason, index) => (
+                // The reason is logged in English so the back office reads one wording; the button shows it translated.
                 <button type="button" key={reason} autoFocus={index === 0} onClick={() => void log(reason)}>
-                  {reason}
+                  {t(reason)}
                 </button>
               ))}
             </div>
           </fieldset>
           <label>
-            Other reason
+            {t('Other reason')}
             <input
               name="reason"
               value={other}
@@ -134,11 +139,15 @@ export function VoidDialog({
         </div>
         <div className="dialog-footer">
           <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
-            {draft.kind === 'CART' ? 'Keep sale' : 'Keep item'}
+            {draft.kind === 'CART' ? t('Keep sale') : t('Keep item')}
           </button>
           <button className="button primary" disabled={pending}>
             {pending && <LoaderCircle className="spin" size={15} />}
-            {draft.kind === 'CART' ? 'Cancel sale' : draft.kind === 'LINE' ? 'Remove item' : 'Lower quantity'}
+            {draft.kind === 'CART'
+              ? t('Cancel sale')
+              : draft.kind === 'LINE'
+                ? t('Remove item')
+                : t('Lower quantity')}
           </button>
         </div>
       </form>

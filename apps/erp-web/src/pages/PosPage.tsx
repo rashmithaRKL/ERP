@@ -15,6 +15,7 @@ import { PosBankTransfers } from '../features/pos/BankTransferQueue';
 import { PosCakeCalendar } from '../features/pos/PosCakeCalendar';
 import TillView from '../features/pos/TillView';
 import '../features/pos/pos.css';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 // V127: the payments views load on demand.
 const OnlinePayments = lazy(() =>
@@ -33,6 +34,7 @@ export { default as OfflineTillApp } from '../features/pos/offlineTill/OfflineTi
 
 /** Point of sale inside the ERP workspace. The existing tab and cashier-panel URLs continue to select the same views. */
 export default function PosPage() {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const views = posViews(can, useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES)));
   const fallback = views[0] ?? 'till';
@@ -40,8 +42,8 @@ export default function PosPage() {
   if (!views.length) {
     return (
       <Empty
-        title="Point of sale access required"
-        body="Your workspace role does not include point of sale."
+        title={t('Point of sale access required')}
+        body={t('Your workspace role does not include point of sale.')}
       />
     );
   }
@@ -61,7 +63,7 @@ export default function PosPage() {
       {view === 'pickup-monitor' && <PosPickupMonitor />}
       {view === 'cake-calendar' && <PosCakeCalendar />}
       {view === 'online-cakes' && (
-        <Suspense fallback={<p role="status">Loading…</p>}>
+        <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
           <PosOnlineCakes />
         </Suspense>
       )}
@@ -69,7 +71,7 @@ export default function PosPage() {
       {view === 'cod-outstanding' && <PosCodOutstanding />}
       {view === 'bank-transfers' && <PosBankTransfers />}
       {(view === 'online-payments' || view === 'card-settlements') && (
-        <Suspense fallback={<p role="status">Loading…</p>}>
+        <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
           {view === 'online-payments' ? <OnlinePayments /> : <CardSettlementsView />}
         </Suspense>
       )}

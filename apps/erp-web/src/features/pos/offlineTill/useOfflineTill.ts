@@ -32,6 +32,7 @@ import {
   withTimeout,
 } from './sync';
 import type { Connectivity, ImportResult } from './sync';
+import { useLocale } from '../../i18n/LocaleProvider';
 
 const PROBE_MS = 15_000;
 const TIMEOUT_MS = 10_000;
@@ -79,6 +80,7 @@ export function useOfflineTill({
   store: given,
   standalone = false,
 }: Options) {
+  const { t } = useLocale();
   const store = useMemo(() => given ?? deviceTillStore(), [given]);
   const [pack, setPack] = useState<OfflinePack | null>(null);
   const [counter, setCounter] = useState(0);
@@ -194,7 +196,7 @@ export function useOfflineTill({
         // Sales a shop server took (V126) say nothing about its cloud: the pack refresh below decides.
         if (summary.stopped || !summary.handed)
           setNet((s) => nextConnectivity(s, summary.stopped ? 'fail' : 'reached'));
-        const text = syncMessage(summary);
+        const text = syncMessage(summary, t);
         if (text) message.current?.(text);
       } finally {
         busy.current = false;
@@ -203,7 +205,7 @@ export function useOfflineTill({
       }
     }
     await refresh();
-  }, [store, tenantId, userId, registerId, refresh]);
+  }, [store, tenantId, userId, registerId, refresh, t]);
 
   useEffect(() => {
     void load();
@@ -245,7 +247,7 @@ export function useOfflineTill({
 
   const problem =
     enabled || standalone
-      ? packProblem(pack, sessionId, pack?.block ? lastUsedNumber(pack.block, counter) : 0, now)
+      ? packProblem(pack, sessionId, pack?.block ? lastUsedNumber(pack.block, counter) : 0, now, t)
       : '';
 
   /** Saves one offline sale on the device and returns its receipt (printed at once by the till). */
@@ -258,10 +260,10 @@ export function useOfflineTill({
       const who = { tenantId, userId };
       const current = await store.get<OfflinePack>(tillKeys.pack(who, registerId));
       const saved = await store.get<{ blockId: string; lastUsed: number }>(tillKeys.counter(who, registerId));
-      if (!current?.block) throw new Error('No offline receipt numbers are reserved for this till.');
+      if (!current?.block) throw new Error(t('No offline receipt numbers are reserved for this till.'));
       const used = lastUsedNumber(current.block, saved?.blockId === current.block.id ? saved.lastUsed : 0);
       const next = nextOfflineNumber(current.block, used);
-      if (!next) throw new Error('This till has used all its offline receipt numbers. Reconnect to sync.');
+      if (!next) throw new Error(t('This till has used all its offline receipt numbers. Reconnect to sync.'));
       const soldAt = new Date().toISOString();
       device.current ||= await deviceId(store);
       const key = newRequestKey();
@@ -318,14 +320,14 @@ export function useOfflineTill({
       if (netRef.current.shop) void sync();
       return { receipt: sale.receipt, number: next.number };
     },
-    [store, tenantId, userId, registerId, sessionId, sync],
+    [store, tenantId, userId, registerId, sessionId, sync, t],
   );
 
   /** Keeps a salted hash of the cashier's offline unlock code on this device (the server never sees it). */
   const saveUnlock = useCallback(
     async (pin: string, names: { name: string; tenantName: string }) => {
       const current = await store.get<OfflinePack>(tillKeys.pack({ tenantId, userId }, registerId));
-      if (!current) throw new Error('The offline pack is not downloaded yet. Try again in a moment.');
+      if (!current) throw new Error(t('The offline pack is not downloaded yet. Try again in a moment.'));
       const unlock = await makeUnlock(pin, {
         ...names,
         tenantId,
@@ -336,16 +338,16 @@ export function useOfflineTill({
       await store.put(tillKeys.unlock({ tenantId, userId }), unlock);
       setUnlockSet(true);
     },
-    [store, tenantId, userId, registerId],
+    [store, tenantId, userId, registerId, t],
   );
 
   const lookup = useCallback(
     async (code: string) => {
-      if (!pack) return { problem: 'This till has no offline catalogue yet.', status: 404 };
+      if (!pack) return { problem: t('This till has no offline catalogue yet.'), status: 404 };
       const sold = (await store.get<string[]>(tillKeys.soldUnits({ tenantId, userId }, registerId))) ?? [];
-      return offlineLookup(pack, code, sold);
+      return offlineLookup(pack, code, sold, t);
     },
-    [pack, store, tenantId, userId, registerId],
+    [pack, store, tenantId, userId, registerId, t],
   );
 
   return {
@@ -357,7 +359,7 @@ export function useOfflineTill({
     ready: !isConnected && (enabled || standalone) && !problem,
     problem,
     pack,
-    age: packAge(pack?.saved_at, now),
+    age: packAge(pack?.saved_at, now, t),
     remaining: pack?.block ? remainingNumbers(pack.block, lastUsedNumber(pack.block, counter)) : 0,
     queued: waitingCount,
     rejected: queue.filter((s) => s.state === 'rejected'),

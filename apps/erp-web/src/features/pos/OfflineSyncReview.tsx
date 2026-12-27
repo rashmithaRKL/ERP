@@ -6,11 +6,14 @@ import { text } from '../../lib/format';
 import { MANAGERS, POS, qs } from './api';
 import type { Rec } from './api';
 import { Money, ReasonDialog } from './shared';
+import { useLocale, type Translate } from '../i18n/LocaleProvider';
+import { englishText } from '../i18n/catalog';
+import type { ShopText } from '../i18n/shop/keys';
 
 type Review = { items: Rec[]; open: number; blocks: Rec[] };
 
 /** What each conflict means for the manager (V123: the server flags, never drops, an offline sale). */
-export const OFFLINE_CONFLICTS: Record<string, string> = {
+export const OFFLINE_CONFLICTS: Record<string, ShopText> = {
   PRICE_CHANGED: 'Price changed after the till downloaded it: charged at the till’s price',
   APPROVAL_SKIPPED: 'Would have needed a supervisor approval online',
   ITEM_INACTIVE: 'Item no longer sold at the till',
@@ -23,8 +26,11 @@ export const OFFLINE_CONFLICTS: Record<string, string> = {
   NOT_POSTED: 'Could not post',
 };
 
-export const conflictText = (conflict: Rec) =>
-  [OFFLINE_CONFLICTS[text(conflict.code)] ?? text(conflict.code), text(conflict.detail)]
+export const conflictText = (conflict: Rec, t: Translate = englishText) =>
+  [
+    OFFLINE_CONFLICTS[text(conflict.code)] ? t(OFFLINE_CONFLICTS[text(conflict.code)]) : text(conflict.code),
+    text(conflict.detail),
+  ]
     .filter(Boolean)
     .join(': ');
 
@@ -33,6 +39,7 @@ export const conflictText = (conflict: Rec) =>
  * by a manager into its own shift, or closed with a note; a flagged sale already posted and only needs a look.
  */
 export function OfflineSyncReview() {
+  const { t } = useLocale();
   const { can, notify } = useWorkspace();
   const qc = useQueryClient();
   const [acting, setActing] = useState<{ row: Rec; action: 'post' | 'resolve' } | null>(null);
@@ -49,12 +56,14 @@ export function OfflineSyncReview() {
     0,
   );
   return (
-    <section className="pos-offline-review" aria-label="Offline sync review">
+    <section className="pos-offline-review" aria-label={t('Offline sync review')}>
       <header>
-        <h3>Offline sync review</h3>
+        <h3>{t('Offline sync review')}</h3>
         <span>
-          {data.open ? `${data.open} to review` : 'Nothing to review'}
-          {waiting ? ` · ${waiting} offline sales waiting to sync on tills (as last reported)` : ''}
+          {data.open ? t('{count} to review', { count: data.open }) : t('Nothing to review')}
+          {waiting
+            ? ` · ${t('{count} offline sales waiting to sync on tills (as last reported)', { count: waiting })}`
+            : ''}
         </span>
       </header>
       {data.items.length > 0 && (
@@ -62,14 +71,14 @@ export function OfflineSyncReview() {
           <table className="table">
             <thead>
               <tr>
-                <th>Offline receipt</th>
-                <th>Register · shift</th>
-                <th>Cashier</th>
-                <th>Sold</th>
-                <th>Amount</th>
-                <th>State</th>
-                <th>Why</th>
-                {manager && <th aria-label="Actions" />}
+                <th>{t('Offline receipt')}</th>
+                <th>{t('Register · shift')}</th>
+                <th>{t('Cashier')}</th>
+                <th>{t('Sold')}</th>
+                <th>{t('Amount')}</th>
+                <th>{t('State')}</th>
+                <th>{t('Why')}</th>
+                {manager && <th aria-label={t('Actions')} />}
               </tr>
             </thead>
             <tbody>
@@ -84,11 +93,15 @@ export function OfflineSyncReview() {
                   <td>
                     <Money value={row.total_amount} />
                   </td>
-                  <td>{row.status === 'HELD' ? 'Held' : `Posted as ${text(row.sale_number)}`}</td>
+                  <td>
+                    {row.status === 'HELD'
+                      ? t('Held')
+                      : t('Posted as {number}', { number: text(row.sale_number) })}
+                  </td>
                   <td>
                     <ul className="pos-offline-conflicts">
                       {((row.conflicts as unknown as Rec[]) ?? []).map((c, index) => (
-                        <li key={index}>{conflictText(c)}</li>
+                        <li key={index}>{conflictText(c, t)}</li>
                       ))}
                     </ul>
                   </td>
@@ -100,7 +113,7 @@ export function OfflineSyncReview() {
                           className="button secondary small"
                           onClick={() => setActing({ row, action: 'post' })}
                         >
-                          Post
+                          {t('Post')}
                         </button>
                       )}
                       <button
@@ -108,7 +121,7 @@ export function OfflineSyncReview() {
                         className="button secondary small"
                         onClick={() => setActing({ row, action: 'resolve' })}
                       >
-                        {row.status === 'HELD' ? 'Close without posting' : 'Mark reviewed'}
+                        {row.status === 'HELD' ? t('Close without posting') : t('Mark reviewed')}
                       </button>
                     </td>
                   )}
@@ -120,18 +133,18 @@ export function OfflineSyncReview() {
       )}
       {data.blocks.length > 0 && (
         <details>
-          <summary>Offline receipt numbers reserved by tills</summary>
+          <summary>{t('Offline receipt numbers reserved by tills')}</summary>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Register</th>
-                  <th>Numbers</th>
-                  <th>Reserved by</th>
-                  <th>Used (last reported)</th>
-                  <th>Received</th>
-                  <th>Waiting on the till</th>
-                  <th>State</th>
+                  <th>{t('Register')}</th>
+                  <th>{t('Numbers')}</th>
+                  <th>{t('Reserved by')}</th>
+                  <th>{t('Used (last reported)')}</th>
+                  <th>{t('Received')}</th>
+                  <th>{t('Waiting on the till')}</th>
+                  <th>{t('State')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -143,10 +156,10 @@ export function OfflineSyncReview() {
                       {String(b.first_no).padStart(6, '0')} – {String(b.last_no).padStart(6, '0')}
                     </td>
                     <td>{text(b.reserved_by_name)}</td>
-                    <td>{b.last_used_no ? String(b.last_used_no).padStart(6, '0') : 'none'}</td>
+                    <td>{b.last_used_no ? String(b.last_used_no).padStart(6, '0') : t('none')}</td>
                     <td>{text(b.received)}</td>
                     <td>{text(b.queued)}</td>
-                    <td>{b.status === 'ACTIVE' ? 'In use' : 'Replaced'}</td>
+                    <td>{b.status === 'ACTIVE' ? t('In use') : t('Replaced')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -158,18 +171,22 @@ export function OfflineSyncReview() {
         <ReasonDialog
           title={
             acting.action === 'post'
-              ? `Post offline sale ${text(acting.row.number)}`
-              : `Close the review of ${text(acting.row.number)}`
+              ? t('Post offline sale {number}', { number: text(acting.row.number) })
+              : t('Close the review of {number}', { number: text(acting.row.number) })
           }
           subtitle={
             acting.action === 'post'
-              ? 'Posts into its own shift. If that shift was counted, its cash settles the counted over on the shift’s date.'
+              ? t(
+                  'Posts into its own shift. If that shift was counted, its cash settles the counted over on the shift’s date.',
+                )
               : acting.row.status === 'HELD'
-                ? 'The sale is not posted. Say what was done instead (for example refunded or entered by hand).'
+                ? t(
+                    'The sale is not posted. Say what was done instead (for example refunded or entered by hand).',
+                  )
                 : undefined
           }
-          submit={acting.action === 'post' ? 'Post sale' : 'Close review'}
-          label="Note"
+          submit={acting.action === 'post' ? t('Post sale') : t('Close review')}
+          label={t('Note')}
           optional={acting.action === 'post' || acting.row.status !== 'HELD'}
           onClose={() => setActing(null)}
           run={async (note, key) => {
@@ -178,7 +195,7 @@ export function OfflineSyncReview() {
               note ? { note } : {},
               key,
             );
-            notify(acting.action === 'post' ? 'Offline sale posted.' : 'Offline sale review closed.');
+            notify(acting.action === 'post' ? t('Offline sale posted.') : t('Offline sale review closed.'));
             await qc.invalidateQueries({ queryKey: [POS] });
           }}
         />

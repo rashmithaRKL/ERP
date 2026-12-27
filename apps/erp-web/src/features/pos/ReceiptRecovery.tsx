@@ -8,6 +8,7 @@ import type { PendingReceipt, Receipt } from './api';
 import { receiptHtml } from './receipt';
 import { SendReceipt } from './SendReceipt';
 import { Money } from './shared';
+import { useLocale } from '../i18n/LocaleProvider';
 
 type Action = 'PRINT' | 'PRINTED' | 'NO_RECEIPT';
 
@@ -24,6 +25,7 @@ export function ReceiptRecovery({
   onClose: () => void;
   onResolved: (message: string) => void;
 }) {
+  const { t } = useLocale();
   const [attempts, setAttempts] = useState(receipt.print_attempts);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
@@ -56,7 +58,7 @@ export function ReceiptRecovery({
         printHtml(receiptHtml(result));
       } else {
         onResolved(
-          action === 'PRINTED' ? 'Receipt marked as printed.' : 'Sale saved without a printed receipt.',
+          action === 'PRINTED' ? t('Receipt marked as printed.') : t('Sale saved without a printed receipt.'),
         );
       }
     } catch (cause) {
@@ -67,7 +69,7 @@ export function ReceiptRecovery({
       } else {
         setError(
           retry.current
-            ? 'The register did not receive a reply. Retry the same action to confirm the receipt status.'
+            ? t('The register did not receive a reply. Retry the same action to confirm the receipt status.')
             : problem.message,
         );
       }
@@ -80,23 +82,23 @@ export function ReceiptRecovery({
   if (!open) return null;
   const blocked = (action: Action) => busy || !online || !!(retry.current && retry.current.action !== action);
   return (
-    <Overlay title={`Receipt ${receipt.number}`} onClose={() => !busy && onClose()}>
+    <Overlay title={t('Receipt {number}', { number: receipt.number })} onClose={() => !busy && onClose()}>
       <div className="pos-sale-done" aria-live="polite">
-        <span>Sale saved · receipt not printed</span>
+        <span>{t('Sale saved · receipt not printed')}</span>
         <strong>
           <Money value={receipt.total_amount} />
         </strong>
         <div className="pos-sale-change">
-          <span>Change</span>
+          <span>{t('Change')}</span>
           <strong>
             <Money value={receipt.change_amount} dash={false} />
           </strong>
         </div>
         {count > 0 && (
           <>
-            <span>Confirm when the receipt comes out of the printer.</span>
+            <span>{t('Confirm when the receipt comes out of the printer.')}</span>
             <label>
-              Reason if closing without a receipt (optional)
+              {t('Reason if closing without a receipt (optional)')}
               <input
                 value={reason}
                 maxLength={200}
@@ -111,7 +113,7 @@ export function ReceiptRecovery({
       </div>
       <div className="dialog-footer">
         <button className="button secondary" type="button" disabled={busy} onClick={onClose}>
-          Later
+          {t('Later')}
         </button>
         <button
           className="button secondary"
@@ -119,7 +121,7 @@ export function ReceiptRecovery({
           disabled={blocked('NO_RECEIPT')}
           onClick={() => void submit('NO_RECEIPT')}
         >
-          No receipt
+          {t('No receipt')}
         </button>
         {count > 0 && (
           <button
@@ -128,7 +130,7 @@ export function ReceiptRecovery({
             disabled={blocked('PRINTED')}
             onClick={() => void submit('PRINTED')}
           >
-            It printed
+            {t('It printed')}
           </button>
         )}
         <button
@@ -137,7 +139,7 @@ export function ReceiptRecovery({
           disabled={blocked('PRINT')}
           onClick={() => void submit('PRINT')}
         >
-          {count > 0 ? 'Retry print' : 'Print receipt'}
+          {count > 0 ? t('Retry print') : t('Print receipt')}
         </button>
       </div>
     </Overlay>

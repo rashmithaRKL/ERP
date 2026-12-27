@@ -7,6 +7,9 @@ import type { Cart, TenderDraft } from '../cart';
 import { estimateSale, percentOf } from '../sale';
 import { colomboTime, offlineMarkdowns, withMarkdowns } from '../markdowns';
 import type { LineMarkdown, PackMarkdowns } from '../markdowns';
+import { englishText } from '../../i18n/catalog';
+import type { ShopText } from '../../i18n/shop/keys';
+import type { Translate } from '../../i18n/LocaleProvider';
 
 /**
  * V123 (Phase A) offline till: what a till may do without the server and how it numbers, prices and prints an offline
@@ -64,26 +67,28 @@ export function packProblem(
   sessionId: string,
   lastUsed: number,
   now = Date.now(),
+  t: Translate = englishText,
 ): string {
-  if (!pack) return 'This till has no offline pack yet. Stay online for a moment to download it.';
+  if (!pack) return t('This till has no offline pack yet. Stay online for a moment to download it.');
   if (!sessionId || text(pack.session?.id) !== sessionId)
-    return 'The offline pack is for another shift. Reconnect to refresh it.';
-  if (Date.parse(pack.expires_at) <= now) return 'The offline pack has expired. Reconnect to refresh it.';
-  if (!pack.block) return 'No offline receipt numbers are reserved for this till. Reconnect to reserve them.';
+    return t('The offline pack is for another shift. Reconnect to refresh it.');
+  if (Date.parse(pack.expires_at) <= now) return t('The offline pack has expired. Reconnect to refresh it.');
+  if (!pack.block)
+    return t('No offline receipt numbers are reserved for this till. Reconnect to reserve them.');
   if (remainingNumbers(pack.block, lastUsed) <= 0)
-    return 'This till has used all its offline receipt numbers. Reconnect to sync and reserve more.';
+    return t('This till has used all its offline receipt numbers. Reconnect to sync and reserve more.');
   return '';
 }
 
 /** "updated 2 min ago" for the offline-ready badge. */
-export function packAge(savedAt: string | undefined, now = Date.now()): string {
+export function packAge(savedAt: string | undefined, now = Date.now(), t: Translate = englishText): string {
   const at = savedAt ? Date.parse(savedAt) : NaN;
-  if (Number.isNaN(at)) return 'not downloaded';
+  if (Number.isNaN(at)) return t('not downloaded');
   const minutes = Math.max(0, Math.floor((now - at) / 60_000));
-  if (minutes < 1) return 'updated just now';
-  if (minutes < 60) return `updated ${minutes} min ago`;
+  if (minutes < 1) return t('updated just now');
+  if (minutes < 60) return t('updated {minutes} min ago', { minutes });
   const hours = Math.floor(minutes / 60);
-  return `updated ${hours} h ago`;
+  return t('updated {hours} h ago', { hours });
 }
 
 // ------------------------------------------------------------------ offline receipt numbers
@@ -118,7 +123,7 @@ export function needsBlock(block: OfflineBlock | null, lastUsed: number): boolea
 export const OFFLINE_TENDERS = ['CASH', 'CARD'];
 
 /** What needs the network, and why (shown on the till and in Help). */
-export const OFFLINE_BLOCKED: { action: string; reason: string }[] = [
+export const OFFLINE_BLOCKED: { action: ShopText; reason: ShopText }[] = [
   { action: 'Bank transfer', reason: 'the transfer is checked against the bank by the server' },
   { action: 'Credit and on-account sales', reason: 'the customer’s credit limit lives on the server' },
   {
@@ -137,11 +142,17 @@ export const offlineMethods = (methods: Row[]) =>
 
 /** Why this cart cannot be sold offline (empty when it can). V128: the cashier's own discount is held to the limit of
  * what is left after the line's markdown, as online. */
-export function offlineCartProblem(cart: Cart, pack: OfflinePack, at = new Date()): string {
-  if (cart.customerId) return 'Named customers need the network: sell this as a walk-in sale or reconnect.';
-  if (cart.exchangeReturnId) return 'Exchanges need the network.';
-  if (cart.parkedId) return 'Parked bills need the network.';
-  if (cart.approvals.length) return 'Supervisor approvals need the network.';
+export function offlineCartProblem(
+  cart: Cart,
+  pack: OfflinePack,
+  at = new Date(),
+  t: Translate = englishText,
+): string {
+  if (cart.customerId)
+    return t('Named customers need the network: sell this as a walk-in sale or reconnect.');
+  if (cart.exchangeReturnId) return t('Exchanges need the network.');
+  if (cart.parkedId) return t('Parked bills need the network.');
+  if (cart.approvals.length) return t('Supervisor approvals need the network.');
   const limit = toCents(text(pack.register.max_discount_pct) || '0') ?? 0n;
   const above = (pct: string | null) => !!pct && (toCents(pct) ?? 0n) > limit;
   const madeToOrder = new Set(
@@ -152,35 +163,38 @@ export function offlineCartProblem(cart: Cart, pack: OfflinePack, at = new Date(
   for (const [index, line] of cart.lines.entries()) {
     const label = line.sku || line.description;
     if (line.itemId && madeToOrder.has(line.itemId))
-      return `${label} is made to order: book cake orders when the network is back.`;
+      return t('{item} is made to order: book cake orders when the network is back.', { item: label });
     if (line.unitPrice !== null && !line.openPrice)
-      return `A price override on ${label} needs a supervisor: not offline.`;
+      return t('A price override on {item} needs a supervisor: not offline.', { item: label });
     if (above(line.discountPct))
-      return `Discounts above ${centsToDecimal(limit)}% need a supervisor: not offline.`;
+      return t('Discounts above {limit}% need a supervisor: not offline.', { limit: centsToDecimal(limit) });
     const md = markdowns[index]?.amount ?? 0n;
     const full = estimate.lines[index];
     const gross = full === null ? null : full - md;
     if (line.discountAmount && gross !== null && gross > 0n) {
       const amount = toCents(line.discountAmount) ?? 0n;
       if (amount * 10000n > gross * limit)
-        return `Discounts above ${centsToDecimal(limit)}% need a supervisor: not offline.`;
+        return t('Discounts above {limit}% need a supervisor: not offline.', {
+          limit: centsToDecimal(limit),
+        });
     }
   }
   if (above(cart.saleDiscountPct))
-    return `Discounts above ${centsToDecimal(limit)}% need a supervisor: not offline.`;
+    return t('Discounts above {limit}% need a supervisor: not offline.', { limit: centsToDecimal(limit) });
   if (cart.saleDiscountAmount && estimate.subtotal > 0n) {
     const amount = toCents(cart.saleDiscountAmount) ?? 0n;
     if (amount * 10000n > estimate.subtotal * limit)
-      return `Discounts above ${centsToDecimal(limit)}% need a supervisor: not offline.`;
+      return t('Discounts above {limit}% need a supervisor: not offline.', { limit: centsToDecimal(limit) });
   }
   return '';
 }
 
 /** Why these tenders cannot be taken offline (empty when they can). */
-export function offlineTenderProblem(tenders: TenderDraft[]): string {
-  if (tenders.some((t) => !OFFLINE_TENDERS.includes(t.type))) return 'Offline, take cash or card only.';
-  if (tenders.some((t) => t.type === 'CARD' && !t.approvalCode.trim()))
-    return 'Type the terminal’s approval code for a card payment taken offline.';
+export function offlineTenderProblem(tenders: TenderDraft[], t: Translate = englishText): string {
+  if (tenders.some((tender) => !OFFLINE_TENDERS.includes(tender.type)))
+    return t('Offline, take cash or card only.');
+  if (tenders.some((tender) => tender.type === 'CARD' && !tender.approvalCode.trim()))
+    return t('Type the terminal’s approval code for a card payment taken offline.');
   return '';
 }
 
@@ -215,7 +229,12 @@ function packRow(pack: OfflinePack, line: Cart['lines'][number]): Row | undefine
  * (`estimateSale`), and on a register that adds tax, the line's tax at the pack's combined rate. A register whose
  * prices include tax charges exactly the estimate.
  */
-export function offlineQuote(sold: Cart, pack: OfflinePack, at = new Date()): OfflineQuote {
+export function offlineQuote(
+  sold: Cart,
+  pack: OfflinePack,
+  at = new Date(),
+  t: Translate = englishText,
+): OfflineQuote {
   const markdowns = offlineMarkdowns(sold, pack.markdowns, colomboTime(at));
   const cart = withMarkdowns(sold, markdowns);
   const estimate = estimateSale(cart);
@@ -260,9 +279,9 @@ export function offlineQuote(sold: Cart, pack: OfflinePack, at = new Date()): Of
     markdowns,
     problem:
       estimate.lines.some((l) => l === null) || !cart.lines.length
-        ? 'Finish the quantities and prices first.'
+        ? t('Finish the quantities and prices first.')
         : missing
-          ? `${missing.sku || missing.description} is not in this till's offline catalogue.`
+          ? t("{item} is not in this till's offline catalogue.", { item: missing.sku || missing.description })
           : '',
   };
 }
@@ -274,9 +293,10 @@ export function offlineLookup(
   pack: OfflinePack,
   code: string,
   soldUnits: string[],
+  t: Translate = englishText,
 ): { row: Row; unitSerial?: string } | { problem: string; status: number } {
   const wanted = code.trim();
-  if (!wanted) return { problem: 'Scan a code.', status: 404 };
+  if (!wanted) return { problem: t('Scan a code.'), status: 404 };
   for (const item of pack.items) {
     const barcodes = (item.barcodes as unknown as { barcode: string; unit: string }[] | undefined) ?? [];
     const match = barcodes.find((b) => b.barcode === wanted);
@@ -293,11 +313,14 @@ export function offlineLookup(
   const unit = pack.units.find((u) => u.serial.toUpperCase() === serial);
   if (unit) {
     if (soldUnits.includes(unit.serial))
-      return { problem: `Code ${unit.serial} was already sold on this till.`, status: 409 };
+      return { problem: t('Code {code} was already sold on this till.', { code: unit.serial }), status: 409 };
     const row = pack.items.find((i) => text(i.item_id) === unit.item_id);
     if (row) return { row, unitSerial: unit.serial };
   }
-  return { problem: `No item has barcode ${wanted} in this till's offline catalogue.`, status: 404 };
+  return {
+    problem: t("No item has barcode {code} in this till's offline catalogue.", { code: wanted }),
+    status: 404,
+  };
 }
 
 /** Catalogue search on the pack: name, SKU or barcode. */

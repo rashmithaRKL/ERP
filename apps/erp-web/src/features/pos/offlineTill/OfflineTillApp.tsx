@@ -28,6 +28,7 @@ import { deviceTillStore, tillKeys } from './store';
 import type { OfflineTillStore } from './store';
 import { useOfflineTill } from './useOfflineTill';
 import './offlineTill.css';
+import { useLocale } from '../../i18n/LocaleProvider';
 
 /** The cashiers with an offline unlock code on this device (the offline start offers it only when there is one). */
 export async function offlineCashiers(store: OfflineTillStore = deviceTillStore()): Promise<Unlock[]> {
@@ -40,6 +41,7 @@ export async function offlineCashiers(store: OfflineTillStore = deviceTillStore(
  * sells cash and card from the saved pack, and signs in once the connection is back so the sales sync.
  */
 export default function OfflineTillApp({ onExit }: { onExit: () => void }) {
+  const { t } = useLocale();
   const store = useMemo(() => deviceTillStore(), []);
   const [cashiers, setCashiers] = useState<Unlock[] | null>(null);
   const [chosen, setChosen] = useState<Unlock | null>(null);
@@ -68,19 +70,23 @@ export default function OfflineTillApp({ onExit }: { onExit: () => void }) {
       setChosen(checked.unlock);
       if (checked.result === 'ok') {
         const pack = await store.get<OfflinePack>(tillKeys.pack(owner, checked.unlock.registerId));
-        if (!pack) setError('This device has no offline catalogue for the till. Sign in online first.');
+        if (!pack) setError(t('This device has no offline catalogue for the till. Sign in online first.'));
         else setOpen({ unlock: checked.unlock, pack });
       } else if (checked.result === 'wrong')
         setError(
-          `Wrong code. ${UNLOCK_ATTEMPTS - checked.unlock.failures} tries left before the till locks.`,
+          t('Wrong code. {count} tries left before the till locks.', {
+            count: UNLOCK_ATTEMPTS - checked.unlock.failures,
+          }),
         );
       else if (checked.result === 'locked')
         setError(
-          'Too many wrong codes: the offline till is locked on this device. Sign in online to set a new code.',
+          t(
+            'Too many wrong codes: the offline till is locked on this device. Sign in online to set a new code.',
+          ),
         );
       else
         setError(
-          'The offline till expired (its prices are more than a day old). Sign in online to refresh it.',
+          t('The offline till expired (its prices are more than a day old). Sign in online to refresh it.'),
         );
     } finally {
       setChecking(false);
@@ -91,14 +97,16 @@ export default function OfflineTillApp({ onExit }: { onExit: () => void }) {
   return (
     <main className="boot offline-start">
       <LockKeyhole size={32} />
-      <h2>Offline till</h2>
-      {!unlockSupported() && <p>This browser can open the offline till only over HTTPS or on localhost.</p>}
-      {cashiers === null && <p>Looking for an offline till on this device…</p>}
+      <h2>{t('Offline till')}</h2>
+      {!unlockSupported() && (
+        <p>{t('This browser can open the offline till only over HTTPS or on localhost.')}</p>
+      )}
+      {cashiers === null && <p>{t('Looking for an offline till on this device…')}</p>}
       {cashiers?.length === 0 && (
-        <p>No offline till is set up on this device. Sign in online to set one up.</p>
+        <p>{t('No offline till is set up on this device. Sign in online to set one up.')}</p>
       )}
       {cashiers && cashiers.length > 1 && (
-        <div className="offline-start-cashiers" role="group" aria-label="Cashier">
+        <div className="offline-start-cashiers" role="group" aria-label={t('Cashier')}>
           {cashiers.map((c) => (
             <button
               key={c.tenantId + c.userId}
@@ -117,7 +125,7 @@ export default function OfflineTillApp({ onExit }: { onExit: () => void }) {
             {chosen.name} · {chosen.tenantName}
           </p>
           <label>
-            Offline unlock code{' '}
+            {t('Offline unlock code')}{' '}
             <input
               name="pin"
               type="password"
@@ -129,7 +137,7 @@ export default function OfflineTillApp({ onExit }: { onExit: () => void }) {
             />
           </label>
           <button type="submit" className="button primary" disabled={checking || !unlockSupported()}>
-            {checking ? 'Checking…' : 'Open the offline till'}
+            {checking ? t('Checking…') : t('Open the offline till')}
           </button>
         </form>
       )}
@@ -139,7 +147,7 @@ export default function OfflineTillApp({ onExit }: { onExit: () => void }) {
         </p>
       )}
       <button type="button" className="button secondary" onClick={onExit}>
-        Back
+        {t('Back')}
       </button>
     </main>
   );
@@ -158,6 +166,7 @@ function OfflineCounter({
   onLock: () => void;
   onExit: () => void;
 }) {
+  const { t } = useLocale();
   const [cart, setCartState] = useState<Cart>(emptyCart);
   // Scans resolve asynchronously: each one adds to the latest cart, not the one its render saw.
   const cartRef = useRef(cart);
@@ -180,7 +189,7 @@ function OfflineCounter({
     store,
   });
   const current = till.pack ?? pack;
-  const quote = offlineQuote(cart, current);
+  const quote = offlineQuote(cart, current, new Date(), t);
   const results = query.trim() ? searchPack(current.items, splitQuantity(query).rest, 24) : [];
 
   useEffect(() => {
@@ -197,14 +206,17 @@ function OfflineCounter({
   function add(row: Row, unitSerial?: string, quantity?: string | null) {
     setError('');
     const entry = toEntry(row);
-    if (entry.openPrice) return setError(`${entry.description} has an open price: sell it on the full till.`);
+    if (entry.openPrice)
+      return setError(t('{item} has an open price: sell it on the full till.', { item: entry.description }));
     if (unitSerial) {
       const added = addUnitToCart(cartRef.current, entry, unitSerial);
       if (added.problem) return setError(added.problem);
       return setCart(added.cart);
     }
     if (entry.serialTracked)
-      return setError(`Scan the code on the ${entry.description} itself (each one sells once).`);
+      return setError(
+        t('Scan the code on the {item} itself (each one sells once).', { item: entry.description }),
+      );
     setCart(addToCart(cartRef.current, entry, quantity ?? '1'));
   }
 
@@ -223,14 +235,19 @@ function OfflineCounter({
   }
 
   async function pay(tenders: TenderDraft[]) {
-    const reason = offlineCartProblem(cart, current) || offlineTenderProblem(tenders) || quote.problem;
+    const reason =
+      offlineCartProblem(cart, current, new Date(), t) || offlineTenderProblem(tenders, t) || quote.problem;
     if (reason) return setError(reason);
     setBusy(true);
     try {
       const sold = await till.sell(cart, tenders, quote);
       setCart(emptyCart());
       setPaying(false);
-      setNotice(`Offline sale ${sold.number} saved on this device. It syncs after you sign in online.`);
+      setNotice(
+        t('Offline sale {number} saved on this device. It syncs after you sign in online.', {
+          number: sold.number,
+        }),
+      );
       try {
         printHtml(receiptHtml(sold.receipt));
       } catch {
@@ -248,22 +265,23 @@ function OfflineCounter({
       <header>
         <div>
           <h1>
-            <WifiOff size={20} aria-hidden="true" /> Offline till · {text(current.register.name)}
+            <WifiOff size={20} aria-hidden="true" /> {t('Offline till')} · {text(current.register.name)}
           </h1>
           <p role="status">
-            {unlock.name} · {till.age} · {till.remaining} offline receipt numbers left · {till.queued} waiting
-            to sync
+            {unlock.name} · {till.age} ·{' '}
+            {t('{count} offline receipt numbers left', { count: till.remaining })} ·{' '}
+            {t('{count} waiting to sync', { count: till.queued })}
           </p>
         </div>
         <button type="button" className="button secondary" onClick={onLock}>
-          Lock
+          {t('Lock')}
         </button>
       </header>
       {back && (
         <p className="offline-counter-back" role="status">
-          The network is back.{' '}
+          {t('The network is back.')}{' '}
           <button type="button" className="button primary" onClick={onExit} disabled={busy}>
-            Sign in to sync {till.queued ? `${till.queued} sales` : ''}
+            {till.queued ? t('Sign in to sync {count} sales', { count: till.queued }) : t('Sign in to sync')}
           </button>
         </p>
       )}
@@ -281,8 +299,8 @@ function OfflineCounter({
       <form className="offline-counter-search" onSubmit={(event) => void scan(event)}>
         <Search size={18} aria-hidden="true" />
         <input
-          aria-label="Scan or search"
-          placeholder="Scan a barcode or type a name (3*code for three)"
+          aria-label={t('Scan or search')}
+          placeholder={t('Scan a barcode or type a name (3*code for three)')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           autoFocus
@@ -307,8 +325,8 @@ function OfflineCounter({
           ))}
         </ul>
       )}
-      <section className="offline-counter-cart" aria-label="Current sale">
-        {cart.lines.length === 0 && <p>Scan or search to add an item.</p>}
+      <section className="offline-counter-cart" aria-label={t('Current sale')}>
+        {cart.lines.length === 0 && <p>{t('Scan or search to add an item.')}</p>}
         {cart.lines.map((line, index) => (
           <div key={index} className="offline-counter-line">
             <span>
@@ -322,7 +340,7 @@ function OfflineCounter({
           </div>
         ))}
         <div className="offline-counter-total">
-          <strong>Total</strong>
+          <strong>{t('Total')}</strong>
           <strong>{posCents(quote.total)}</strong>
         </div>
         <button
@@ -330,7 +348,7 @@ function OfflineCounter({
           className="button primary"
           disabled={busy || !till.ready || cart.lines.length === 0}
           onClick={() => {
-            const reason = offlineCartProblem(cart, current) || quote.problem;
+            const reason = offlineCartProblem(cart, current, new Date(), t) || quote.problem;
             if (reason) setError(reason);
             else setPaying(true);
           }}
@@ -338,16 +356,17 @@ function OfflineCounter({
           Pay {posCents(quote.total)}
         </button>
         <p className="offline-counter-note">
-          Offline: cash, or card on the terminal with its approval code. Lines cannot be removed offline
-          (removals are logged as voids online).
+          {t(
+            'Offline: cash, or card on the terminal with its approval code. Lines cannot be removed offline (removals are logged as voids online).',
+          )}
         </p>
       </section>
       <details className="offline-counter-blocked">
-        <summary>What waits for the connection</summary>
+        <summary>{t('What waits for the connection')}</summary>
         <ul>
           {OFFLINE_BLOCKED.map((b) => (
             <li key={b.action}>
-              <strong>{b.action}</strong>: {b.reason}
+              <strong>{t(b.action)}</strong>: {t(b.reason)}
             </li>
           ))}
         </ul>
