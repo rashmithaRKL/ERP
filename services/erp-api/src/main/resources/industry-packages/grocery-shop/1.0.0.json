@@ -1,0 +1,400 @@
+{
+  "formatVersion": 2,
+  "code": "grocery-shop",
+  "name": "Grocery and mini-market",
+  "version": "1.0.0",
+  "description": "A Sri Lankan grocery or mini-market: rice, dhal and sugar sold by the kilo, pantry goods, dairy and chilled items with expiry alerts, snacks, drinks and household goods, with reorder levels for the low-stock list.",
+  "disclaimer": "Sample products and prices are examples to show how the shop works; remove them in one click on Settings → Shop type. Confirm the tax treatment of your products with your tax adviser; the VAT and SSCL codes are only for a VAT-registered shop.",
+  "codePrefix": "PKG-GR-",
+  "categories": [
+    {
+      "name": "Rice and grains"
+    },
+    {
+      "name": "Oils and spices"
+    },
+    {
+      "name": "Tea and beverages"
+    },
+    {
+      "name": "Dairy and chilled"
+    },
+    {
+      "name": "Biscuits and snacks"
+    },
+    {
+      "name": "Household"
+    }
+  ],
+  "items": [
+    {
+      "code": "PKG-GR-RICE-SAMBA",
+      "name": "Samba rice (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "kg",
+      "category": "Rice and grains",
+      "standardCost": 230,
+      "salePrice": 280,
+      "till": "Rice and dhal",
+      "sample": true,
+      "reorderLevel": 20,
+      "reorderPoint": 30,
+      "reorderQuantity": 100
+    },
+    {
+      "code": "PKG-GR-RICE-NADU",
+      "name": "White nadu rice (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "kg",
+      "category": "Rice and grains",
+      "standardCost": 200,
+      "salePrice": 240,
+      "till": "Rice and dhal",
+      "sample": true,
+      "reorderLevel": 20,
+      "reorderPoint": 30,
+      "reorderQuantity": 100
+    },
+    {
+      "code": "PKG-GR-RICE-RED",
+      "name": "Red raw rice (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "kg",
+      "category": "Rice and grains",
+      "standardCost": 210,
+      "salePrice": 260,
+      "till": "Rice and dhal",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 20,
+      "reorderQuantity": 50
+    },
+    {
+      "code": "PKG-GR-DHAL-MYS",
+      "name": "Red dhal (mysoor) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "kg",
+      "category": "Rice and grains",
+      "standardCost": 300,
+      "salePrice": 360,
+      "till": "Rice and dhal",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 50
+    },
+    {
+      "code": "PKG-GR-FLOUR-1KG",
+      "name": "Wheat flour 1 kg (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Rice and grains",
+      "standardCost": 190,
+      "salePrice": 230,
+      "till": "Rice and dhal",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-GR-SUGAR-WHITE",
+      "name": "White sugar (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "kg",
+      "category": "Rice and grains",
+      "standardCost": 240,
+      "salePrice": 290,
+      "till": "Rice and dhal",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 20,
+      "reorderQuantity": 50
+    },
+    {
+      "code": "PKG-GR-OIL-COCO-1L",
+      "name": "Coconut oil 1 l (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Oils and spices",
+      "standardCost": 650,
+      "salePrice": 780,
+      "till": "Pantry",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 10,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-GR-CHILLI-PWD",
+      "name": "Chilli powder 100 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Oils and spices",
+      "standardCost": 120,
+      "salePrice": 160,
+      "till": "Pantry",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-GR-CURRY-PWD",
+      "name": "Roasted curry powder 100 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Oils and spices",
+      "standardCost": 130,
+      "salePrice": 175,
+      "till": "Pantry",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-GR-TEA-200G",
+      "name": "Ceylon black tea 200 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Tea and beverages",
+      "standardCost": 520,
+      "salePrice": 650,
+      "till": "Pantry",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 10,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-GR-MILKPWD-400",
+      "name": "Full cream milk powder 400 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Dairy and chilled",
+      "standardCost": 980,
+      "salePrice": 1150,
+      "till": "Dairy",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 10,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-GR-CURD-1L",
+      "name": "Buffalo curd 1 l clay pot (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Dairy and chilled",
+      "standardCost": 420,
+      "salePrice": 550,
+      "till": "Dairy",
+      "sample": true,
+      "reorderLevel": 4,
+      "reorderPoint": 6,
+      "reorderQuantity": 12,
+      "storage": "CHILLED"
+    },
+    {
+      "code": "PKG-GR-YOGHURT",
+      "name": "Set yoghurt 80 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Dairy and chilled",
+      "standardCost": 55,
+      "salePrice": 75,
+      "till": "Dairy",
+      "sample": true,
+      "reorderLevel": 12,
+      "reorderPoint": 20,
+      "reorderQuantity": 48,
+      "storage": "CHILLED"
+    },
+    {
+      "code": "PKG-GR-EGGS-10",
+      "name": "Eggs (tray of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Dairy and chilled",
+      "standardCost": 400,
+      "salePrice": 480,
+      "till": "Dairy",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-GR-BISCUIT-CRM",
+      "name": "Cream cracker biscuits 190 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Biscuits and snacks",
+      "standardCost": 170,
+      "salePrice": 210,
+      "till": "Snacks",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 48
+    },
+    {
+      "code": "PKG-GR-MIXTURE",
+      "name": "Spicy mixture 100 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Biscuits and snacks",
+      "standardCost": 110,
+      "salePrice": 150,
+      "till": "Snacks",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-GR-SODA-1L",
+      "name": "Soft drink 1 l (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Tea and beverages",
+      "standardCost": 230,
+      "salePrice": 300,
+      "till": "Drinks",
+      "sample": true,
+      "reorderLevel": 12,
+      "reorderPoint": 18,
+      "reorderQuantity": 48,
+      "storage": "CHILLED"
+    },
+    {
+      "code": "PKG-GR-WATER-1L",
+      "name": "Bottled drinking water 1 l (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Tea and beverages",
+      "standardCost": 80,
+      "salePrice": 120,
+      "till": "Drinks",
+      "sample": true,
+      "reorderLevel": 12,
+      "reorderPoint": 24,
+      "reorderQuantity": 60
+    },
+    {
+      "code": "PKG-GR-SOAP-BAR",
+      "name": "Bath soap 100 g (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Household",
+      "standardCost": 110,
+      "salePrice": 150,
+      "till": "Household",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 48
+    },
+    {
+      "code": "PKG-GR-DETERGENT",
+      "name": "Washing powder 1 kg (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Household",
+      "standardCost": 520,
+      "salePrice": 640,
+      "till": "Household",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 10,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-GR-DISHWASH",
+      "name": "Dishwash liquid 500 ml (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Household",
+      "standardCost": 280,
+      "salePrice": 350,
+      "till": "Household",
+      "sample": true,
+      "reorderLevel": 6,
+      "reorderPoint": 10,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-GR-BAG-SHOP",
+      "name": "Shopping bag (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Household",
+      "standardCost": 8,
+      "salePrice": 15,
+      "till": "Household",
+      "sample": true,
+      "reorderLevel": 50,
+      "reorderPoint": 100,
+      "reorderQuantity": 500
+    }
+  ],
+  "shop": {
+    "type": "GROCERY",
+    "tagline": "Rice and dhal by the kilo, dairy with expiry alerts, household goods and reorder levels",
+    "features": [
+      "WASTE"
+    ],
+    "modules": [
+      "INVENTORY",
+      "SALES_PROCUREMENT",
+      "FINANCE",
+      "POS"
+    ],
+    "overviewCards": [
+      "SALES_TODAY",
+      "OPEN_SHIFTS",
+      "LOW_STOCK",
+      "EXPIRING",
+      "BANK_TRANSFERS",
+      "REVENUE",
+      "SHOP_SERVER"
+    ],
+    "receipt": {
+      "header": "Fresh stock every morning",
+      "footer": "Thank you! Goods once sold can be exchanged within 3 days with this receipt.",
+      "maxDiscountPct": 10
+    },
+    "roles": [
+      {
+        "key": "OWNER",
+        "label": "Owner",
+        "role": "ADMIN",
+        "description": "Everything: prices, stock, reports, settings and the team"
+      },
+      {
+        "key": "MANAGER",
+        "label": "Manager",
+        "role": "SALES",
+        "description": "Runs the shop: tills, cash-ups, prices, returns and discounts with a PIN"
+      },
+      {
+        "key": "CASHIER",
+        "label": "Cashier",
+        "role": "CASHIER",
+        "description": "Sells at an assigned till only; discounts above the limit need a manager"
+      }
+    ],
+    "taxRegimeVersion": "2025.1",
+    "expiryAlerts": [
+      {
+        "category": "Dairy and chilled",
+        "days": 3
+      },
+      {
+        "category": "Biscuits and snacks",
+        "days": 14
+      }
+    ]
+  }
+}

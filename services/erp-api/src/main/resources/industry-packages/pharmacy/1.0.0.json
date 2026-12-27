@@ -1,0 +1,447 @@
+{
+  "formatVersion": 2,
+  "code": "pharmacy",
+  "name": "Pharmacy",
+  "version": "1.0.0",
+  "description": "A Sri Lankan pharmacy: medicines by the strip with batch and expiry dates, prescription items flagged at the till and sold without a cashier discount, over-the-counter medicines, vitamins, first aid and personal care, with 90-day expiry alerts on medicines.",
+  "disclaimer": "Sample products and prices are examples to show how the shop works; remove them in one click on Settings → Shop type. Confirm the tax treatment of your products with your tax adviser; the VAT and SSCL codes are only for a VAT-registered shop. Medicines are sample entries only; follow the NMRA rules for what may be sold without a prescription.",
+  "codePrefix": "PKG-PH-",
+  "units": [
+    {
+      "code": "strip",
+      "name": "Strip (blister)",
+      "kind": "PACKAGE",
+      "decimals": 0
+    }
+  ],
+  "categories": [
+    {
+      "name": "Prescription medicines"
+    },
+    {
+      "name": "Pain and fever"
+    },
+    {
+      "name": "Cold and allergy"
+    },
+    {
+      "name": "Stomach and hydration"
+    },
+    {
+      "name": "Vitamins and supplements"
+    },
+    {
+      "name": "First aid"
+    },
+    {
+      "name": "Devices"
+    },
+    {
+      "name": "Personal care"
+    }
+  ],
+  "items": [
+    {
+      "code": "PKG-PH-PARA-500",
+      "name": "Paracetamol 500 mg tablets (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Pain and fever",
+      "standardCost": 18,
+      "salePrice": 35,
+      "till": "Pain and fever",
+      "sample": true,
+      "reorderLevel": 20,
+      "reorderPoint": 30,
+      "reorderQuantity": 100,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-IBU-400",
+      "name": "Ibuprofen 400 mg tablets (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Pain and fever",
+      "standardCost": 45,
+      "salePrice": 80,
+      "till": "Pain and fever",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 50,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-PARA-SYR",
+      "name": "Paracetamol syrup 60 ml (children) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Pain and fever",
+      "standardCost": 150,
+      "salePrice": 240,
+      "till": "Pain and fever",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-AMOX-250",
+      "name": "Amoxicillin 250 mg capsules (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Prescription medicines",
+      "standardCost": 95,
+      "salePrice": 160,
+      "till": "Prescription",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40,
+      "prescription": true,
+      "noDiscount": true,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-AZITH-500",
+      "name": "Azithromycin 500 mg tablets (strip of 3) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Prescription medicines",
+      "standardCost": 180,
+      "salePrice": 320,
+      "till": "Prescription",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20,
+      "prescription": true,
+      "noDiscount": true,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-METF-500",
+      "name": "Metformin 500 mg tablets (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Prescription medicines",
+      "standardCost": 30,
+      "salePrice": 60,
+      "till": "Prescription",
+      "sample": true,
+      "reorderLevel": 20,
+      "reorderPoint": 30,
+      "reorderQuantity": 100,
+      "prescription": true,
+      "noDiscount": true,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-AMLO-5",
+      "name": "Amlodipine 5 mg tablets (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Prescription medicines",
+      "standardCost": 40,
+      "salePrice": 75,
+      "till": "Prescription",
+      "sample": true,
+      "reorderLevel": 20,
+      "reorderPoint": 30,
+      "reorderQuantity": 100,
+      "prescription": true,
+      "noDiscount": true,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-ATOR-10",
+      "name": "Atorvastatin 10 mg tablets (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Prescription medicines",
+      "standardCost": 60,
+      "salePrice": 110,
+      "till": "Prescription",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 20,
+      "reorderQuantity": 60,
+      "prescription": true,
+      "noDiscount": true,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-SALB-INH",
+      "name": "Salbutamol inhaler 100 mcg (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Prescription medicines",
+      "standardCost": 650,
+      "salePrice": 950,
+      "till": "Prescription",
+      "sample": true,
+      "reorderLevel": 3,
+      "reorderPoint": 5,
+      "reorderQuantity": 12,
+      "prescription": true,
+      "noDiscount": true,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-CETIR-10",
+      "name": "Cetirizine 10 mg tablets (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Cold and allergy",
+      "standardCost": 35,
+      "salePrice": 70,
+      "till": "Cold and allergy",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-COUGH-SYR",
+      "name": "Herbal cough syrup 100 ml (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Cold and allergy",
+      "standardCost": 220,
+      "salePrice": 340,
+      "till": "Cold and allergy",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-ORS",
+      "name": "Oral rehydration salts (sachet) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Stomach and hydration",
+      "standardCost": 25,
+      "salePrice": 45,
+      "till": "Stomach",
+      "sample": true,
+      "reorderLevel": 20,
+      "reorderPoint": 30,
+      "reorderQuantity": 100,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-ANTACID",
+      "name": "Antacid chewable tablets (strip of 10) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "strip",
+      "category": "Stomach and hydration",
+      "standardCost": 60,
+      "salePrice": 110,
+      "till": "Stomach",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40,
+      "taxCode": "VAT-EXEMPT"
+    },
+    {
+      "code": "PKG-PH-VITC-500",
+      "name": "Vitamin C 500 mg tablets (bottle of 30) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Vitamins and supplements",
+      "standardCost": 450,
+      "salePrice": 690,
+      "till": "Vitamins",
+      "sample": true,
+      "reorderLevel": 4,
+      "reorderPoint": 6,
+      "reorderQuantity": 12
+    },
+    {
+      "code": "PKG-PH-MULTIVIT",
+      "name": "Multivitamin capsules (bottle of 30) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Vitamins and supplements",
+      "standardCost": 900,
+      "salePrice": 1350,
+      "till": "Vitamins",
+      "sample": true,
+      "reorderLevel": 3,
+      "reorderPoint": 5,
+      "reorderQuantity": 12
+    },
+    {
+      "code": "PKG-PH-BANDAGE",
+      "name": "Crepe bandage 7.5 cm (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "First aid",
+      "standardCost": 140,
+      "salePrice": 220,
+      "till": "First aid",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-PH-PLASTER",
+      "name": "Adhesive plasters (box of 20) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "First aid",
+      "standardCost": 120,
+      "salePrice": 190,
+      "till": "First aid",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-PH-ANTISEP",
+      "name": "Antiseptic liquid 100 ml (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "First aid",
+      "standardCost": 260,
+      "salePrice": 380,
+      "till": "First aid",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-PH-THERMO",
+      "name": "Digital thermometer (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Devices",
+      "standardCost": 650,
+      "salePrice": 990,
+      "till": "Devices",
+      "sample": true,
+      "reorderLevel": 2,
+      "reorderPoint": 3,
+      "reorderQuantity": 6
+    },
+    {
+      "code": "PKG-PH-MASK-50",
+      "name": "Surgical face masks (box of 50) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "First aid",
+      "standardCost": 450,
+      "salePrice": 750,
+      "till": "First aid",
+      "sample": true,
+      "reorderLevel": 3,
+      "reorderPoint": 5,
+      "reorderQuantity": 12
+    },
+    {
+      "code": "PKG-PH-SANITISER",
+      "name": "Hand sanitiser 100 ml (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Personal care",
+      "standardCost": 180,
+      "salePrice": 290,
+      "till": "Personal care",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 24
+    },
+    {
+      "code": "PKG-PH-BABY-WIPES",
+      "name": "Baby wipes (pack of 80) (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Personal care",
+      "standardCost": 380,
+      "salePrice": 560,
+      "till": "Personal care",
+      "sample": true,
+      "reorderLevel": 4,
+      "reorderPoint": 6,
+      "reorderQuantity": 12
+    }
+  ],
+  "shop": {
+    "type": "PHARMACY",
+    "tagline": "Batches and expiry dates, prescription items without cashier discounts, 90-day expiry alerts",
+    "features": [
+      "WASTE"
+    ],
+    "modules": [
+      "INVENTORY",
+      "SALES_PROCUREMENT",
+      "FINANCE",
+      "POS"
+    ],
+    "overviewCards": [
+      "SALES_TODAY",
+      "OPEN_SHIFTS",
+      "EXPIRING",
+      "LOW_STOCK",
+      "REVENUE",
+      "SHOP_SERVER"
+    ],
+    "receipt": {
+      "header": "Registered pharmacy · Pharmacist on duty",
+      "footer": "Keep medicines out of reach of children. Medicines are not returnable once sold.",
+      "maxDiscountPct": 5
+    },
+    "roles": [
+      {
+        "key": "OWNER",
+        "label": "Owner",
+        "role": "ADMIN",
+        "description": "Everything: prices, stock, reports, settings and the team"
+      },
+      {
+        "key": "PHARMACIST",
+        "label": "Pharmacist",
+        "role": "SALES",
+        "description": "Checks prescriptions, approves discounts and returns with a PIN, runs the tills"
+      },
+      {
+        "key": "CASHIER",
+        "label": "Cashier",
+        "role": "CASHIER",
+        "description": "Sells at an assigned till only; discounts above the limit need a manager"
+      }
+    ],
+    "taxRegimeVersion": "2025.1",
+    "expiryAlerts": [
+      {
+        "category": "Prescription medicines",
+        "days": 90
+      },
+      {
+        "category": "Pain and fever",
+        "days": 90
+      },
+      {
+        "category": "Cold and allergy",
+        "days": 90
+      },
+      {
+        "category": "Stomach and hydration",
+        "days": 90
+      },
+      {
+        "category": "Vitamins and supplements",
+        "days": 60
+      }
+    ]
+  }
+}

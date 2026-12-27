@@ -1,0 +1,372 @@
+{
+  "formatVersion": 2,
+  "code": "phone-electronics",
+  "name": "Phone and electronics shop",
+  "version": "1.0.0",
+  "description": "A Sri Lankan phone and electronics shop: phones tracked by IMEI, tablets, laptops and audio by serial number, the warranty period printed on the receipt, accessories with reorder levels and services such as screen-protector fitting.",
+  "disclaimer": "Sample products and prices are examples to show how the shop works; remove them in one click on Settings → Shop type. Confirm the tax treatment of your products with your tax adviser; the VAT and SSCL codes are only for a VAT-registered shop. Warranty periods are examples; use the terms your suppliers give you.",
+  "codePrefix": "PKG-PE-",
+  "categories": [
+    {
+      "name": "Mobile phones"
+    },
+    {
+      "name": "Tablets and laptops"
+    },
+    {
+      "name": "Wearables and audio"
+    },
+    {
+      "name": "Chargers and cables"
+    },
+    {
+      "name": "Cases and protection"
+    },
+    {
+      "name": "Memory and storage"
+    },
+    {
+      "name": "SIM and reloads"
+    },
+    {
+      "name": "Services"
+    }
+  ],
+  "items": [
+    {
+      "code": "PKG-PE-PH-BASIC-64",
+      "name": "Smartphone 6.5 in, 64 GB (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Mobile phones",
+      "standardCost": 32000,
+      "salePrice": 39900,
+      "till": "Phones",
+      "sample": true,
+      "reorderLevel": 2,
+      "reorderPoint": 3,
+      "reorderQuantity": 5,
+      "serialFormat": "IMEI",
+      "warrantyMonths": 12,
+      "warrantyType": "MANUFACTURER"
+    },
+    {
+      "code": "PKG-PE-PH-MID-128",
+      "name": "Smartphone 6.7 in, 128 GB (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Mobile phones",
+      "standardCost": 52000,
+      "salePrice": 64900,
+      "till": "Phones",
+      "sample": true,
+      "reorderLevel": 2,
+      "reorderPoint": 3,
+      "reorderQuantity": 5,
+      "serialFormat": "IMEI",
+      "warrantyMonths": 12,
+      "warrantyType": "MANUFACTURER"
+    },
+    {
+      "code": "PKG-PE-PH-PRO-256",
+      "name": "Smartphone 6.7 in, 256 GB, 5G (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Mobile phones",
+      "standardCost": 118000,
+      "salePrice": 144900,
+      "till": "Phones",
+      "sample": true,
+      "reorderLevel": 1,
+      "reorderPoint": 2,
+      "reorderQuantity": 3,
+      "serialFormat": "IMEI",
+      "warrantyMonths": 12,
+      "warrantyType": "MANUFACTURER"
+    },
+    {
+      "code": "PKG-PE-PH-FEATURE",
+      "name": "Feature phone, dual SIM (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Mobile phones",
+      "standardCost": 4200,
+      "salePrice": 5990,
+      "till": "Phones",
+      "sample": true,
+      "reorderLevel": 3,
+      "reorderPoint": 5,
+      "reorderQuantity": 10,
+      "serialFormat": "IMEI",
+      "warrantyMonths": 12,
+      "warrantyType": "MANUFACTURER"
+    },
+    {
+      "code": "PKG-PE-TAB-10",
+      "name": "Tablet 10 in, 64 GB, Wi-Fi (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Tablets and laptops",
+      "standardCost": 46000,
+      "salePrice": 57900,
+      "till": "Tablets",
+      "sample": true,
+      "reorderLevel": 1,
+      "reorderPoint": 2,
+      "reorderQuantity": 3,
+      "serialFormat": "ANY",
+      "warrantyMonths": 12,
+      "warrantyType": "MANUFACTURER"
+    },
+    {
+      "code": "PKG-PE-LAP-14",
+      "name": "Laptop 14 in, 8 GB, 512 GB SSD (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Tablets and laptops",
+      "standardCost": 148000,
+      "salePrice": 179900,
+      "till": "Tablets",
+      "sample": true,
+      "reorderLevel": 1,
+      "reorderPoint": 1,
+      "reorderQuantity": 2,
+      "serialFormat": "ANY",
+      "warrantyMonths": 12,
+      "warrantyType": "MANUFACTURER"
+    },
+    {
+      "code": "PKG-PE-WATCH-SMART",
+      "name": "Smart watch (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Wearables and audio",
+      "standardCost": 9800,
+      "salePrice": 14900,
+      "till": "Audio",
+      "sample": true,
+      "reorderLevel": 2,
+      "reorderPoint": 3,
+      "reorderQuantity": 6,
+      "serialFormat": "ANY",
+      "warrantyMonths": 6,
+      "warrantyType": "SELLER"
+    },
+    {
+      "code": "PKG-PE-EAR-TWS",
+      "name": "Wireless earbuds (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Wearables and audio",
+      "standardCost": 4200,
+      "salePrice": 6900,
+      "till": "Audio",
+      "sample": true,
+      "reorderLevel": 3,
+      "reorderPoint": 5,
+      "reorderQuantity": 10,
+      "serialFormat": "ANY",
+      "warrantyMonths": 6,
+      "warrantyType": "SELLER"
+    },
+    {
+      "code": "PKG-PE-SPK-BT",
+      "name": "Bluetooth speaker (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Wearables and audio",
+      "standardCost": 5600,
+      "salePrice": 8900,
+      "till": "Audio",
+      "sample": true,
+      "reorderLevel": 2,
+      "reorderPoint": 3,
+      "reorderQuantity": 6,
+      "serialFormat": "ANY",
+      "warrantyMonths": 6,
+      "warrantyType": "SELLER"
+    },
+    {
+      "code": "PKG-PE-CHG-25W",
+      "name": "Fast charger 25 W USB-C (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Chargers and cables",
+      "standardCost": 1400,
+      "salePrice": 2490,
+      "till": "Accessories",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20,
+      "serialFormat": "ANY",
+      "warrantyMonths": 3,
+      "warrantyType": "SELLER"
+    },
+    {
+      "code": "PKG-PE-CBL-USBC",
+      "name": "USB-C cable 1 m (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Chargers and cables",
+      "standardCost": 350,
+      "salePrice": 790,
+      "till": "Accessories",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-PE-PWR-10K",
+      "name": "Power bank 10,000 mAh (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Chargers and cables",
+      "standardCost": 3200,
+      "salePrice": 4990,
+      "till": "Accessories",
+      "sample": true,
+      "reorderLevel": 3,
+      "reorderPoint": 5,
+      "reorderQuantity": 10,
+      "serialFormat": "ANY",
+      "warrantyMonths": 6,
+      "warrantyType": "SELLER"
+    },
+    {
+      "code": "PKG-PE-CASE-SIL",
+      "name": "Silicone phone case (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Cases and protection",
+      "standardCost": 350,
+      "salePrice": 990,
+      "till": "Accessories",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 15,
+      "reorderQuantity": 40
+    },
+    {
+      "code": "PKG-PE-GLASS-TMP",
+      "name": "Tempered glass screen protector (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Cases and protection",
+      "standardCost": 120,
+      "salePrice": 690,
+      "till": "Accessories",
+      "sample": true,
+      "reorderLevel": 15,
+      "reorderPoint": 20,
+      "reorderQuantity": 60
+    },
+    {
+      "code": "PKG-PE-MEM-64",
+      "name": "Memory card 64 GB (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "Memory and storage",
+      "standardCost": 1300,
+      "salePrice": 2290,
+      "till": "Accessories",
+      "sample": true,
+      "reorderLevel": 5,
+      "reorderPoint": 8,
+      "reorderQuantity": 20
+    },
+    {
+      "code": "PKG-PE-SIM-PREPAID",
+      "name": "Prepaid SIM starter pack (sample)",
+      "type": "TRADING_GOOD",
+      "unit": "pcs",
+      "category": "SIM and reloads",
+      "standardCost": 80,
+      "salePrice": 150,
+      "till": "SIM and reloads",
+      "sample": true,
+      "reorderLevel": 10,
+      "reorderPoint": 20,
+      "reorderQuantity": 50
+    },
+    {
+      "code": "PKG-PE-SV-GLASSFIT",
+      "name": "Screen protector fitting (sample)",
+      "type": "SERVICE",
+      "unit": "pcs",
+      "category": "Services",
+      "standardCost": 0,
+      "salePrice": 300,
+      "till": "Services",
+      "sample": true
+    },
+    {
+      "code": "PKG-PE-SV-SOFTWARE",
+      "name": "Software update and data transfer (sample)",
+      "type": "SERVICE",
+      "unit": "pcs",
+      "category": "Services",
+      "standardCost": 0,
+      "salePrice": 1500,
+      "till": "Services",
+      "sample": true
+    },
+    {
+      "code": "PKG-PE-SV-CHECK",
+      "name": "Phone check-up (repair estimate) (sample)",
+      "type": "SERVICE",
+      "unit": "pcs",
+      "category": "Services",
+      "standardCost": 0,
+      "salePrice": 500,
+      "till": "Services",
+      "sample": true
+    }
+  ],
+  "shop": {
+    "type": "ELECTRONICS",
+    "tagline": "IMEI and serial numbers, warranty on the receipt, accessories and services",
+    "features": [],
+    "modules": [
+      "INVENTORY",
+      "SALES_PROCUREMENT",
+      "FINANCE",
+      "POS"
+    ],
+    "overviewCards": [
+      "SALES_TODAY",
+      "OPEN_SHIFTS",
+      "BANK_TRANSFERS",
+      "LOW_STOCK",
+      "REVENUE",
+      "SHOP_SERVER"
+    ],
+    "receipt": {
+      "header": "Phones · Accessories · Repairs",
+      "footer": "Keep this receipt for your warranty. Warranty does not cover physical or water damage.",
+      "maxDiscountPct": 5
+    },
+    "roles": [
+      {
+        "key": "OWNER",
+        "label": "Owner",
+        "role": "ADMIN",
+        "description": "Everything: prices, stock, reports, settings and the team"
+      },
+      {
+        "key": "MANAGER",
+        "label": "Manager",
+        "role": "SALES",
+        "description": "Runs the shop: tills, cash-ups, prices, returns and discounts with a PIN"
+      },
+      {
+        "key": "CASHIER",
+        "label": "Cashier",
+        "role": "CASHIER",
+        "description": "Sells at an assigned till only; discounts above the limit need a manager"
+      }
+    ],
+    "taxRegimeVersion": "2025.1"
+  }
+}
