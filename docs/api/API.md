@@ -1862,7 +1862,7 @@ warehouses (V37) gets 403 `WAREHOUSE_SCOPE_REQUIRED` on every POS call.
 | GET | `/pos/sales?status=&registerId=&q=&from=&to=&limit=&before=`, `/pos/sales/{id}` | Receipts; detail as `/pos/lookup` |
 | GET | `/pos/export/sales?status=&registerId=&q=&from=&to=` | Receipts CSV |
 | GET | `/pos/registers`, `/pos/payment-methods` | Back office: registers with cashiers, users and warehouses; methods with the eligible clearing accounts |
-| POST | `/pos/registers`, `/pos/registers/{id}` | Managers: `{code, name, warehouseId, receiptPrefix, receiptWidth (80 \| 58), headerText?, footerText?, pricesIncludeTax, maxDiscountPct?, secondPersonOverride, varianceThreshold?, cashOutLimit?, active}` (code and prefix never change) |
+| POST | `/pos/registers`, `/pos/registers/{id}` | Managers: `{code, name, warehouseId, receiptPrefix, receiptWidth (80 \| 58), receiptLanguage? (EN \| SI \| TA \| EN_SI, V135; EN on a new register, unchanged when left out of an update), headerText?, footerText?, pricesIncludeTax, maxDiscountPct?, secondPersonOverride, varianceThreshold?, cashOutLimit?, active}` (code and prefix never change). Register reads (`GET /pos/registers`, the till's register and the offline till's copy) carry `receipt_language`; the receipts print in it (EN_SI: English with Sinhala beside it) |
 | POST | `/pos/registers/{id}/cashiers` | Managers: `{userIds}` (CASHIER users) |
 | POST | `/pos/payment-methods`, `/pos/payment-methods/{id}` | Managers: `{code, name, type (CASH, CARD, BANK, ON_ACCOUNT, STORE_CREDIT), account? (CARD/BANK clearing account), referenceRequired, active, sortOrder?}` |
 | GET | `/pos/prices?q=&registerId=&limit=&before=` | Back office: price-book entries with `tax_code`, `current` |

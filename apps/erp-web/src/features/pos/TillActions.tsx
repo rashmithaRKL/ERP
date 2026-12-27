@@ -17,6 +17,7 @@ import { OverrideDialog, useAsk } from './OverrideDialog';
 import { drawerTicketHtml } from './receipt';
 import { Money, PosDialog, str } from './shared';
 import { RECOVERY_REASON_MAX, recoveryReasonProblem, shiftBlock } from './shiftRecovery';
+import { useLocale } from '../i18n/LocaleProvider';
 
 export function CloseSession({
   sessionId,
@@ -31,20 +32,23 @@ export function CloseSession({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { t } = useLocale();
   const counted = methods.filter((method) => ['CASH', 'CARD', 'BANK'].includes(text(method.type)));
   return (
     <PosDialog
-      title={recovery ? 'Recover earlier-day shift' : 'Close register session'}
+      title={recovery ? t('Recover earlier-day shift') : t('Close register session')}
       subtitle={
         recovery
-          ? 'Enter the counted amounts and why the shift remained open. The recovery posts on the current open accounting date once complete.'
-          : 'Enter the amounts you counted. The expected cash appears after you submit.'
+          ? t(
+              'Enter the counted amounts and why the shift remained open. The recovery posts on the current open accounting date once complete.',
+            )
+          : t('Enter the amounts you counted. The expected cash appears after you submit.')
       }
-      submit="Submit count"
+      submit={t('Submit count')}
       onClose={onClose}
       disabled={!counted.some((method) => method.type === 'CASH')}
       run={async (form, key) => {
-        const problem = recovery ? recoveryReasonProblem(str(form, 'note')) : null;
+        const problem = recovery ? recoveryReasonProblem(str(form, 'note'), t) : null;
         if (problem) throw new Error(problem);
         const counts = counted
           .filter((method) => str(form, method.id))
@@ -67,7 +71,7 @@ export function CloseSession({
         </label>
       ))}
       <label>
-        {recovery ? 'Recovery reason' : 'Note'}
+        {recovery ? t('Recovery reason') : t('Note')}
         <textarea name="note" required={recovery} maxLength={RECOVERY_REASON_MAX} />
       </label>
     </PosDialog>
@@ -98,14 +102,15 @@ export function ParkedSales({
   onClose: () => void;
   onResume?: () => void;
 }) {
+  const { t } = useLocale();
   const [resumeId, setResumeId] = useState('');
   const [park, setPark] = useState(parkNow);
   const refresh = usePosRefresh();
   if (park)
     return (
       <PosDialog
-        title="Park current sale"
-        submit="Park sale"
+        title={t('Park current sale')}
+        submit={t('Park sale')}
         onClose={() => (embedded ? setPark(false) : onClose())}
         run={async (form, key) => {
           await request(
@@ -118,7 +123,7 @@ export function ParkedSales({
         }}
       >
         <label>
-          Reference or note <input name="note" maxLength={120} />
+          {t('Reference or note')} <input name="note" maxLength={120} />
         </label>
       </PosDialog>
     );
@@ -126,8 +131,8 @@ export function ParkedSales({
   if (resumeId)
     return (
       <PosDialog
-        title="Resume parked sale"
-        submit="Resume sale"
+        title={t('Resume parked sale')}
+        submit={t('Resume sale')}
         onClose={() => (embedded ? setResumeId('') : onClose())}
         run={async (_form, key) => {
           const result = await request<{ id: string; cart: ParkBody }>(
@@ -161,16 +166,18 @@ export function ParkedSales({
           onResume?.();
         }}
       >
-        <p>The parked items will become the current sale.</p>
+        <p>{t('The parked items will become the current sale.')}</p>
       </PosDialog>
     );
 
   const content = (
     <div className="pos-form">
       {cart.lines.length > 0 && (
-        <p className="pos-muted">Park or finish the current sale before resuming another.</p>
+        <p className="pos-muted">{t('Park or finish the current sale before resuming another.')}</p>
       )}
-      {till.parked.length === 0 && <p className="pos-muted">There are no parked bills on this register.</p>}
+      {till.parked.length === 0 && (
+        <p className="pos-muted">{t('There are no parked bills on this register.')}</p>
+      )}
       {till.parked.length > 0 && (
         <ul className="pos-tiles">
           {till.parked.map((row) => (
@@ -185,9 +192,9 @@ export function ParkedSales({
                   <Layers size={18} />
                 </span>
                 <span>
-                  <strong>{text(row.note) || 'Parked sale'}</strong>
+                  <strong>{text(row.note) || t('Parked sale')}</strong>
                   <small>
-                    {text(row.parked_by_name)} · {text(row.line_count)} items
+                    {text(row.parked_by_name)} · {t('{count} items', { count: text(row.line_count) })}
                     {row.parked_at ? ` · ${text(row.parked_at).replace('T', ' ').slice(0, 16)}` : ''}
                   </small>
                 </span>
@@ -204,14 +211,14 @@ export function ParkedSales({
           onClick={() => setPark(true)}
         >
           <CirclePause size={16} aria-hidden="true" />
-          Park current sale
+          {t('Park current sale')}
         </button>
       )}
     </div>
   );
   if (embedded) return content;
   return (
-    <Overlay title="Parked bills" onClose={onClose}>
+    <Overlay title={t('Parked bills')} onClose={onClose}>
       {content}
     </Overlay>
   );
@@ -239,50 +246,55 @@ export function MyShift({
   onCloseSession: () => void;
   onOpenSession: () => void;
 }) {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const session = till.session;
   const mine = !!session && till.session_is_mine === true;
-  const block = shiftBlock(till, can(...MANAGERS));
+  const block = shiftBlock(till, can(...MANAGERS), t);
   return (
     <div className="pos-form">
       {!session && !till.register_recovery_pending && (
         <div className="pos-shift-actions">
-          <p>No session is open on this register.</p>
+          <p>{t('No session is open on this register.')}</p>
           <button type="button" className="button primary" disabled={!online} onClick={onOpenSession}>
-            Open session
+            {t('Open session')}
           </button>
         </div>
       )}
       {block && <p>{block.body}</p>}
       {session && !mine && !block && (
-        <p>This register's session belongs to {text(session.cashier) || 'another cashier'}.</p>
+        <p>
+          {t("This register's session belongs to {cashier}.", {
+            cashier: text(session.cashier) || t('another cashier'),
+          })}
+        </p>
       )}
       {session && (
         <dl className="pos-shift-facts">
           <div>
-            <dt>Session</dt>
+            <dt>{t('Session')}</dt>
             <dd>{text(session.number)}</dd>
           </div>
           <div>
-            <dt>Business date</dt>
+            <dt>{t('Business date')}</dt>
             <dd>{text(session.business_date)}</dd>
           </div>
           <div>
-            <dt>Cashier</dt>
+            <dt>{t('Cashier')}</dt>
             <dd>{text(session.cashier)}</dd>
           </div>
           <div>
-            <dt>Opened</dt>
+            <dt>{t('Opened')}</dt>
             <dd>{text(session.opened_at).replace('T', ' ').slice(0, 16)}</dd>
           </div>
           <div>
-            <dt>Opening cash</dt>
+            <dt>{t('Opening cash')}</dt>
             <dd>
               <Money value={session.opening_float} />
             </dd>
           </div>
           <div>
-            <dt>Parked bills</dt>
+            <dt>{t('Parked bills')}</dt>
             <dd>{till.parked.length}</dd>
           </div>
         </dl>
@@ -295,26 +307,27 @@ export function MyShift({
             onClick={onCashMovement}
           >
             <Banknote size={18} aria-hidden="true" />
-            Drawer activity
+            {t('Drawer activity')}
           </button>
           <button className="button secondary" disabled={!online} onClick={onXReport}>
-            <ChartColumn size={18} aria-hidden="true" />X report
+            <ChartColumn size={18} aria-hidden="true" />
+            {t('X report')}
           </button>
           <button
             className="button secondary"
             disabled={!online || !canClose || till.session_stale}
-            title={canClose ? undefined : 'Finish or park the current sale first'}
+            title={canClose ? undefined : t('Finish or park the current sale first')}
             onClick={onCloseSession}
           >
             <LogOut size={18} aria-hidden="true" />
-            Close session
+            {t('Close session')}
           </button>
         </div>
       )}
       {mine && !canClose && (
-        <p className="pos-muted">Finish or park the current sale before closing the session.</p>
+        <p className="pos-muted">{t('Finish or park the current sale before closing the session.')}</p>
       )}
-      {!online && <p role="status">Reconnect to record drawer activity or close the session.</p>}
+      {!online && <p role="status">{t('Reconnect to record drawer activity or close the session.')}</p>}
     </div>
   );
 }
@@ -324,6 +337,7 @@ export function CashMovement({
   registerId,
   registerName,
   receiptWidth,
+  receiptLanguage,
   limit,
   noSaleApproval,
   onClose,
@@ -333,12 +347,15 @@ export function CashMovement({
   registerId: string;
   registerName: unknown;
   receiptWidth: unknown;
+  /** V135: the register's receipt language, for the drawer slip. */
+  receiptLanguage?: unknown;
   limit: unknown;
   /** V99: the register's `no_sale_requires_approval`. */
   noSaleApproval: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { t } = useLocale();
   const { user } = useWorkspace();
   const retryKey = useRef(newRequestKey());
   const noSale = useAsk(registerId);
@@ -351,14 +368,18 @@ export function CashMovement({
   const [simulated, setSimulated] = useState(false);
   if (drawerRecord) {
     return (
-      <Overlay title="Drawer activity recorded" subtitle={drawerRecord} onClose={onClose}>
+      <Overlay title={t('Drawer activity recorded')} subtitle={drawerRecord} onClose={onClose}>
         <div className="pos-form">
-          <p>To open a printer-connected drawer, print the slip using your drawer-enabled printer profile.</p>
-          {simulated && <p role="status">Simulated drawer opening</p>}
+          <p>
+            {t(
+              'To open a printer-connected drawer, print the slip using your drawer-enabled printer profile.',
+            )}
+          </p>
+          {simulated && <p role="status">{t('Simulated drawer opening')}</p>}
         </div>
         <div className="dialog-footer">
           <button type="button" className="button secondary" onClick={onClose}>
-            Done
+            {t('Done')}
           </button>
           {user.tenant.demo && (
             <button
@@ -367,15 +388,17 @@ export function CashMovement({
               disabled={simulated}
               onClick={() => setSimulated(true)}
             >
-              Open demo drawer
+              {t('Open demo drawer')}
             </button>
           )}
           <button
             type="button"
             className="button primary"
-            onClick={() => printHtml(drawerTicketHtml(registerName, receiptWidth, drawerRecord))}
+            onClick={() =>
+              printHtml(drawerTicketHtml(registerName, receiptWidth, drawerRecord, receiptLanguage))
+            }
           >
-            Print drawer slip
+            {t('Print drawer slip')}
           </button>
         </div>
       </Overlay>
@@ -389,7 +412,7 @@ export function CashMovement({
           action: 'CASH_OUT',
           subject: 'CASH_OUT',
           amount,
-          reason: 'Cash out above the register limit',
+          reason: t('Cash out above the register limit'),
         }}
         onGranted={setApproval}
         onClose={() => setAsking(false)}
@@ -415,8 +438,8 @@ export function CashMovement({
   return (
     <>
       <PosDialog
-        title="Drawer activity"
-        submit={kind === 'NO_SALE' && noSaleApproval ? 'Ask a supervisor' : 'Record activity'}
+        title={t('Drawer activity')}
+        submit={kind === 'NO_SALE' && noSaleApproval ? t('Ask a supervisor') : t('Record activity')}
         onClose={onClose}
         closeOnSuccess={false}
         run={async (_form, key) => {
@@ -432,7 +455,7 @@ export function CashMovement({
         }}
       >
         <label>
-          Activity{' '}
+          {t('Activity')}{' '}
           <select
             value={kind}
             onChange={(event) => {
@@ -440,14 +463,14 @@ export function CashMovement({
               setApproval(null);
             }}
           >
-            <option value="IN">Cash in</option>
-            <option value="OUT">Cash out</option>
-            <option value="NO_SALE">Open drawer without a sale</option>
+            <option value="IN">{t('Cash in')}</option>
+            <option value="OUT">{t('Cash out')}</option>
+            <option value="NO_SALE">{t('Open drawer without a sale')}</option>
           </select>
         </label>
         {kind !== 'NO_SALE' && (
           <label>
-            Amount{' '}
+            {t('Amount')}{' '}
             <input
               type="number"
               min="0.01"
@@ -462,7 +485,7 @@ export function CashMovement({
           </label>
         )}
         <label>
-          Reason{' '}
+          {t('Reason')}{' '}
           <input
             minLength={3}
             maxLength={200}
@@ -473,10 +496,10 @@ export function CashMovement({
         </label>
         {kind === 'NO_SALE' && noSaleApproval && (
           <p className="pos-muted">
-            This register needs a supervisor's approval to open the drawer without a sale.
+            {t("This register needs a supervisor's approval to open the drawer without a sale.")}
           </p>
         )}
-        {approval && <p>Manager approval recorded. Confirm to post the cash movement.</p>}
+        {approval && <p>{t('Manager approval recorded. Confirm to post the cash movement.')}</p>}
       </PosDialog>
       {noSale.dialog}
     </>

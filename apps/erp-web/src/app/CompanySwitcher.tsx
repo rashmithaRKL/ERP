@@ -4,6 +4,7 @@ import { request } from '../lib/api';
 import type { User } from '../lib/api';
 import { companyLabel, switchableCompanies } from './companies';
 import './companySwitcher.css';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 /**
  * MB-28a: the company of the session, switchable without signing in again (`POST /api/auth/company`). Shown only to a
@@ -11,14 +12,15 @@ import './companySwitcher.css';
  * and the role-based navigation come from the new company.
  */
 export function CompanySwitcher({ user, notify }: { user: User; notify: (message: string) => void }) {
+  const { t } = useLocale();
   const [busy, setBusy] = useState(false);
   const companies = switchableCompanies(user);
   if (!companies.length) return null;
   return (
-    <label className="company-switcher" title="Switch company">
+    <label className="company-switcher" title={t('Switch company')}>
       <Building2 size={15} aria-hidden />
       <select
-        aria-label="Company"
+        aria-label={t('Company')}
         value={user.company?.id ?? ''}
         disabled={busy}
         onChange={async (event) => {
@@ -27,7 +29,7 @@ export function CompanySwitcher({ user, notify }: { user: User; notify: (message
             await request('/auth/company', { company: event.target.value });
             window.location.reload();
           } catch (error) {
-            notify(error instanceof Error ? error.message : 'The company could not be switched.');
+            notify(error instanceof Error ? error.message : t('The company could not be switched.'));
             setBusy(false);
           }
         }}

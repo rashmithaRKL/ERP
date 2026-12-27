@@ -15,6 +15,7 @@ import { noSaleNeedsApproval, registerControls, voidLimit } from './controls';
 import { posMoney } from './money';
 import { PosTable } from './PosHistory';
 import { receiptPrinterTestHtml } from './receipt';
+import { receiptLanguage, receiptLanguageNames, receiptLanguages } from './receiptText';
 import { flag, Money, opt, PosDialog, str } from './shared';
 
 type Methods = { items: Row[]; accounts: { code: string; name: string }[] };
@@ -104,7 +105,9 @@ export function PosRegisters() {
                       </button>{' '}
                       <button
                         className="button secondary small"
-                        onClick={() => printHtml(receiptPrinterTestHtml(row.name, row.receipt_width))}
+                        onClick={() =>
+                          printHtml(receiptPrinterTestHtml(row.name, row.receipt_width, row.receipt_language))
+                        }
                       >
                         Test receipt printer
                       </button>
@@ -357,6 +360,7 @@ function SetupDialog({
               warehouseId: str(form, 'warehouseId'),
               receiptPrefix: str(form, 'prefix'),
               receiptWidth: str(form, 'width'),
+              receiptLanguage: str(form, 'receiptLanguage'),
               headerText: opt(form, 'header'),
               footerText: opt(form, 'footer'),
               pricesIncludeTax: flag(form, 'taxIncluded'),
@@ -413,6 +417,16 @@ function SetupDialog({
             <select name="width" defaultValue={text(row?.receipt_width) || '80'}>
               <option value="80">80 mm</option>
               <option value="58">58 mm</option>
+            </select>
+          </label>
+          <label>
+            Receipt language{' '}
+            <select name="receiptLanguage" defaultValue={receiptLanguage(row?.receipt_language)}>
+              {receiptLanguages.map((language) => (
+                <option key={language} value={language}>
+                  {receiptLanguageNames[language]}
+                </option>
+              ))}
             </select>
           </label>
           <label>

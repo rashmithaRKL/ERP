@@ -7,6 +7,7 @@ import { newRequestKey } from '../../lib/idempotency';
 import { QueryState } from '../inventory/shared';
 import { useItemCategories, useWasteCommand, useWasteSettings } from './api';
 import type { WasteSettings } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /**
  * The Settings tab of `/waste`: the shop whose leftovers are recorded, how many days ahead stock is flagged before it
@@ -25,6 +26,7 @@ export function SettingsTab() {
 }
 
 function SettingsForm({ settings }: { settings: WasteSettings }) {
+  const { t } = useLocale();
   const { user } = useWorkspace();
   const data = useStateData();
   const categories = useItemCategories();
@@ -52,7 +54,7 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
             .filter((w) => w.categoryId)
             .map((w) => ({ categoryId: w.categoryId, days: Number(w.days) })),
         },
-        'Waste settings saved.',
+        t('Waste settings saved.'),
         key.current,
       );
       key.current = newRequestKey();
@@ -65,9 +67,9 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
     <form onSubmit={submit}>
       <fieldset className="bake-settings-grid" disabled={!editable || busy}>
         <label className="field">
-          <span>Shop (leftovers)</span>
+          <span>{t('Shop (leftovers)')}</span>
           <select name="warehouseId" defaultValue={settings.warehouse_id ?? ''}>
-            <option value="">{settings.shop_warehouse_id ? 'The bake or till shop' : 'Choose…'}</option>
+            <option value="">{settings.shop_warehouse_id ? t('The bake or till shop') : t('Choose…')}</option>
             {(data.warehouses ?? []).map((w) => (
               <option key={w.id} value={w.id}>
                 {text(w.name)}
@@ -76,7 +78,7 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
           </select>
         </label>
         <label className="field">
-          <span>Flag stock this many days before expiry</span>
+          <span>{t('Flag stock this many days before expiry')}</span>
           <input
             name="expiryDays"
             type="number"
@@ -87,7 +89,7 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
           />
         </label>
         <label className="field">
-          <span>Heavy-waste day from %</span>
+          <span>{t('Heavy-waste day from %')}</span>
           <input
             name="heavyWastePct"
             inputMode="decimal"
@@ -96,11 +98,11 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
           />
         </label>
         <label className="field">
-          <span>Markdown hints from</span>
+          <span>{t('Markdown hints from')}</span>
           <input name="suggestAt" type="time" required defaultValue={settings.suggest_at} />
         </label>
         <label className="field">
-          <span>Hint when stock is above usual sales by %</span>
+          <span>{t('Hint when stock is above usual sales by %')}</span>
           <input
             name="suggestMarginPct"
             inputMode="decimal"
@@ -111,21 +113,21 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
       </fieldset>
       <section className="bake-section">
         <h3>
-          Expiry window by category
-          <small>Dairy might need 2 days, dry goods 30; sub-categories follow their parent.</small>
+          {t('Expiry window by category')}
+          <small>{t('Dairy might need 2 days, dry goods 30; sub-categories follow their parent.')}</small>
         </h3>
         <ul className="waste-windows">
           {windows.map((w, index) => (
             <li key={index}>
               <select
-                aria-label="Category"
+                aria-label={t('Category')}
                 value={w.categoryId}
                 disabled={!editable || busy}
                 onChange={(e) =>
                   setWindows(windows.map((x, i) => (i === index ? { ...x, categoryId: e.target.value } : x)))
                 }
               >
-                <option value="">Choose…</option>
+                <option value="">{t('Choose…')}</option>
                 {(categories.data?.items ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {text(c.name)}
@@ -133,7 +135,7 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
                 ))}
               </select>
               <input
-                aria-label="Days before expiry"
+                aria-label={t('Days before expiry')}
                 type="number"
                 min={0}
                 max={365}
@@ -147,7 +149,7 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label="Remove this category window"
+                  aria-label={t('Remove this category window')}
                   disabled={busy}
                   onClick={() => setWindows(windows.filter((_, i) => i !== index))}
                 >
@@ -165,13 +167,14 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
             onClick={() => setWindows([...windows, { categoryId: '', days: String(settings.expiry_days) }])}
           >
             <Plus size={14} />
-            Add a category
+            {t('Add a category')}
           </button>
         )}
       </section>
       <p className="bake-note">
-        A day whose waste reached the heavy-waste share of what was made is never counted as a sell-out by the
-        bake plan, so a bad day does not lift tomorrow&apos;s bake.
+        {t(
+          "A day whose waste reached the heavy-waste share of what was made is never counted as a sell-out by the bake plan, so a bad day does not lift tomorrow's bake.",
+        )}
       </p>
       {error && (
         <div className="form-error" role="alert">
@@ -180,7 +183,7 @@ function SettingsForm({ settings }: { settings: WasteSettings }) {
       )}
       {editable && (
         <button className="button primary" disabled={busy}>
-          Save settings
+          {t('Save settings')}
         </button>
       )}
     </form>

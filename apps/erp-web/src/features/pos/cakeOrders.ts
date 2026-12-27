@@ -2,6 +2,10 @@ import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { serverCents } from '../receivables/money';
 import { MANAGERS, TILL_ROLES } from './api';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
+import type { Locale } from '../i18n/locale';
 
 /** V115: the cake details a booking carries (`cake` on every pickup read; null for a reservation). */
 export type CakeDetails = {
@@ -31,7 +35,8 @@ export const canRunProduction = (can: Can) => can(...CAKE_PRODUCTION);
 export const canSeePayments = (can: Can) => can('SALES', 'FINANCE', 'CASHIER');
 
 export type Tone = 'blue' | 'teal' | 'green' | 'gray' | 'amber' | 'violet' | 'red';
-type Status = { label: string; tone: Tone };
+/** `label` is an English key of the shop catalogs (an unknown code falls back on its own words). */
+type Status = { label: ShopText; tone: Tone };
 
 export const ORDER_STATUS: Record<string, Status> = {
   OPEN: { label: 'open', tone: 'blue' },
@@ -68,7 +73,7 @@ export function nextStage(stage: unknown): string | null {
   return index >= 0 && index < PRODUCTION_STAGES.length - 1 ? PRODUCTION_STAGES[index + 1] : null;
 }
 
-export const STAGE_ACTION: Record<string, string> = {
+export const STAGE_ACTION: Record<string, ShopText> = {
   IN_PRODUCTION: 'Start production',
   READY: 'Mark ready',
 };
@@ -114,7 +119,7 @@ export function paymentStatus(row: Row): string {
   return advance > 0n ? 'DEPOSIT_PAID' : 'UNPAID';
 }
 
-export function statusOf(map: Record<string, Status>, code: string): Status {
+export function statusOf(map: Record<string, Status>, code: string): { label: string; tone: Tone } {
   return map[code] ?? { label: code.toLowerCase().replaceAll('_', ' '), tone: 'gray' };
 }
 
@@ -151,12 +156,13 @@ export function groupByDay(days: string[], items: CakePickup[]) {
   return days.map((day) => ({ day, items: items.filter((pickup) => scheduleTime(pickup).startsWith(day)) }));
 }
 
-/** `2026-12-24T09:30` as `24 Dec 09:30`; empty stays empty. */
-export function localTime(value: unknown) {
+/** `2026-12-24T09:30` as `24 Dec 09:30` (month names in the screen's language); empty stays empty. */
+export function localTime(value: unknown, locale?: Locale) {
   const raw = text(value);
   if (!raw) return '';
   const [day, time = ''] = raw.split('T');
-  const label = new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', {
+  const tag = locale === 'si-LK' || locale === 'ta-LK' ? locale : 'en-GB';
+  const label = new Date(day + 'T12:00:00Z').toLocaleDateString(tag, {
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
@@ -240,20 +246,27 @@ const QUANTITY = /^\d+(\.\d{1,6})?$/;
 export function pickupSelection(
   lines: PickupLine[],
   typed: Record<number, string>,
+  t: Translate = englishText,
 ): { selection: PickupSelection[]; error: string } {
   const selection: PickupSelection[] = [];
   for (const line of lines) {
     const raw = (typed[line.line_id] ?? '').trim();
     if (!raw || Number(raw) === 0) continue;
     if (line.kind !== 'ITEM')
-      return { selection: [], error: `${line.name} is collected with the last items.` };
+      return { selection: [], error: t('{item} is collected with the last items.', { item: line.name }) };
     if (!QUANTITY.test(raw))
-      return { selection: [], error: `Enter a quantity for ${line.name} with up to six decimals.` };
+      return {
+        selection: [],
+        error: t('Enter a quantity for {item} with up to six decimals.', { item: line.name }),
+      };
     if (Number(raw) > Number(line.remaining_quantity))
-      return { selection: [], error: `Only ${line.remaining_quantity} of ${line.name} remain.` };
+      return {
+        selection: [],
+        error: t('Only {quantity} of {item} remain.', { quantity: line.remaining_quantity, item: line.name }),
+      };
     selection.push({ lineId: line.line_id, quantity: raw });
   }
-  if (!selection.length) return { selection, error: 'Enter the quantity the customer takes now.' };
+  if (!selection.length) return { selection, error: t('Enter the quantity the customer takes now.') };
   return { selection, error: '' };
 }
 
@@ -279,22 +292,27 @@ export type CalendarDay = {
 };
 
 /** The words under a calendar day heading, for example `3 cakes · 1 ready · 2 reservations`. */
-export function daySummary(day: CalendarDay | undefined) {
+export function daySummary(day: CalendarDay | undefined, t: Translate = englishText) {
   if (!day) return '';
-  const plural = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`;
-  const parts = [plural(day.production, 'cake') + ' to make'];
-  if (day.ready) parts.push(`${day.ready} ready`);
-  if (day.cakes) parts.push(plural(day.cakes, 'cake pickup'));
-  if (day.reservations) parts.push(plural(day.reservations, 'reservation'));
-  if (day.collected) parts.push(`${day.collected} collected`);
-  if (day.expiring) parts.push(`${day.expiring} expiring`);
+  const parts = [
+    day.production === 1 ? t('1 cake to make') : t('{count} cakes to make', { count: day.production }),
+  ];
+  if (day.ready) parts.push(t('{count} ready', { count: day.ready }));
+  if (day.cakes)
+    parts.push(day.cakes === 1 ? t('1 cake pickup') : t('{count} cake pickups', { count: day.cakes }));
+  if (day.reservations)
+    parts.push(
+      day.reservations === 1 ? t('1 reservation') : t('{count} reservations', { count: day.reservations }),
+    );
+  if (day.collected) parts.push(t('{count} collected', { count: day.collected }));
+  if (day.expiring) parts.push(t('{count} expiring', { count: day.expiring }));
   return parts.join(' · ');
 }
 
 /** The maker's name: the server's `maker_name`, else the register users' list, else blank. */
-export function makerName(cake: CakeDetails | null | undefined, users?: Row[]) {
+export function makerName(cake: CakeDetails | null | undefined, users?: Row[], t: Translate = englishText) {
   if (!cake?.maker_id) return '';
   if (cake.maker_name) return cake.maker_name;
   const user = users?.find((candidate) => candidate.id === cake.maker_id);
-  return user ? text(user.name) : 'Assigned';
+  return user ? text(user.name) : t('Assigned');
 }

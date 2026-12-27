@@ -23,6 +23,8 @@ import { Money, PosDialog, ReasonDialog, str } from './shared';
 import { PaymentLinkButton } from '../payments/shared';
 import { useOnlineLinks } from '../payments/api';
 import './pos-cakes.css';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 export type SavedPickup = {
   id: string;
@@ -58,14 +60,15 @@ export function BookPickup({
   onBooked: (result: Booked) => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [kind, setKind] = useState<string>(initialKind);
   const [pickupAt, setPickupAt] = useState('');
   const [advance, setAdvance] = useState('0');
   const total = centsToDecimal(serverCents(quote.total_amount));
   return (
     <PosDialog
-      title="Book pickup"
-      submit="Save pickup order"
+      title={t('Book pickup')}
+      submit={t('Save pickup order')}
       disabled={!online}
       onClose={onClose}
       run={async (form, key) => {
@@ -101,23 +104,23 @@ export function BookPickup({
       <div>
         <strong>{cart.customerName}</strong>
         <p>
-          Order total <Money value={quote.total_amount} />
+          {t('Order total')} <Money value={quote.total_amount} />
         </p>
       </div>
       <label>
-        Order type
+        {t('Order type')}
         <select value={kind} onChange={(event) => setKind(event.target.value)}>
-          <option value="RESERVATION">Product reservation</option>
-          <option value="CAKE">Custom cake order</option>
+          <option value="RESERVATION">{t('Product reservation')}</option>
+          <option value="CAKE">{t('Custom cake order')}</option>
         </select>
       </label>
       <p className="pos-muted">
         {kind === 'CAKE'
-          ? 'The production team must mark this cake ready before collection.'
-          : 'An expiry date releases any stock still held when the reservation closes.'}
+          ? t('The production team must mark this cake ready before collection.')
+          : t('An expiry date releases any stock still held when the reservation closes.')}
       </p>
       <label>
-        Pickup date and time (Sri Lanka)
+        {t('Pickup date and time (Sri Lanka)')}
         <input
           name="pickupAt"
           type="datetime-local"
@@ -127,49 +130,49 @@ export function BookPickup({
         />
       </label>
       <label>
-        Customer reference
+        {t('Customer reference')}
         <input name="customerReference" maxLength={120} />
       </label>
       {kind === 'CAKE' ? (
         <fieldset className="pos-cake-fields">
-          <legend>Cake details</legend>
+          <legend>{t('Cake details')}</legend>
           <label>
-            Event
-            <input name="event" maxLength={120} placeholder="Birthday, wedding…" />
+            {t('Event')}
+            <input name="event" maxLength={120} placeholder={t('Birthday, wedding…')} />
           </label>
           <label>
-            Production date and time (Sri Lanka)
+            {t('Production date and time (Sri Lanka)')}
             <input name="productionAt" type="datetime-local" max={pickupAt || undefined} />
           </label>
           <label>
-            Flavour
+            {t('Flavour')}
             <input name="flavour" maxLength={120} />
           </label>
           <label>
-            Size
-            <input name="size" maxLength={120} placeholder="1 kg, two tiers…" />
+            {t('Size')}
+            <input name="size" maxLength={120} placeholder={t('1 kg, two tiers…')} />
           </label>
           <label className="wide">
-            Design
+            {t('Design')}
             <textarea name="design" rows={2} maxLength={1000} />
           </label>
           <label className="wide">
-            Allergens and dietary needs
+            {t('Allergens and dietary needs')}
             <textarea name="allergens" rows={2} maxLength={1000} />
           </label>
         </fieldset>
       ) : (
         <label>
-          Reservation expiry (optional, Sri Lanka)
+          {t('Reservation expiry (optional, Sri Lanka)')}
           <input name="expiresAt" type="datetime-local" min={pickupAt || undefined} />
         </label>
       )}
       <label>
-        {kind === 'CAKE' ? 'Cake instructions' : 'Pickup notes'}
+        {kind === 'CAKE' ? t('Cake instructions') : t('Pickup notes')}
         <textarea name="instructions" rows={3} maxLength={1000} required={kind === 'CAKE'} />
       </label>
       <label>
-        {kind === 'CAKE' ? 'Deposit received in cash' : 'Cash advance received'}
+        {kind === 'CAKE' ? t('Deposit received in cash') : t('Cash advance received')}
         <input
           name="advance"
           type="number"
@@ -183,16 +186,27 @@ export function BookPickup({
       </label>
       <p className="pos-cake-deposit" aria-live="polite">
         <span>
-          Balance due at pickup <b>{posCents(depositBalance(quote.total_amount, advance))}</b>
+          {t('Balance due at pickup')} <b>{posCents(depositBalance(quote.total_amount, advance))}</b>
         </span>
       </p>
     </PosDialog>
   );
 }
 
+const LOADING: Record<PickupKind | 'ALL', ShopText> = {
+  CAKE: 'Loading cake orders…',
+  RESERVATION: 'Loading reservations…',
+  ALL: 'Loading pickup orders…',
+};
+const NONE: Record<PickupKind | 'ALL', ShopText> = {
+  CAKE: 'No matching cake orders.',
+  RESERVATION: 'No matching reservations.',
+  ALL: 'No matching pickup orders.',
+};
+
 export type PickupKind = 'CAKE' | 'RESERVATION';
 
-const titles: Record<PickupKind | 'ALL', string> = {
+const titles: Record<PickupKind | 'ALL', ShopText> = {
   CAKE: 'Cake orders',
   RESERVATION: 'Reservations',
   ALL: 'Pickup orders',
@@ -221,6 +235,7 @@ export function PickupOrders({
   onCollect: (id: string, lines?: PickupSelection[]) => Promise<void>;
   onClose: () => void;
 }) {
+  const { locale, t } = useLocale();
   const { user, can } = useWorkspace();
   const payments = canSeePayments(can);
   const codEnabled = useCodEnabled(can(...BACK_OFFICE, ...TILL_ROLES));
@@ -250,7 +265,8 @@ export function PickupOrders({
     enabled: online,
   });
   const orders = pickups.data?.items;
-  const title = titles[kind ?? 'ALL'];
+  const title = t(titles[kind ?? 'ALL']);
+  const listKind = kind ?? 'ALL';
 
   function closeCancellation() {
     setCancel(null);
@@ -267,16 +283,18 @@ export function PickupOrders({
           action: 'CANCEL_PICKUP',
           subject: cancel.id,
           amount: cancel.advance_remaining ?? cancel.advance_amount,
-          reason: 'Cancel pickup ' + text(cancel.number),
+          reason: t('Cancel pickup {number}', { number: text(cancel.number) }),
         }}
         onClose={closeCancellation}
         onGranted={setApproval}
       />
     ) : (
       <ReasonDialog
-        title={'Cancel pickup ' + text(cancel.number)}
-        subtitle="Stock still reserved is released; anything already collected stays sold. Any deposit left becomes customer credit."
-        submit="Cancel pickup order"
+        title={t('Cancel pickup {number}', { number: text(cancel.number) })}
+        subtitle={t(
+          'Stock still reserved is released; anything already collected stays sold. Any deposit left becomes customer credit.',
+        )}
+        submit={t('Cancel pickup order')}
         onClose={closeCancellation}
         run={async (reason, key) => {
           await request(
@@ -318,7 +336,7 @@ export function PickupOrders({
     <div className="pos-form">
       <div className="pos-dialog-filters">
         <label>
-          Find by pickup number or customer
+          {t('Find by pickup number or customer')}
           <input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} />
         </label>
         <label className="pos-check">
@@ -327,20 +345,20 @@ export function PickupOrders({
             checked={!openOnly}
             onChange={(event) => setOpenOnly(!event.target.checked)}
           />
-          Include closed pickups
+          {t('Include closed pickups')}
         </label>
         {onBook && (
           <button className="button primary" disabled={!online || !sessionId || !!reviewing} onClick={onBook}>
-            {kind === 'CAKE' ? 'Book cake order' : 'Book reservation'}
+            {kind === 'CAKE' ? t('Book cake order') : t('Book reservation')}
           </button>
         )}
       </div>
       {!canCollect && (
-        <p className="pos-muted">Finish or clear the current sale before collecting a pickup.</p>
+        <p className="pos-muted">{t('Finish or clear the current sale before collecting a pickup.')}</p>
       )}
-      {!online && <p role="status">Reconnect to load or collect pickups.</p>}
-      {online && pickups.isPending && <p role="status">Loading {title.toLowerCase()}…</p>}
-      {orders?.length === 0 && <p className="pos-muted">No matching {title.toLowerCase()}.</p>}
+      {!online && <p role="status">{t('Reconnect to load or collect pickups.')}</p>}
+      {online && pickups.isPending && <p role="status">{t(LOADING[listKind])}</p>}
+      {orders?.length === 0 && <p className="pos-muted">{t(NONE[listKind])}</p>}
       {notice && (
         <p className="pos-muted" role="status">
           {notice}
@@ -357,33 +375,49 @@ export function PickupOrders({
             const cake = (order as CakePickup).cake;
             const waiting = awaitsProduction(order);
             return (
-              <li className="pos-order" key={order.id} aria-label={'Pickup ' + text(order.number)}>
+              <li
+                className="pos-order"
+                key={order.id}
+                aria-label={t('Pickup {number}', { number: text(order.number) })}
+              >
                 <div className="pos-order-top">
                   <strong>{text(order.number)}</strong>
                   <OrderBadges row={order} payments={payments} />
                   {!kind && (
                     <span className="badge violet">
-                      {order.kind === 'CAKE' ? 'Custom cake' : 'Reservation'}
+                      {order.kind === 'CAKE' ? t('Custom cake') : t('Reservation')}
                     </span>
                   )}
                 </div>
                 <div className="pos-order-meta">
                   <span>{text(order.customer)}</span>
-                  <span>Pickup {localTime(order.pickup_at)}</span>
-                  {order.expires_at && <span>Expires {localTime(order.expires_at)}</span>}
-                  {order.customer_reference && <span>Ref {text(order.customer_reference)}</span>}
+                  <span>{t('Pickup {time}', { time: localTime(order.pickup_at, locale) })}</span>
+                  {order.expires_at && (
+                    <span>{t('Expires {time}', { time: localTime(order.expires_at, locale) })}</span>
+                  )}
+                  {order.customer_reference && (
+                    <span>{t('Ref {reference}', { reference: text(order.customer_reference) })}</span>
+                  )}
                   {cake?.event && <span>{cake.event}</span>}
                   {cake?.flavour && <span>{cake.flavour}</span>}
                   {cake?.size && <span>{cake.size}</span>}
-                  {order.advance_receipt && <span>Advance receipt {text(order.advance_receipt)}</span>}
-                  {order.sale_number && <span>Sale receipt {text(order.sale_number)}</span>}
+                  {order.advance_receipt && (
+                    <span>{t('Advance receipt {number}', { number: text(order.advance_receipt) })}</span>
+                  )}
+                  {order.sale_number && (
+                    <span>{t('Sale receipt {number}', { number: text(order.sale_number) })}</span>
+                  )}
                 </div>
-                {cake?.allergens && <p className="pos-cake-allergens">Allergens: {cake.allergens}</p>}
+                {cake?.allergens && (
+                  <p className="pos-cake-allergens">
+                    {t('Allergens')}: {cake.allergens}
+                  </p>
+                )}
                 {order.instructions && <p className="pos-order-note">{text(order.instructions)}</p>}
                 {payments && <PaymentFacts row={order} />}
                 {waiting && (
                   <p className="pos-muted" role="note">
-                    Collect once production marks this cake ready.
+                    {t('Collect once production marks this cake ready.')}
                   </p>
                 )}
                 {order.status === 'OPEN' && (
@@ -394,7 +428,7 @@ export function PickupOrders({
                       disabled={!online || !canCollect || !sessionId || !!reviewing || waiting}
                       onClick={() => void review(order.id)}
                     >
-                      {reviewing === order.id ? 'Loading…' : 'Review collection'}
+                      {reviewing === order.id ? t('Loading…') : t('Review collection')}
                     </button>
                     {canCollectInParts(order) && (
                       <button
@@ -403,7 +437,7 @@ export function PickupOrders({
                         disabled={!online || !canCollect || !sessionId || !!reviewing}
                         onClick={() => setPartial(order)}
                       >
-                        Collect part
+                        {t('Collect part')}
                       </button>
                     )}
                     <button
@@ -412,7 +446,7 @@ export function PickupOrders({
                       disabled={!online || !sessionId || !!reviewing}
                       onClick={() => setCancel(order)}
                     >
-                      Cancel pickup
+                      {t('Cancel pickup')}
                     </button>
                     {canDeliver && (
                       <button
@@ -424,7 +458,7 @@ export function PickupOrders({
                           setDelivering(order);
                         }}
                       >
-                        Deliver (COD)
+                        {t('Deliver (COD)')}
                       </button>
                     )}
                     {/* V127: a PayHere link for the deposit. */}

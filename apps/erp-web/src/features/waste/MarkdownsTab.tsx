@@ -8,6 +8,9 @@ import { newRequestKey } from '../../lib/idempotency';
 import { QueryState } from '../inventory/shared';
 import { KINDS, SHOP, useHints, useItemCategories, useRules, useWasteCommand } from './api';
 import type { MarkdownRule } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { Translate } from '../i18n/LocaleProvider';
+import { englishText } from '../i18n/catalog';
 
 export const Pill = ({ tone = 'gray', children }: { tone?: string; children: string }) => (
   <span className={`badge ${tone}`}>
@@ -17,17 +20,22 @@ export const Pill = ({ tone = 'gray', children }: { tone?: string; children: str
 );
 
 /** When a rule applies, in words: "18:00 to 21:30", "from 18:00", "all day, 1 more day". */
-export function ruleWindow(rule: Pick<MarkdownRule, 'kind' | 'starts_at' | 'ends_at' | 'extra_days'>) {
+export function ruleWindow(
+  rule: Pick<MarkdownRule, 'kind' | 'starts_at' | 'ends_at' | 'extra_days'>,
+  t: Translate = englishText,
+) {
   const window = rule.starts_at
     ? rule.ends_at
-      ? `${rule.starts_at} to ${rule.ends_at}`
-      : `from ${rule.starts_at}`
+      ? t('{from} to {to}', { from: rule.starts_at, to: rule.ends_at })
+      : t('from {time}', { time: rule.starts_at })
     : rule.ends_at
-      ? `until ${rule.ends_at}`
-      : 'all day';
+      ? t('until {time}', { time: rule.ends_at })
+      : t('all day');
   if (rule.kind !== 'DAY_OLD') return window;
   const days = rule.extra_days ?? 1;
-  return `${window}, ${days} more ${days === 1 ? 'day' : 'days'}`;
+  return days === 1
+    ? t('{window}, 1 more day', { window })
+    : t('{window}, {count} more days', { window, count: days });
 }
 
 /**
@@ -36,6 +44,7 @@ export function ruleWindow(rule: Pick<MarkdownRule, 'kind' | 'starts_at' | 'ends
  * itself, online and offline, as a visible line discount within the cashier's limit.
  */
 export function MarkdownsTab() {
+  const { t } = useLocale();
   const { can, user } = useWorkspace();
   const rules = useRules();
   const shop = can(...SHOP);
@@ -47,33 +56,38 @@ export function MarkdownsTab() {
       {shop && (
         <section className="bake-section">
           <h3>
-            Consider a markdown
+            {t('Consider a markdown')}
             <small>
               {hints.data && !hints.data.active
-                ? `Hints start at ${hints.data.from}.`
-                : 'More on the shelf than this weekday usually sells after now.'}
+                ? t('Hints start at {time}.', { time: hints.data.from })
+                : t('More on the shelf than this weekday usually sells after now.')}
             </small>
           </h3>
           <QueryState pending={hints.isPending} error={hints.error} retry={() => void hints.refetch()}>
             {hints.data &&
               (hints.data.items.length === 0 ? (
-                <p className="bake-note">Nothing to mark down now.</p>
+                <p className="bake-note">{t('Nothing to mark down now.')}</p>
               ) : (
                 <ul className="waste-hints">
                   {hints.data.items.map((h) => (
                     <li key={h.item_id}>
                       <strong>{h.name}</strong>
                       <span>
-                        {fmt(h.stock, 1)} {h.uom} on the shelf, about {fmt(h.expected, 1)} usually sell after
-                        now
+                        {t('{stock} {unit} on the shelf, about {expected} usually sell after now', {
+                          stock: fmt(h.stock, 1),
+                          unit: h.uom,
+                          expected: fmt(h.expected, 1),
+                        })}
                       </span>
                       <span>
                         {h.rule ? (
                           <Pill tone={h.rule_active ? 'green' : 'amber'}>
-                            {h.rule_active ? `${h.rule} applies now` : `${h.rule} (not yet)`}
+                            {h.rule_active
+                              ? t('{rule} applies now', { rule: h.rule })
+                              : t('{rule} (not yet)', { rule: h.rule })}
                           </Pill>
                         ) : (
-                          <Pill tone="amber">No evening rule</Pill>
+                          <Pill tone="amber">{t('No evening rule')}</Pill>
                         )}
                       </span>
                     </li>
@@ -85,21 +99,32 @@ export function MarkdownsTab() {
       )}
       <section className="bake-section">
         <h3>
-          Rules
-          <small>A product's own rule beats its category's. The cashier sees the markdown on the line.</small>
+          {t('Rules')}
+          <small>
+            {t("A product's own rule beats its category's. The cashier sees the markdown on the line.")}
+          </small>
         </h3>
         <QueryState pending={rules.isPending} error={rules.error} retry={() => void rules.refetch()}>
           {rules.data && (
             <>
               <p className="bake-note">
-                Last 7 days at the till: {money(rules.data.given.amount)} given on{' '}
-                {fmt(rules.data.given.lines)} {Number(rules.data.given.lines) === 1 ? 'line' : 'lines'} (
-                {fmt(rules.data.given.units, 1)} units).
+                {Number(rules.data.given.lines) === 1
+                  ? t('Last 7 days at the till: {amount} given on 1 line ({units} units).', {
+                      amount: money(rules.data.given.amount),
+                      units: fmt(rules.data.given.units, 1),
+                    })
+                  : t('Last 7 days at the till: {amount} given on {lines} lines ({units} units).', {
+                      amount: money(rules.data.given.amount),
+                      lines: fmt(rules.data.given.lines),
+                      units: fmt(rules.data.given.units, 1),
+                    })}
               </p>
               {rules.data.items.length === 0 ? (
                 <Empty
-                  title="No markdown rules"
-                  body="Add an evening markdown for bread and short eats, or a day-old price for yesterday's cakes."
+                  title={t('No markdown rules')}
+                  body={t(
+                    "Add an evening markdown for bread and short eats, or a day-old price for yesterday's cakes.",
+                  )}
                 />
               ) : (
                 <ul className="waste-rules">
@@ -108,17 +133,20 @@ export function MarkdownsTab() {
                       <span>
                         <strong>{r.name}</strong>
                         <small>
-                          {KINDS[r.kind]} · {r.item_name ?? r.category_name ?? '—'}
-                          {r.category_name && !r.item_name && ' (category)'} · {ruleWindow(r)}
+                          {KINDS[r.kind] ? t(KINDS[r.kind]) : r.kind} ·{' '}
+                          {r.item_name ?? r.category_name ?? '—'}
+                          {r.category_name && !r.item_name && ` (${t('category')})`} · {ruleWindow(r, t)}
                         </small>
                       </span>
                       <span className="n">−{fmt(r.percent, 0)}%</span>
-                      <span>{r.active ? <Pill tone="green">Active</Pill> : <Pill>Off</Pill>}</span>
+                      <span>
+                        {r.active ? <Pill tone="green">{t('Active')}</Pill> : <Pill>{t('Off')}</Pill>}
+                      </span>
                       {admin && (
                         <button
                           type="button"
                           className="icon-button"
-                          aria-label={`Edit ${r.name}`}
+                          aria-label={t('Edit {name}', { name: r.name })}
                           onClick={() => setEditing(r)}
                         >
                           <Pencil size={14} />
@@ -131,7 +159,7 @@ export function MarkdownsTab() {
               {admin && (
                 <button type="button" className="button secondary" onClick={() => setEditing('new')}>
                   <Plus size={15} />
-                  Add a rule
+                  {t('Add a rule')}
                 </button>
               )}
             </>
@@ -144,6 +172,7 @@ export function MarkdownsTab() {
 }
 
 function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () => void }) {
+  const { t } = useLocale();
   const { run, busy } = useWasteCommand();
   const categories = useItemCategories();
   const key = useRef(newRequestKey());
@@ -170,7 +199,7 @@ function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () 
           active: form.get('active') === 'on',
           version: rule?.version ?? null,
         },
-        'Markdown rule saved.',
+        t('Markdown rule saved.'),
         key.current,
       );
       onClose();
@@ -180,35 +209,37 @@ function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () 
   }
   return (
     <Overlay
-      title={rule ? rule.name : 'Add a markdown rule'}
-      subtitle="Evening: from a time of day. Day-old: the leftovers marked down at close sell on at this price."
+      title={rule ? rule.name : t('Add a markdown rule')}
+      subtitle={t(
+        'Evening: from a time of day. Day-old: the leftovers marked down at close sell on at this price.',
+      )}
       onClose={() => !busy && onClose()}
     >
       <form onSubmit={submit}>
         <fieldset className="bake-dialog waste-dialog" disabled={busy}>
           <label className="field">
-            <span>Name</span>
+            <span>{t('Name')}</span>
             <input name="name" required maxLength={60} defaultValue={rule?.name ?? ''} />
           </label>
           <label className="field">
-            <span>Kind</span>
+            <span>{t('Kind')}</span>
             <select value={kind} onChange={(e) => setKind(e.target.value as MarkdownRule['kind'])}>
-              <option value="EVENING">Evening (from a time)</option>
-              <option value="DAY_OLD">Day-old (carried over)</option>
+              <option value="EVENING">{t('Evening (from a time)')}</option>
+              <option value="DAY_OLD">{t('Day-old (carried over)')}</option>
             </select>
           </label>
           <label className="field">
-            <span>Applies to</span>
+            <span>{t('Applies to')}</span>
             <select value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="category">A category</option>
-              <option value="item">One product</option>
+              <option value="category">{t('A category')}</option>
+              <option value="item">{t('One product')}</option>
             </select>
           </label>
           {target === 'category' ? (
             <label className="field">
-              <span>Category</span>
+              <span>{t('Category')}</span>
               <select name="categoryId" required defaultValue={rule?.category_id ?? ''}>
-                <option value="">Choose…</option>
+                <option value="">{t('Choose…')}</option>
                 {(categories.data?.items ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {text(c.name)}
@@ -218,15 +249,15 @@ function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () 
             </label>
           ) : (
             <label className="field">
-              <span>Product</span>
+              <span>{t('Product')}</span>
               <LookupPicker
                 kind="items"
-                label="Product"
+                label={t('Product')}
                 noun="products"
                 value={itemId}
                 onChange={(id) => setItemId(id)}
                 required
-                placeholder="Choose a product…"
+                placeholder={t('Choose a product…')}
                 known={
                   rule?.item_id ? [{ id: rule.item_id, sku: rule.sku, name: rule.item_name }] : undefined
                 }
@@ -234,7 +265,7 @@ function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () 
             </label>
           )}
           <label className="field">
-            <span>Markdown %</span>
+            <span>{t('Markdown %')}</span>
             <input
               name="percent"
               inputMode="decimal"
@@ -243,7 +274,7 @@ function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () 
             />
           </label>
           <label className="field">
-            <span>From</span>
+            <span>{t('From')}</span>
             <input
               name="startsAt"
               type="time"
@@ -252,18 +283,18 @@ function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () 
             />
           </label>
           <label className="field">
-            <span>Until (blank: close)</span>
+            <span>{t('Until (blank: close)')}</span>
             <input name="endsAt" type="time" defaultValue={rule?.ends_at ?? ''} />
           </label>
           {kind === 'DAY_OLD' && (
             <label className="field">
-              <span>More days on sale</span>
+              <span>{t('More days on sale')}</span>
               <input name="extraDays" type="number" min={1} max={3} defaultValue={rule?.extra_days ?? 1} />
             </label>
           )}
           <label className="field bake-check">
             <input name="active" type="checkbox" defaultChecked={rule?.active ?? true} />
-            Active
+            {t('Active')}
           </label>
           {error && (
             <div className="form-error" role="alert">
@@ -273,10 +304,10 @@ function RuleDialog({ rule, onClose }: { rule: MarkdownRule | null; onClose: () 
         </fieldset>
         <div className="dialog-footer">
           <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="button primary" disabled={busy}>
-            Save rule
+            {t('Save rule')}
           </button>
         </div>
       </form>

@@ -1827,3 +1827,44 @@ Branch `ask-sinhala` (from `main` 5b5028b0). No migration, state key or demo see
   `check:tables` (325 rows) clean.
 - Not checked: a browser walkthrough (agents do not start the app; see ACCEPTANCE.md, V134); a native speaker's review
   of the Sinhala and Singlish wording; the model's Sinhala wording on a live workspace (no real provider in tests).
+
+## V135 Sinhala and Tamil at the shop (B6a), 27 December 2026
+
+Branch `i18n-shop` (from `main` 1026c538). Migration `V135__receipt_language.sql`, demo seed
+`pos.ReceiptLanguageDemoSeed` (`ORDER + 1350`), no state key.
+
+- Behaviour: a `ta-LK` locale beside `en-LK` and `si-LK`; a language switcher on the sign-in screen and in the profile,
+  remembered per device. The shop screens, listed in FEATURES.md, show Sinhala or Tamil from two lazy catalogs
+  (`features/i18n/shop/{si,ta}`, about 1,640 entries and 56 status codes each). The English wording is the key and
+  English is unchanged. Each register has a receipt language (EN, SI, TA, EN_SI) for 80 mm and 58 mm sales, returns, the
+  drawer slip and the printer test. Everything prints as HTML through the browser and the printer driver with the
+  system Sinhala and Tamil fonts. No raw ESC/POS exists, so nothing falls back to English.
+- New tests:
+  - Backend: `ReceiptLanguageTest` (2) and `ReceiptLanguageDemoSeedTest` (2).
+  - Web: `receiptLanguage.test.ts` (11: every word per language; no English word left on a Sinhala or Tamil sale,
+    return, drawer slip or printer test, on both papers).
+  - Web: `shopCatalog.test.ts` (key and status parity, placeholders, script, one area per key, navigation, look-ups,
+    the stylesheet's system fonts, word wrapping and 44 px touch targets).
+  - Web: `locale.test.ts` (Tamil, the Colombo clock, `dateIn`/`dateTag`).
+  - Web: render checks through `shopTesting.tsx` `expectTranslated`. Each screen renders in `si-LK` and `ta-LK`. A check
+    fails on a missing key or on any English word left on the page, and the English render must still show English.
+    Screens covered:
+    - sign-in and profile
+    - the till: catalog, search, current sale, key help, void dialog, shift close and recovery, X and Z reports,
+      My shift, parked bills and cash movements
+    - receipts, returns, sales reports and the pickup monitor
+    - the cake calendar, the order form, pickups, partial collection and online cake requests
+    - the bake plan and the baker's sheet
+    - waste: leftovers, markdowns, expiring, report and settings
+    - the business overview
+    - notification setup, the delivery log, the test inbox and opt-outs
+    - branch orders, transfers and stock; wholesale orders; dispatch and delivery notes
+- Full API suite (`npm run test:api`, `MAVEN_OPTS=-Xmx1g`, run to the end, 42:43 min): 1,605 tests, 0 failures,
+  0 errors, 3 skipped.
+- Web: vitest 118 files and 1,021 tests passed. Typecheck and `format:check` are clean. The build shows no chunk
+  warning: the entry is 184.83 kB (177.88 kB before) and PosPage 289.49 kB. The Sinhala (192 kB) and Tamil (221 kB)
+  catalogs are lazy chunks that `index.html` does not preload. Spotless and `check:tables` (325 rows) are clean.
+- Not checked:
+  - a browser walkthrough at 390 px and at till width, and a print on the XP-80A (agents do not start the app; see
+    ACCEPTANCE.md, V135)
+  - a native speaker's review of the Sinhala and Tamil wording

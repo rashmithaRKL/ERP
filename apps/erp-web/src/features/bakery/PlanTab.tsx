@@ -17,10 +17,12 @@ import {
   bySection,
   confirmBody,
   edited,
+  planReason,
   qty,
   startingQuantities,
   validQuantity,
 } from './plan';
+import { useLocale } from '../i18n/LocaleProvider';
 
 const addDays = (day: string, days: number) => {
   const d = new Date(`${day}T12:00:00Z`);
@@ -73,6 +75,7 @@ function PlanEditor({
   setDate: (d: string) => void;
   setWarehouse: (w: string) => void;
 }) {
+  const { locale, status, t } = useLocale();
   const { can, notify } = useWorkspace();
   const data = useStateData();
   const { run, busy } = useBakeryCommand();
@@ -92,7 +95,7 @@ function PlanEditor({
   const ingredients = needs ?? view.ingredients;
   const short = ingredients.filter((i) => num(i.short) > 0);
   const products = view.suggestions.filter((s) => num(quantities[s.item_id]) > 0).length;
-  const units = view.suggestions.reduce((t, s) => t + num(quantities[s.item_id]), 0);
+  const units = view.suggestions.reduce((total, s) => total + num(quantities[s.item_id]), 0);
   const ownRecipes = (plan?.lines ?? []).filter(
     (l) =>
       num(l.planned_quantity) > 0 &&
@@ -109,7 +112,9 @@ function PlanEditor({
   async function confirm() {
     if (invalid.length) {
       setError(
-        `Check the quantity of ${invalid.map((s) => s.name).join(', ')} (whole pieces, not negative).`,
+        t('Check the quantity of {items} (whole pieces, not negative).', {
+          items: invalid.map((s) => s.name).join(', '),
+        }),
       );
       return;
     }
@@ -117,7 +122,7 @@ function PlanEditor({
       await run<Plan>(
         '/bakery/plans',
         confirmBody(view, quantities, notes),
-        plan ? 'Bake plan updated.' : 'Bake plan confirmed.',
+        plan ? t('Bake plan updated.') : t('Bake plan confirmed.'),
         confirmKey.current,
       );
       confirmKey.current = newRequestKey();
@@ -133,7 +138,11 @@ function PlanEditor({
         `/bakery/plans/${plan.id}/purchase-draft`,
         {},
       );
-      notify(`Draft purchase order ${result.purchase_order.number} created for the shortages.`);
+      notify(
+        t('Draft purchase order {number} created for the shortages.', {
+          number: result.purchase_order.number,
+        }),
+      );
     } catch (e) {
       setError((e as Error).message);
     }
@@ -141,30 +150,35 @@ function PlanEditor({
 
   function printSheet() {
     printHtml(
-      bakerSheetHtml({
-        business: text(data.company?.name),
-        date: view.date,
-        label: view.calendar
-          ? `${view.calendar.label} · busier day ×${fmt(view.calendar.multiplier, 2)}`
-          : null,
-        number: plan
-          ? `${plan.number}${plan.status === 'CONFIRMED' ? '' : ` · ${plan.status.toLowerCase()}`}`
-          : 'Not confirmed',
-        lines: view.suggestions.map((s) => ({
-          section: s.section,
-          name: s.name,
-          uom: s.uom,
-          quantity: quantities[s.item_id],
-          note:
-            num(s.orders_quantity) > 0
-              ? `includes ${qty(s.orders_quantity, s.uom)} for ${
-                  s.other_orders?.length
-                    ? s.other_orders.map((o) => `${o.label.toLowerCase()} ${fmt(o.quantity)}`).join(', ')
-                    : 'cake orders'
-                }`
-              : undefined,
-        })),
-      }),
+      bakerSheetHtml(
+        {
+          business: text(data.company?.name),
+          date: view.date,
+          label: view.calendar
+            ? `${view.calendar.label} · ${t('busier day ×{multiplier}', { multiplier: fmt(view.calendar.multiplier, 2) })}`
+            : null,
+          number: plan
+            ? `${plan.number}${plan.status === 'CONFIRMED' ? '' : ` · ${status(plan.status)}`}`
+            : t('Not confirmed'),
+          lines: view.suggestions.map((s) => ({
+            section: s.section,
+            name: s.name,
+            uom: s.uom,
+            quantity: quantities[s.item_id],
+            note:
+              num(s.orders_quantity) > 0
+                ? t('includes {quantity} for {orders}', {
+                    quantity: qty(s.orders_quantity, s.uom),
+                    orders: s.other_orders?.length
+                      ? s.other_orders.map((o) => `${o.label.toLowerCase()} ${fmt(o.quantity)}`).join(', ')
+                      : t('cake orders'),
+                  })
+                : undefined,
+          })),
+        },
+        t,
+        locale,
+      ),
     );
   }
 
@@ -172,7 +186,7 @@ function PlanEditor({
     <div className="bake-plan">
       <div className="bake-toolbar">
         <label className="field">
-          <span>Bake day</span>
+          <span>{t('Bake day')}</span>
           <input
             type="date"
             value={date}
@@ -183,7 +197,7 @@ function PlanEditor({
         </label>
         {view.warehouses.length > 1 && (
           <label className="field">
-            <span>Shop</span>
+            <span>{t('Shop')}</span>
             <select value={view.warehouse_id ?? ''} onChange={(e) => setWarehouse(e.target.value)}>
               {view.warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -194,7 +208,7 @@ function PlanEditor({
           </label>
         )}
         {view.calendar && (
-          <span className="bake-chip" title="From the bake calendar">
+          <span className="bake-chip" title={t('From the bake calendar')}>
             <CalendarDays size={14} />
             {view.calendar.label}
             {num(view.calendar.multiplier) !== 1 && ` ×${fmt(view.calendar.multiplier, 2)}`}
@@ -203,35 +217,49 @@ function PlanEditor({
         <span className="bake-spacer" />
         <button type="button" className="button secondary" onClick={printSheet} disabled={!products}>
           <Printer size={15} />
-          Baker’s sheet
+          {t('Baker’s sheet')}
         </button>
       </div>
 
       <p className="bake-status" role="status">
         {plan
-          ? `${plan.number} · ${plan.status === 'CONFIRMED' ? `confirmed by ${text(plan.confirmed_by_name)}` : plan.status === 'BAKED' ? `baked${plan.baked_by_name ? ` · recorded by ${plan.baked_by_name}` : ''}` : 'cancelled'} · version ${plan.version}`
-          : 'Suggested from the sales of the same weekday, the cake orders due and the stock still good that day. Change any quantity, then confirm.'}
+          ? `${plan.number} · ${
+              plan.status === 'CONFIRMED'
+                ? t('confirmed by {name}', { name: text(plan.confirmed_by_name) })
+                : plan.status === 'BAKED'
+                  ? plan.baked_by_name
+                    ? t('baked · recorded by {name}', { name: plan.baked_by_name })
+                    : t('baked')
+                  : t('cancelled')
+            } · ${t('version {version}', { version: plan.version })}`
+          : t(
+              'Suggested from the sales of the same weekday, the cake orders due and the stock still good that day. Change any quantity, then confirm.',
+            )}
       </p>
 
       {view.suggestions.length === 0 ? (
         <Empty
-          title="Nothing to plan yet"
-          body="Add a recipe for each product you bake on the Recipes tab and keep it on the daily plan."
+          title={t('Nothing to plan yet')}
+          body={t('Add a recipe for each product you bake on the Recipes tab and keep it on the daily plan.')}
         />
       ) : (
         <>
-          {bySection(view.suggestions).map((group) => (
+          {bySection(view.suggestions, t).map((group) => (
             <section key={group.section} className="bake-section">
               <h3>{group.section}</h3>
-              <div className="bake-table" role="table" aria-label={`${group.section} bake plan`}>
+              <div
+                className="bake-table"
+                role="table"
+                aria-label={t('{section} bake plan', { section: group.section })}
+              >
                 <div className="bake-row bake-head" role="row">
-                  <span role="columnheader">Product</span>
-                  <span role="columnheader">Why</span>
+                  <span role="columnheader">{t('Product')}</span>
+                  <span role="columnheader">{t('Why')}</span>
                   <span role="columnheader" className="n">
-                    Suggested
+                    {t('Suggested')}
                   </span>
                   <span role="columnheader" className="n">
-                    Bake
+                    {t('Bake')}
                   </span>
                 </div>
                 {group.rows.map((s) => {
@@ -243,13 +271,14 @@ function PlanEditor({
                         <strong>{s.name}</strong>
                         <small>
                           {s.sku}
-                          {s.recipe_source === 'BOM' && ' · BOM'}
-                          {line?.baked_quantity != null && ` · baked ${qty(line.baked_quantity, s.uom)}`}
+                          {s.recipe_source === 'BOM' && ` · ${t('BOM')}`}
+                          {line?.baked_quantity != null &&
+                            ` · ${t('baked {quantity}', { quantity: qty(line.baked_quantity, s.uom) })}`}
                           {line?.production_order && ` · ${line.production_order}`}
                         </small>
                       </span>
                       <span role="cell" className="bake-reason">
-                        {s.reason}
+                        {locale === 'en-LK' ? s.reason : planReason(s, view.date, t, locale)}
                       </span>
                       <span role="cell" className="n">
                         {qty(s.suggested_quantity, s.uom)}
@@ -257,7 +286,7 @@ function PlanEditor({
                       <span role="cell" className="n">
                         <input
                           className={`bake-qty${changed ? ' edited' : ''}`}
-                          aria-label={`Bake ${s.name}`}
+                          aria-label={t('Bake {item}', { item: s.name })}
                           inputMode="decimal"
                           value={quantities[s.item_id] ?? ''}
                           disabled={locked || busy || !can('PLANNER', 'SALES')}
@@ -274,11 +303,11 @@ function PlanEditor({
           {!locked && (
             <div className="bake-confirm">
               <label className="field">
-                <span>Notes for the bakers</span>
+                <span>{t('Notes for the bakers')}</span>
                 <input value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
               </label>
               <span className="bake-totals">
-                {fmt(products)} products · {fmt(units)} units
+                {t('{products} products · {units} units', { products: fmt(products), units: fmt(units) })}
               </span>
               <button
                 type="button"
@@ -287,7 +316,7 @@ function PlanEditor({
                 onClick={() => void confirm()}
               >
                 <ClipboardCheck size={15} />
-                {plan ? 'Save changes' : 'Confirm plan'}
+                {plan ? t('Save changes') : t('Confirm plan')}
               </button>
             </div>
           )}
@@ -309,7 +338,7 @@ function PlanEditor({
               onClick={() => setDialog('bake')}
             >
               <Wheat size={15} />
-              Record bake
+              {t('Record bake')}
             </button>
           )}
           {view.manufacturing && pendingOrders && can('PLANNER') && (
@@ -320,7 +349,7 @@ function PlanEditor({
               onClick={() => setDialog('orders')}
             >
               <Factory size={15} />
-              Create production orders
+              {t('Create production orders')}
             </button>
           )}
           <button
@@ -330,9 +359,9 @@ function PlanEditor({
             onClick={() => setDialog('cancel')}
           >
             <X size={15} />
-            Cancel plan
+            {t('Cancel plan')}
           </button>
-          {dirty && <span className="bake-note">Save the changes before recording the bake.</span>}
+          {dirty && <span className="bake-note">{t('Save the changes before recording the bake.')}</span>}
         </div>
       )}
 
@@ -395,29 +424,32 @@ function IngredientNeeds({
   draft?: () => void;
   busy: boolean;
 }) {
+  const { t } = useLocale();
   if (!ingredients.length) return null;
-  const shortValue = ingredients.reduce((t, i) => t + num(i.short_value), 0);
+  const shortValue = ingredients.reduce((total, i) => total + num(i.short_value), 0);
   return (
     <section className="bake-section bake-ingredients">
       <h3>
-        Ingredients
+        {t('Ingredients')}
         <small>
           {short
-            ? `${fmt(short)} short${shortValue ? ` · about ${money(shortValue)} to buy` : ''}`
-            : 'Everything is in stock'}
+            ? shortValue
+              ? t('{count} short · about {amount} to buy', { count: fmt(short), amount: money(shortValue) })
+              : t('{count} short', { count: fmt(short) })
+            : t('Everything is in stock')}
         </small>
       </h3>
-      <div className="bake-table" role="table" aria-label="Ingredients needed">
+      <div className="bake-table" role="table" aria-label={t('Ingredients needed')}>
         <div className="bake-row bake-ing bake-head" role="row">
-          <span role="columnheader">Ingredient</span>
+          <span role="columnheader">{t('Ingredient')}</span>
           <span role="columnheader" className="n">
-            Needed
+            {t('Needed')}
           </span>
           <span role="columnheader" className="n">
-            In stock
+            {t('In stock')}
           </span>
           <span role="columnheader" className="n">
-            Short
+            {t('Short')}
           </span>
         </div>
         {ingredients.map((i) => (
@@ -441,7 +473,7 @@ function IngredientNeeds({
       {draft && (
         <button type="button" className="button secondary" disabled={busy} onClick={draft}>
           <ShoppingCart size={15} />
-          Draft a purchase order for the shortages
+          {t('Draft a purchase order for the shortages')}
         </button>
       )}
     </section>
@@ -457,6 +489,7 @@ function RecordBakeDialog({
   lines: Plan['lines'];
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const { run, busy } = useBakeryCommand();
   const key = useRef(newRequestKey());
   const [made, setMade] = useState<Record<string, string>>(() =>
@@ -466,12 +499,13 @@ function RecordBakeDialog({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const bad = lines.filter((l) => !validQuantity(made[l.item_id] ?? '', l.uom));
-    if (bad.length) return setError(`Check the quantity of ${bad.map((l) => l.name).join(', ')}.`);
+    if (bad.length)
+      return setError(t('Check the quantity of {items}.', { items: bad.map((l) => l.name).join(', ') }));
     try {
       await run(
         `/bakery/plans/${plan.id}/bake`,
         { lines: lines.map((l) => ({ itemId: l.item_id, quantity: made[l.item_id] })) },
-        'Bake recorded: products in stock, ingredients used.',
+        t('Bake recorded: products in stock, ingredients used.'),
         key.current,
       );
       onClose();
@@ -481,8 +515,10 @@ function RecordBakeDialog({
   }
   return (
     <Overlay
-      title="Record the bake"
-      subtitle="Enter what came out of the oven. The products go into the shop's stock and their ingredients are used from the store, at cost."
+      title={t('Record the bake')}
+      subtitle={t(
+        "Enter what came out of the oven. The products go into the shop's stock and their ingredients are used from the store, at cost.",
+      )}
       onClose={() => !busy && onClose()}
     >
       <form onSubmit={submit}>
@@ -490,7 +526,8 @@ function RecordBakeDialog({
           {lines.map((l) => (
             <label key={l.item_id} className="field bake-made">
               <span>
-                {l.name} <small>planned {qty(l.planned_quantity, l.uom)}</small>
+                {l.name}{' '}
+                <small>{t('planned {quantity}', { quantity: qty(l.planned_quantity, l.uom) })}</small>
               </span>
               <input
                 inputMode="decimal"
@@ -508,10 +545,10 @@ function RecordBakeDialog({
         </div>
         <div className="dialog-footer">
           <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="button primary" disabled={busy}>
-            Record bake
+            {t('Record bake')}
           </button>
         </div>
       </form>
@@ -528,6 +565,7 @@ function ProductionOrdersDialog({
   machines: PlanView['machines'];
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const { run, busy } = useBakeryCommand();
   const key = useRef(newRequestKey());
   const [machine, setMachine] = useState(text(machines[0]?.id));
@@ -538,7 +576,7 @@ function ProductionOrdersDialog({
       await run(
         `/bakery/plans/${plan.id}/production-orders`,
         { machineId: machine },
-        'Production orders drafted.',
+        t('Production orders drafted.'),
         key.current,
       );
       onClose();
@@ -548,14 +586,16 @@ function ProductionOrdersDialog({
   }
   return (
     <Overlay
-      title="Create production orders"
-      subtitle="One draft manufacturing order per product made from an approved BOM, due on the bake day."
+      title={t('Create production orders')}
+      subtitle={t(
+        'One draft manufacturing order per product made from an approved BOM, due on the bake day.',
+      )}
       onClose={() => !busy && onClose()}
     >
       <form onSubmit={submit}>
         <div className="bake-dialog">
           <label className="field">
-            <span>Work center</span>
+            <span>{t('Work center')}</span>
             <select value={machine} required onChange={(e) => setMachine(e.target.value)}>
               {machines.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -572,10 +612,10 @@ function ProductionOrdersDialog({
         </div>
         <div className="dialog-footer">
           <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="button primary" disabled={busy || !machine}>
-            Create orders
+            {t('Create orders')}
           </button>
         </div>
       </form>
@@ -584,13 +624,14 @@ function ProductionOrdersDialog({
 }
 
 function CancelDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
+  const { t } = useLocale();
   const { run, busy } = useBakeryCommand();
   const key = useRef(newRequestKey());
   const [error, setError] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      await run(`/bakery/plans/${plan.id}/cancel`, {}, 'Bake plan cancelled.', key.current);
+      await run(`/bakery/plans/${plan.id}/cancel`, {}, t('Bake plan cancelled.'), key.current);
       onClose();
     } catch (err) {
       setError((err as Error).message);
@@ -598,8 +639,8 @@ function CancelDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   }
   return (
     <Overlay
-      title={`Cancel ${plan.number}?`}
-      subtitle="The day goes back to the suggestions. Nothing was posted."
+      title={t('Cancel {number}?', { number: plan.number })}
+      subtitle={t('The day goes back to the suggestions. Nothing was posted.')}
       onClose={() => !busy && onClose()}
     >
       <form onSubmit={submit}>
@@ -610,10 +651,10 @@ function CancelDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
         )}
         <div className="dialog-footer">
           <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
-            Keep the plan
+            {t('Keep the plan')}
           </button>
           <button className="button primary danger" disabled={busy}>
-            Cancel plan
+            {t('Cancel plan')}
           </button>
         </div>
       </form>

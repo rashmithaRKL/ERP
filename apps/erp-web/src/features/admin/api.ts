@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { request, token } from '../../lib/api';
 import type { Row, Value } from '../../lib/api';
-import { today } from '../../lib/format';
+import { dateTag, today } from '../../lib/format';
 
 /** All administration queries share this prefix, so one invalidation refreshes every tab. */
 export const ADMIN = 'admin';
@@ -112,9 +112,9 @@ export async function download(url: string, fallbackName: string): Promise<Heade
 export const refreshToken = () => token();
 
 /** `24 Nov 2026, 14:05` in the browser's locale, or an em dash. */
-export const dateTime = (x: unknown) =>
+export const dateTime = (x: unknown, locale?: string) =>
   x
-    ? new Date(String(x)).toLocaleString('en-GB', {
+    ? new Date(String(x)).toLocaleString(dateTag(locale), {
         day: 'numeric',
         month: 'short',
         year: 'numeric',

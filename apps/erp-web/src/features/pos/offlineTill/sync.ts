@@ -2,6 +2,8 @@ import { uncertain } from '../offline';
 import { tillKeys } from './store';
 import type { OfflineOwner, OfflineTillStore } from './store';
 import type { QueuedSale } from './core';
+import { englishText } from '../../i18n/catalog';
+import type { Translate } from '../../i18n/LocaleProvider';
 
 /**
  * V123: sending the sales taken offline, oldest offline number first, each with the idempotency key it was saved
@@ -85,17 +87,20 @@ export async function retryRejected(
 }
 
 /** What the till shows after a sync run (empty when nothing was sent). */
-export function syncMessage(summary: SyncSummary): string {
+export function syncMessage(summary: SyncSummary, t: Translate = englishText): string {
   const parts: string[] = [];
   const sent = summary.posted + summary.flagged + summary.held;
-  if (sent) parts.push(`${sent} offline ${sent === 1 ? 'sale' : 'sales'} synced`);
+  if (sent)
+    parts.push(sent === 1 ? t('1 offline sale synced') : t('{count} offline sales synced', { count: sent }));
   if (summary.handed)
     parts.push(
-      `${summary.handed} offline ${summary.handed === 1 ? 'sale' : 'sales'} handed to the shop server`,
+      summary.handed === 1
+        ? t('1 offline sale handed to the shop server')
+        : t('{count} offline sales handed to the shop server', { count: summary.handed }),
     );
-  if (summary.flagged) parts.push(`${summary.flagged} flagged for the manager`);
-  if (summary.held) parts.push(`${summary.held} held for the manager`);
-  if (summary.rejected) parts.push(`${summary.rejected} refused (kept on this device)`);
+  if (summary.flagged) parts.push(t('{count} flagged for the manager', { count: summary.flagged }));
+  if (summary.held) parts.push(t('{count} held for the manager', { count: summary.held }));
+  if (summary.rejected) parts.push(t('{count} refused (kept on this device)', { count: summary.rejected }));
   return parts.join(' · ');
 }
 

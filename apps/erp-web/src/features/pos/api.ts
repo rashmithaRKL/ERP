@@ -4,6 +4,7 @@ import type { Row, Value } from '../../lib/api';
 import { readScoped, writeScoped } from '../../lib/browserStorage';
 import type { DocumentSnapshot } from '../documents/snapshot';
 import type { Requirement } from './cart';
+import type { ShopText } from '../i18n/shop/keys';
 
 /** Query-key prefix of every point-of-sale read (V84). Writes invalidate it and the workspace `state`. */
 export const POS = 'pos';
@@ -179,7 +180,8 @@ export const METHOD_TYPES: Record<string, string> = {
   STORE_CREDIT: 'Store credit',
 };
 
-export const OVERRIDE_LABELS: Record<string, string> = {
+/** V135: English keys of the shop catalogs; screens show them through `t`. */
+export const OVERRIDE_LABELS: Record<string, ShopText> = {
   DISCOUNT: 'Discount above the limit',
   PRICE_OVERRIDE: 'Price override',
   VOID_SALE: 'Post-void of a receipt',

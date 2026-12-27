@@ -5,6 +5,9 @@ import type { Cart, Entry } from './cart';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { serialEntryFields } from '../serials/serials';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 /**
  * Sale-screen helpers of the POS terminal (V90): which till dialog a `?panel=` link opens, the payment tiles a
@@ -39,26 +42,28 @@ const PANEL_DIALOG: Record<SalePanel, PanelDialog> = {
 export function panelDialog(
   panel: string | null,
   till: { maySell: boolean; hasSession: boolean; locked?: boolean; blocked?: boolean },
+  t: Translate = englishText,
 ): { dialog: PanelDialog } | { problem: string } | null {
   if (!panel || !(SALE_PANELS as readonly string[]).includes(panel)) return null;
   const dialog = PANEL_DIALOG[panel as SalePanel];
   if (dialog === 'shift') return { dialog };
-  if (till.maySell && till.locked) return { problem: 'Finish or check the payment in progress first.' };
+  if (till.maySell && till.locked) return { problem: t('Finish or check the payment in progress first.') };
   if (till.maySell) return { dialog };
-  if (till.blocked) return { problem: 'Selling stays paused until the shift is recovered.' };
+  if (till.blocked) return { problem: t('Selling stays paused until the shift is recovered.') };
   return {
     problem: till.hasSession
-      ? 'Another cashier has the session on this register. Choose another counter.'
-      : 'Open a session on this register first (My Shift).',
+      ? t('Another cashier has the session on this register. Choose another counter.')
+      : t('Open a session on this register first (My Shift).'),
   };
 }
 
 // ------------------------------------------------------------------ payment tiles
 
 export type TileKey = 'CASH' | 'CARD' | 'BANK' | 'SPLIT';
-export type TenderTile = { key: TileKey; label: string; methodId: string | null };
+/** `label` is an English key of the shop catalogs, shown through `t`. */
+export type TenderTile = { key: TileKey; label: ShopText; methodId: string | null };
 
-const TILE_LABELS: Record<Exclude<TileKey, 'SPLIT'>, string> = {
+const TILE_LABELS: Record<Exclude<TileKey, 'SPLIT'>, ShopText> = {
   CASH: 'Cash',
   CARD: 'Card',
   BANK: 'QR / Bank',
@@ -249,5 +254,8 @@ export function keyCategories(keys: Record<string, unknown>[]): string[] {
   return [...new Set(keys.map((k) => categoryName(k.category)))];
 }
 
+/** The group name of quick keys without a category (shown translated; real category names are shop data). */
+export const QUICK_KEYS = 'Quick keys';
+
 export const categoryName = (category: unknown) =>
-  typeof category === 'string' && category.trim() ? category.trim() : 'Quick keys';
+  typeof category === 'string' && category.trim() ? category.trim() : QUICK_KEYS;

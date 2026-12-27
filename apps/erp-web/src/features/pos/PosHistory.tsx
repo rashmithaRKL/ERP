@@ -24,12 +24,21 @@ import type { SessionFilter } from './shellNav';
 import { Money, opt, PosDialog, ReasonDialog, StatusBadge, str, Variance } from './shared';
 import { TransferBadge } from './BankTransferTender';
 import { SendReceipt } from './SendReceipt';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { Translate } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 type History = 'sessions' | 'sales' | 'returns';
 type ListResult = { items: Row[]; next: string; counts?: SessionCounts };
-type Column = [label: string, key: string, render?: (row: Rec) => ReactNode];
-const moneyColumn = (label: string, key: string): Column => [label, key, (row) => <Money value={row[key]} />];
-const FILTER_LABELS: Record<SessionFilter, string> = {
+/** The label is an English key of the shop catalogs; `render` gets the translator for module-level columns. */
+type Column = [label: ShopText, key: string, render?: (row: Rec, t: Translate) => ReactNode];
+type Fact = [label: ShopText, value: ReactNode];
+const moneyColumn = (label: ShopText, key: string): Column => [
+  label,
+  key,
+  (row) => <Money value={row[key]} />,
+];
+const FILTER_LABELS: Record<SessionFilter, ShopText> = {
   open: 'Open',
   review: 'Needs review',
   stale: 'Open from an earlier day',
@@ -48,11 +57,14 @@ const varianceColumn: Column = ['Over / short', 'variance', (row) => <Variance v
 const offlineColumn: Column = [
   'Offline',
   'offline_sales',
-  (row) => {
+  (row, t) => {
     const parts = [];
-    if (Number(row.offline_sales ?? 0) > 0) parts.push(`${text(row.offline_sales)} synced`);
-    if (Number(row.waiting_sync ?? 0) > 0) parts.push(`${text(row.waiting_sync)} waiting`);
-    if (Number(row.offline_review ?? 0) > 0) parts.push(`${text(row.offline_review)} to review`);
+    if (Number(row.offline_sales ?? 0) > 0)
+      parts.push(t('{count} synced', { count: text(row.offline_sales) }));
+    if (Number(row.waiting_sync ?? 0) > 0)
+      parts.push(t('{count} waiting', { count: text(row.waiting_sync) }));
+    if (Number(row.offline_review ?? 0) > 0)
+      parts.push(t('{count} to review', { count: text(row.offline_review) }));
     return parts.join(' · ') || '–';
   },
 ];
@@ -66,7 +78,8 @@ export function PosTable({
   columns: Column[];
   onOpen?: (id: string) => void;
 }) {
-  if (!rows.length) return <p className="pos-muted">No records found.</p>;
+  const { t } = useLocale();
+  if (!rows.length) return <p className="pos-muted">{t('No records found.')}</p>;
   return (
     <div className="table-wrap">
       <table className="table">
@@ -74,7 +87,7 @@ export function PosTable({
           <tr>
             {columns.map(([label, key]) => (
               <th key={key} scope="col">
-                {label}
+                {t(label)}
               </th>
             ))}
           </tr>
@@ -93,7 +106,7 @@ export function PosTable({
                       {text(row[key])}
                     </button>
                   ) : (
-                    (render?.(row) ?? text(row[key]))
+                    (render?.(row, t) ?? text(row[key]))
                   )}
                 </td>
               ))}
@@ -154,6 +167,7 @@ export function PosHistory({
   /** A record to open first (`?shift=` from the till's Recover shift link). */
   openId?: string;
 }) {
+  const { t } = useLocale();
   const [, updateUrl] = useUrlParams();
   const [filter, setFilter] = useState('');
   const [cursors, setCursors] = useState(['']);
@@ -209,10 +223,10 @@ export function PosHistory({
         <div className="pos-toolbar">
           <label className="search-input pos-receipt-search">
             <Search size={16} aria-hidden="true" />
-            <span className="sr-only">Search by receipt number</span>
+            <span className="sr-only">{t('Search by receipt number')}</span>
             <input
               type="search"
-              placeholder="Search by receipt number"
+              placeholder={t('Search by receipt number')}
               value={filter}
               onChange={(event) => {
                 setFilter(event.target.value);
@@ -223,12 +237,12 @@ export function PosHistory({
           <span className="pos-spacer" />
           {kind === 'sales' && (
             <a className="button secondary" href={'/api/pos/export/sales' + qs({ q: search })}>
-              Export receipts
+              {t('Export receipts')}
             </a>
           )}
         </div>
       )}
-      {result.isPending && <p role="status">Loading records…</p>}
+      {result.isPending && <p role="status">{t('Loading records…')}</p>}
       {result.isError && <p role="alert">{result.error.message}</p>}
       {result.data && <PosTable rows={result.data.items} columns={tableColumns} onOpen={setSelected} />}
       {(cursors.length > 1 || result.data?.next) && (
@@ -238,14 +252,14 @@ export function PosHistory({
             disabled={cursors.length === 1 || result.isPending}
             onClick={() => setCursors(cursors.slice(0, -1))}
           >
-            Previous page
+            {t('Previous page')}
           </button>
           <button
             className="button secondary"
             disabled={!result.data?.next}
             onClick={() => setCursors([...cursors, result.data!.next])}
           >
-            Next page
+            {t('Next page')}
           </button>
         </div>
       )}
@@ -278,6 +292,7 @@ function SessionFilters({
   fetching: boolean;
   refresh: () => void;
 }) {
+  const { t } = useLocale();
   const [, update] = useUrlParams();
   const registers = useRegisters();
   const options = registers.data?.items ?? [];
@@ -285,10 +300,10 @@ function SessionFilters({
     <>
       <Tabs
         compact
-        label="Shift status"
+        label={t('Shift status')}
         items={SESSION_FILTERS.map((key) => ({
           value: key,
-          label: FILTER_LABELS[key],
+          label: t(FILTER_LABELS[key]),
           count: key === 'all' || !counts ? undefined : counts[key],
         }))}
         value={filter}
@@ -296,15 +311,15 @@ function SessionFilters({
       />
       <div className="pos-toolbar">
         <label className="pos-register-filter">
-          Register
+          {t('Register')}
           <select
             value={registerId ?? ''}
             onChange={(event) => update({ shiftRegister: event.target.value })}
           >
-            <option value="">All registers</option>
+            <option value="">{t('All registers')}</option>
             {registerId && !options.some((option) => option.id === registerId) && (
               <option value={registerId}>
-                {registers.isPending ? 'Loading register…' : 'Unavailable register'}
+                {registers.isPending ? t('Loading register…') : t('Unavailable register')}
               </option>
             )}
             {options.map((option) => (
@@ -315,9 +330,9 @@ function SessionFilters({
           </select>
         </label>
         <span className="pos-spacer" />
-        {registers.isError && <span role="alert">Register filters could not be loaded.</span>}
+        {registers.isError && <span role="alert">{t('Register filters could not be loaded.')}</span>}
         <button type="button" className="button secondary small" disabled={fetching} onClick={refresh}>
-          Refresh shifts
+          {t('Refresh shifts')}
         </button>
       </div>
     </>
@@ -326,15 +341,16 @@ function SessionFilters({
 
 /** Receipts tab: sale receipts and return receipts (a CASHIER: their own). */
 export function PosReceipts() {
+  const { t } = useLocale();
   const [kind, setKind] = useState<'sales' | 'returns'>('sales');
   return (
     <>
       <Tabs
         compact
-        label="Receipt type"
+        label={t('Receipt type')}
         items={[
-          { value: 'sales', label: 'Sales' },
-          { value: 'returns', label: 'Returns and voids' },
+          { value: 'sales', label: t('Sales') },
+          { value: 'returns', label: t('Returns and voids') },
         ]}
         value={kind}
         onChange={(value) => setKind(value === 'returns' ? 'returns' : 'sales')}
@@ -355,6 +371,7 @@ function HistoryDetail({
   live: boolean;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const [, updateParams] = useUrlParams();
   const refresh = usePosRefresh();
@@ -371,7 +388,7 @@ function HistoryDetail({
   const sale = data && 'sale' in data ? data : undefined;
   const returned = data && 'return' in data ? data : undefined;
   const report = data && 'session' in data ? data : undefined;
-  const gate = report ? reportActions(report, can(...MANAGERS)) : null;
+  const gate = report ? reportActions(report, can(...MANAGERS), t) : null;
   if (action === 'recover' && report)
     return (
       <CloseSession
@@ -385,9 +402,11 @@ function HistoryDetail({
   if (action === 'review')
     return (
       <PosDialog
-        title="Review cash count"
-        subtitle="Approving this count closes the shift. Enter a new amount only if you recounted the drawer."
-        submit="Approve and close shift"
+        title={t('Review cash count')}
+        subtitle={t(
+          'Approving this count closes the shift. Enter a new amount only if you recounted the drawer.',
+        )}
+        submit={t('Approve and close shift')}
         onClose={() => setAction(null)}
         run={async (form, key) => {
           await request(path + '/review', { note: str(form, 'note'), recountedCash: opt(form, 'cash') }, key);
@@ -401,11 +420,11 @@ function HistoryDetail({
           ]}
         />
         <label>
-          Recounted cash (optional)
+          {t('Recounted cash (optional)')}
           <input name="cash" type="number" min="0" max="999999999999.99" step="0.01" />
         </label>
         <label>
-          Review note
+          {t('Review note')}
           <textarea name="note" required minLength={3} maxLength={400} rows={3} />
         </label>
       </PosDialog>
@@ -413,8 +432,8 @@ function HistoryDetail({
   if (action === 'reprint')
     return (
       <ReasonDialog
-        title="Reprint receipt"
-        submit="Print copy"
+        title={t('Reprint receipt')}
+        submit={t('Print copy')}
         optional
         onClose={() => setAction(null)}
         run={async (reason, key) => {
@@ -425,9 +444,9 @@ function HistoryDetail({
     );
   const number = text(sale?.sale.number ?? returned?.return.number ?? report?.session.number);
   return (
-    <Overlay wide title={number || 'POS record'} onClose={onClose}>
+    <Overlay wide title={number || t('POS record')} onClose={onClose}>
       <div className="pos-pane-body">
-        {detail.isPending && <p role="status">Loading record…</p>}
+        {detail.isPending && <p role="status">{t('Loading record…')}</p>}
         {detail.isError && <p role="alert">{detail.error.message}</p>}
         {report && <SessionReportView report={report} />}
         {gate?.notice && <p className="pos-muted">{gate.notice}</p>}
@@ -437,11 +456,11 @@ function HistoryDetail({
       </div>
       <div className="dialog-footer">
         <button className="button secondary" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
         {sale && can('SALES', 'CASHIER') && (
           <button className="button primary" onClick={() => setAction('reprint')}>
-            Reprint
+            {t('Reprint')}
           </button>
         )}
         {sale?.sale.status === 'COMPLETED' && can('SALES', 'CASHIER') && (
@@ -452,22 +471,22 @@ function HistoryDetail({
               updateParams({ tab: null, panel: 'return', receipt: text(sale.sale.number) });
             }}
           >
-            Request correction
+            {t('Request correction')}
           </button>
         )}
         {returned && (
           <button className="button secondary" onClick={() => printHtml(returnReceiptHtml(returned, true))}>
-            Print return copy
+            {t('Print return copy')}
           </button>
         )}
         {gate?.recover && (
           <button className="button primary" onClick={() => setAction('recover')}>
-            Recover shift
+            {t('Recover shift')}
           </button>
         )}
         {gate?.review && (
           <button className="button primary" onClick={() => setAction('review')}>
-            Review count
+            {t('Review count')}
           </button>
         )}
       </div>
@@ -475,12 +494,13 @@ function HistoryDetail({
   );
 }
 
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
+function Facts({ rows }: { rows: Fact[] }) {
+  const { t } = useLocale();
   return (
     <dl className="pos-facts">
       {rows.map(([label, value]) => (
         <div key={label}>
-          <dt>{label}</dt>
+          <dt>{t(label)}</dt>
           <dd>{value}</dd>
         </div>
       ))}
@@ -489,6 +509,7 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 function SaleDetail({ receipt }: { receipt: Receipt }) {
+  const { t } = useLocale();
   const s = withSnapshotRegister(receipt.sale, receipt.snapshot);
   return (
     <>
@@ -501,8 +522,8 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
           ['Session', text(s.session_number)],
           ['Cashier', text(s.cashier)],
           ['Customer', text(s.customer_name)],
-          ...(s.invoice_number ? [['Invoice', text(s.invoice_number)] as [string, ReactNode]] : []),
-          ...(s.status === 'VOIDED' ? [['Voided by', text(s.voided_by_name)] as [string, ReactNode]] : []),
+          ...(s.invoice_number ? [['Invoice', text(s.invoice_number)] as Fact] : []),
+          ...(s.status === 'VOIDED' ? [['Voided by', text(s.voided_by_name)] as Fact] : []),
         ]}
       />
       <PosTable
@@ -516,7 +537,7 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
           ...('cost_amount' in (receipt.lines[0] ?? {}) ? [moneyColumn('Cost', 'cost_amount')] : []),
         ]}
       />
-      <h4>Payments</h4>
+      <h4>{t('Payments')}</h4>
       <PosTable
         rows={receipt.tenders}
         columns={[
@@ -524,7 +545,7 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
           moneyColumn('Amount', 'amount'),
           moneyColumn('Tendered', 'tendered'),
           ['Reference', 'reference'],
-          ...(receipt.tenders.some((t) => t.verification_status)
+          ...(receipt.tenders.some((tender) => tender.verification_status)
             ? [
                 [
                   'Verification',
@@ -537,27 +558,27 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
         ]}
       />
       <div className="pos-totals">
-        <span>Tax</span>
+        <span>{t('Tax')}</span>
         <b>
           <Money value={s.tax_amount} />
         </b>
-        <span>Change given</span>
+        <span>{t('Change given')}</span>
         <b>
           <Money value={s.change_amount} dash={false} />
         </b>
-        <span className="pos-grand">Total</span>
+        <span className="pos-grand">{t('Total')}</span>
         <b className="pos-grand">
           <Money value={s.total_amount} />
         </b>
       </div>
       {receipt.returns.length > 0 && (
         <>
-          <h4>Returns against this receipt</h4>
+          <h4>{t('Returns against this receipt')}</h4>
           <PosTable
             rows={receipt.returns}
             columns={[
               ['Return', 'number'],
-              ['Kind', 'kind', (row) => (row.kind === 'POST_VOID' ? 'Void' : 'Return')],
+              ['Kind', 'kind', (row) => (row.kind === 'POST_VOID' ? t('Void') : t('Return'))],
               moneyColumn('Total', 'total_amount'),
             ]}
           />
@@ -568,17 +589,18 @@ function SaleDetail({ receipt }: { receipt: Receipt }) {
 }
 
 function ReturnDetail({ receipt }: { receipt: ReturnReceipt }) {
+  const { t } = useLocale();
   const r = withSnapshotRegister(receipt.return, receipt.snapshot);
   return (
     <>
       <SnapshotNote snapshot={receipt.snapshot} party="Customer" />
       <Facts
         rows={[
-          ['Kind', r.kind === 'POST_VOID' ? 'Void of a receipt' : 'Return'],
+          ['Kind', r.kind === 'POST_VOID' ? t('Void of a receipt') : t('Return')],
           ['Business date', text(r.business_date)],
           ['Register', text(r.register_name)],
-          ['Original receipt', text(r.sale_number) || 'No receipt'],
-          ['Customer', text(r.customer_name) || 'Walk-in customer'],
+          ['Original receipt', text(r.sale_number) || t('No receipt')],
+          ['Customer', text(r.customer_name) || t('Walk-in customer')],
           ['Recorded by', text(r.created_by_name)],
           ['Reason', text(r.reason)],
         ]}
@@ -588,11 +610,15 @@ function ReturnDetail({ receipt }: { receipt: ReturnReceipt }) {
         columns={[
           ['Item', 'description'],
           ['Quantity', 'quantity', (row) => `${text(row.quantity)} ${text(row.unit)}`],
-          ['Stock', 'restock', (row) => RESTOCK[text(row.restock)] ?? text(row.restock)],
+          [
+            'Stock',
+            'restock',
+            (row) => (RESTOCK[text(row.restock)] ? t(RESTOCK[text(row.restock)]) : text(row.restock)),
+          ],
           moneyColumn('Total', 'gross_amount'),
         ]}
       />
-      <h4>Refunds</h4>
+      <h4>{t('Refunds')}</h4>
       <PosTable
         rows={receipt.refunds}
         columns={[
@@ -603,7 +629,7 @@ function ReturnDetail({ receipt }: { receipt: ReturnReceipt }) {
         ]}
       />
       <div className="pos-totals">
-        <span className="pos-grand">Total refunded</span>
+        <span className="pos-grand">{t('Total refunded')}</span>
         <b className="pos-grand">
           <Money value={r.total_amount} />
         </b>
@@ -612,7 +638,7 @@ function ReturnDetail({ receipt }: { receipt: ReturnReceipt }) {
   );
 }
 
-const RESTOCK: Record<string, string> = {
+const RESTOCK: Record<string, ShopText> = {
   ORIGINAL_LOT: 'Back to the original lot',
   QUARANTINE: 'Quarantine',
   NONE: 'Not stocked',
@@ -620,11 +646,12 @@ const RESTOCK: Record<string, string> = {
 
 /** The X report of an open session or the Z report of a counted one (blind for the cashier while open). */
 export function SessionReportView({ report }: { report: SessionReport }) {
+  const { t } = useLocale();
   const s = report.session;
   return (
     <>
       <h3>
-        {report.kind === 'X' ? 'X report (session still open)' : 'Z report'} · {text(s.business_date)}
+        {report.kind === 'X' ? t('X report (session still open)') : t('Z report')} · {text(s.business_date)}
       </h3>
       <Facts
         rows={[
@@ -634,7 +661,7 @@ export function SessionReportView({ report }: { report: SessionReport }) {
           [
             'Expected cash',
             report.blind ? (
-              'Shown after the blind count'
+              t('Shown after the blind count')
             ) : (
               <Money key="expected" value={report.expected_cash ?? s.expected_cash} />
             ),
@@ -643,26 +670,20 @@ export function SessionReportView({ report }: { report: SessionReport }) {
             ? ([
                 ['Counted cash', <Money key="counted" value={s.counted_cash} />],
                 ['Over / short', <Variance key="variance" value={s.variance} />],
-              ] as [string, ReactNode][])
+              ] as Fact[])
             : []),
-          ...(s.review_note ? [['Review note', text(s.review_note)] as [string, ReactNode]] : []),
-          ...(s.recovery_reason ? [['Recovery reason', text(s.recovery_reason)] as [string, ReactNode]] : []),
-          ...(s.close_note && !s.recovery_reason
-            ? [['Count note', text(s.close_note)] as [string, ReactNode]]
-            : []),
-          ...(s.close_posting_date
-            ? [['Closing accounting date', text(s.close_posting_date)] as [string, ReactNode]]
-            : []),
+          ...(s.review_note ? [['Review note', text(s.review_note)] as Fact] : []),
+          ...(s.recovery_reason ? [['Recovery reason', text(s.recovery_reason)] as Fact] : []),
+          ...(s.close_note && !s.recovery_reason ? [['Count note', text(s.close_note)] as Fact] : []),
+          ...(s.close_posting_date ? [['Closing accounting date', text(s.close_posting_date)] as Fact] : []),
           ...(s.handover_from_number
-            ? [['Previous cashier shift', text(s.handover_from_number)] as [string, ReactNode]]
+            ? [['Previous cashier shift', text(s.handover_from_number)] as Fact]
             : []),
-          ...(s.counted_by_name
-            ? [['Count submitted by', text(s.counted_by_name)] as [string, ReactNode]]
-            : []),
-          ...(s.reviewed_by_name ? [['Reviewed by', text(s.reviewed_by_name)] as [string, ReactNode]] : []),
+          ...(s.counted_by_name ? [['Count submitted by', text(s.counted_by_name)] as Fact] : []),
+          ...(s.reviewed_by_name ? [['Reviewed by', text(s.reviewed_by_name)] as Fact] : []),
         ]}
       />
-      <h4>Activity</h4>
+      <h4>{t('Activity')}</h4>
       <Facts
         rows={[
           ['Receipts', text(report.sales.completed)],
@@ -682,26 +703,27 @@ export function SessionReportView({ report }: { report: SessionReport }) {
                   'Offline sales',
                   `${text(report.offline.sales)} · ${moneyText(report.offline.amount)}` +
                     (Number(report.offline.settled_after_count ?? 0) > 0
-                      ? ` (${text(report.offline.settled_after_count)} after the count)`
+                      ? ` (${t('{count} after the count', { count: text(report.offline.settled_after_count) })})`
                       : ''),
                 ],
                 [
                   'Offline, not yet posted',
-                  `${text(report.offline.waiting)} waiting on the till · ${text(report.offline.held)} held · ${text(report.offline.to_review)} to review`,
+                  t('{waiting} waiting on the till · {held} held · {review} to review', {
+                    waiting: text(report.offline.waiting),
+                    held: text(report.offline.held),
+                    review: text(report.offline.to_review),
+                  }),
                 ],
-              ] as [string, ReactNode][])
+              ] as Fact[])
             : []),
           ...('cost_amount' in report.sales
-            ? ([['Cost of sales', <Money key="cost" value={report.sales.cost_amount} />]] as [
-                string,
-                ReactNode,
-              ][])
+            ? ([['Cost of sales', <Money key="cost" value={report.sales.cost_amount} />]] as Fact[])
             : []),
         ]}
       />
       {report.methods && report.methods.length > 0 && (
         <>
-          <h4>Payment methods</h4>
+          <h4>{t('Payment methods')}</h4>
           <PosTable
             rows={report.methods}
             columns={[
@@ -718,7 +740,7 @@ export function SessionReportView({ report }: { report: SessionReport }) {
       )}
       {report.tax && report.tax.length > 0 && (
         <>
-          <h4>Tax</h4>
+          <h4>{t('Tax')}</h4>
           <PosTable
             rows={report.tax}
             columns={[
@@ -731,11 +753,18 @@ export function SessionReportView({ report }: { report: SessionReport }) {
       )}
       {report.overrides && report.overrides.length > 0 && (
         <>
-          <h4>Manager approvals</h4>
+          <h4>{t('Manager approvals')}</h4>
           <PosTable
             rows={report.overrides}
             columns={[
-              ['Approval', 'action', (row) => OVERRIDE_LABELS[text(row.action)] ?? text(row.action)],
+              [
+                'Approval',
+                'action',
+                (row, tr) =>
+                  OVERRIDE_LABELS[text(row.action)]
+                    ? tr(OVERRIDE_LABELS[text(row.action)])
+                    : text(row.action),
+              ],
               ['Used', 'used'],
             ]}
           />
@@ -748,6 +777,7 @@ export function SessionReportView({ report }: { report: SessionReport }) {
 const moneyText = (value: unknown) => (value === null || value === undefined ? '—' : posMoney(value));
 
 export function PosReports() {
+  const { t } = useLocale();
   const [range, setRange] = useState({ from: '', to: '' });
   const result = useQuery({
     queryKey: [POS, 'reports', range],
@@ -759,7 +789,7 @@ export function PosReports() {
     <section className="pos-pane-body">
       <div className="pos-toolbar">
         <label>
-          From{' '}
+          {t('From')}{' '}
           <input
             type="date"
             value={range.from}
@@ -767,7 +797,7 @@ export function PosReports() {
           />
         </label>
         <label>
-          To{' '}
+          {t('To')}{' '}
           <input
             type="date"
             value={range.to}
@@ -776,18 +806,21 @@ export function PosReports() {
         </label>
         {result.data && (
           <a className="button secondary" href={'/api/pos/export/report' + qs(range)}>
-            Export daily report
+            {t('Export daily report')}
           </a>
         )}
       </div>
-      {result.isPending && <p role="status">Loading sales report…</p>}
+      {result.isPending && <p role="status">{t('Loading sales report…')}</p>}
       {result.isError && <p role="alert">{result.error.message}</p>}
       {result.data && (
         <>
           <p className="pos-muted">
-            {result.data.from} to {result.data.to} (the last seven days unless you choose dates).
+            {t('{from} to {to} (the last seven days unless you choose dates).', {
+              from: result.data.from,
+              to: result.data.to,
+            })}
           </p>
-          <h3>Sales by day and register</h3>
+          <h3>{t('Sales by day and register')}</h3>
           <PosTable
             rows={result.data.days}
             columns={[
@@ -802,7 +835,7 @@ export function PosReports() {
               ...(cost ? [moneyColumn('Cost', 'cost_amount'), moneyColumn('Margin', 'margin_amount')] : []),
             ]}
           />
-          <h3>Payments</h3>
+          <h3>{t('Payments')}</h3>
           <PosTable
             rows={result.data.methods}
             columns={[
@@ -812,7 +845,7 @@ export function PosReports() {
               moneyColumn('Net', 'net'),
             ]}
           />
-          <h3>Cashiers</h3>
+          <h3>{t('Cashiers')}</h3>
           <PosTable
             rows={result.data.cashiers}
             columns={[
@@ -822,7 +855,7 @@ export function PosReports() {
               moneyColumn('Sales', 'total_amount'),
             ]}
           />
-          <h3>Sessions and over / short</h3>
+          <h3>{t('Sessions and over / short')}</h3>
           <PosTable
             rows={result.data.sessions}
             columns={[
@@ -836,17 +869,25 @@ export function PosReports() {
               ['Over / short', 'variance', (row) => <Variance value={row.variance} />],
             ]}
           />
-          <h3>Manager approvals and voids</h3>
+          <h3>{t('Manager approvals and voids')}</h3>
           <PosTable
             rows={result.data.overrides}
             columns={[
-              ['Approval', 'action', (row) => OVERRIDE_LABELS[text(row.action)] ?? text(row.action)],
+              [
+                'Approval',
+                'action',
+                (row, tr) =>
+                  OVERRIDE_LABELS[text(row.action)]
+                    ? tr(OVERRIDE_LABELS[text(row.action)])
+                    : text(row.action),
+              ],
               ['Used', 'used'],
               moneyColumn('Amount', 'amount'),
             ]}
           />
           <p>
-            Line and cart voids: {text(result.data.voids.events)} · {moneyText(result.data.voids.amount)}
+            {t('Line and cart voids')}: {text(result.data.voids.events)} ·{' '}
+            {moneyText(result.data.voids.amount)}
           </p>
         </>
       )}

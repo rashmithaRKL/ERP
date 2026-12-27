@@ -5,6 +5,8 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { num } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
 
 /** Query-key prefix of every wholesale read (V132). */
 export const WHOLESALE = 'wholesale';
@@ -176,15 +178,14 @@ export function weekdaysText(days: number[]) {
 }
 
 /** The credit line of a customer: exposure against the limit, or "No limit"; `over` when over it or on hold. */
-export function creditText(c: Credit | undefined) {
+export function creditText(c: Credit | undefined, t: Translate = englishText) {
   if (!c) return { text: '', over: false };
   const over = c.over_limit || c.on_hold;
-  if (c.limit === undefined) return { text: over ? 'Over the credit limit' : 'Within credit', over };
-  if (!num(c.limit)) return { text: 'No credit limit', over: c.on_hold };
-  return {
-    text: `Rs. ${num(c.exposure).toLocaleString('en-LK', { maximumFractionDigits: 0 })} of Rs. ${num(c.limit).toLocaleString('en-LK', { maximumFractionDigits: 0 })}`,
-    over,
-  };
+  if (c.limit === undefined) return { text: over ? t('Over the credit limit') : t('Within credit'), over };
+  if (!num(c.limit)) return { text: t('No credit limit'), over: c.on_hold };
+  const rupees = (value: unknown) =>
+    `Rs. ${num(value).toLocaleString('en-LK', { maximumFractionDigits: 0 })}`;
+  return { text: t('{used} of {limit}', { used: rupees(c.exposure), limit: rupees(c.limit) }), over };
 }
 
 export const qs = (params: Record<string, string | null | undefined>) => {

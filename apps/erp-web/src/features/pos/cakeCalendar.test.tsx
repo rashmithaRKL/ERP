@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { WorkspaceProvider } from '../../app/workspace';
 import type { Workspace } from '../../app/workspace';
 import { today } from '../../lib/format';
@@ -15,6 +15,7 @@ import { PosCakeCalendar } from './PosCakeCalendar';
 import { BookPickup, PickupOrders } from './PickupOrders';
 import { emptyCart } from './cart';
 import type { Quote } from './api';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
 const REGISTER = 'r1';
 const makers = [
@@ -76,6 +77,47 @@ function seedCalendar(items: CakePickup[]) {
     client.setQueryData([POS, 'cake-production', week.from, week.to, '', '', '', ''], { items, next: '' });
   };
 }
+
+const reservation = {
+  id: 'r1',
+  number: 'PKU-000004',
+  kind: 'RESERVATION',
+  status: 'OPEN',
+  order_status: 'OPEN',
+  fulfilment_status: 'PARTIALLY_COLLECTED',
+  version: 3,
+  customer: 'Nadeesha Silva',
+  pickup_at: today() + 'T16:00',
+  quoted_total: 2100,
+  advance_amount: 500,
+  advance_remaining: 0,
+  paid_total: 700,
+  collected_total: 700,
+  balance_due: 1400,
+  payment_status: 'DEPOSIT_PAID',
+  cake: null,
+  lines: [
+    {
+      line_id: 1,
+      kind: 'ITEM',
+      name: 'Foil number balloon',
+      unit: 'pcs',
+      booked_quantity: 6,
+      collected_quantity: 2,
+      released_quantity: 0,
+      remaining_quantity: 4,
+    },
+    {
+      line_id: 2,
+      kind: 'CHARGE',
+      name: 'Gift wrap',
+      booked_quantity: 1,
+      collected_quantity: 0,
+      released_quantity: 0,
+      remaining_quantity: 1,
+    },
+  ],
+};
 
 describe('order status badges (V115)', () => {
   it('shows order, fulfilment and payment status with accessible names', () => {
@@ -240,47 +282,6 @@ describe('pickup screen at the till (V115)', () => {
 });
 
 describe('partial collection and calendar summaries (V115 contract)', () => {
-  const reservation = {
-    id: 'r1',
-    number: 'PKU-000004',
-    kind: 'RESERVATION',
-    status: 'OPEN',
-    order_status: 'OPEN',
-    fulfilment_status: 'PARTIALLY_COLLECTED',
-    version: 3,
-    customer: 'Nadeesha Silva',
-    pickup_at: today() + 'T16:00',
-    quoted_total: 2100,
-    advance_amount: 500,
-    advance_remaining: 0,
-    paid_total: 700,
-    collected_total: 700,
-    balance_due: 1400,
-    payment_status: 'DEPOSIT_PAID',
-    cake: null,
-    lines: [
-      {
-        line_id: 1,
-        kind: 'ITEM',
-        name: 'Foil number balloon',
-        unit: 'pcs',
-        booked_quantity: 6,
-        collected_quantity: 2,
-        released_quantity: 0,
-        remaining_quantity: 4,
-      },
-      {
-        line_id: 2,
-        kind: 'CHARGE',
-        name: 'Gift wrap',
-        booked_quantity: 1,
-        collected_quantity: 0,
-        released_quantity: 0,
-        remaining_quantity: 1,
-      },
-    ],
-  };
-
   it('offers Collect part on an open reservation, with its partly collected status and server balance', () => {
     const html = render(
       <PickupOrders
@@ -345,4 +346,105 @@ describe('partial collection and calendar summaries (V115 contract)', () => {
     expect(html).toContain('1 cake to make · 1 cake pickup');
     expect(html).toMatch(/Balance due.*3,500\.00/);
   });
+});
+
+describe('cake orders and pickups in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const week = calendarRange('week', today());
+  const calendar = (client: QueryClient) => {
+    seedCalendar([cake(), cake({ id: 'p2', fulfilment_status: 'READY' })])(client);
+    client.setQueryData([POS, 'pickup-calendar', week.days[0], week.days[6], ''], {
+      days: week.days.map((date) => ({
+        date,
+        cakes: 2,
+        reservations: 1,
+        production: 2,
+        awaiting_production: 1,
+        in_production: 0,
+        ready: 1,
+        collected: 0,
+        expiring: 0,
+        balance_due: date === today() ? 3500 : 0,
+      })),
+    });
+  };
+  const pickups = (kind: 'CAKE' | 'RESERVATION', items: unknown[]) => (node: ReactNode) =>
+    render(node, 'CASHIER', (client) =>
+      client.setQueryData([POS, 'pickups', REGISTER, true, '', kind], { items }),
+    );
+  const list = (kind: 'CAKE' | 'RESERVATION') => (
+    <PickupOrders
+      registerId={REGISTER}
+      sessionId="s1"
+      canCollect
+      online
+      kind={kind}
+      embedded
+      onCollect={async () => {}}
+      onClose={() => {}}
+    />
+  );
+  const data = [cake(), reservation, makers, 'Front till'];
+
+  it.each(SHOP_LOCALES)(
+    '%s: the cake calendar, the order form, pickups and collection have no English left',
+    async (locale) => {
+      await expectTranslated(locale, <PosCakeCalendar />, (node) => render(node, 'SALES', calendar), data);
+      await expectTranslated(
+        locale,
+        <ProductionDialog pickup={cake()} makers={makers} onClose={() => {}} />,
+        (node) => render(node),
+        data,
+      );
+      await expectTranslated(
+        locale,
+        <BookPickup
+          cart={{ ...emptyCart(), customerName: 'Nadeesha Silva' }}
+          quote={quote}
+          sessionId="s1"
+          online
+          initialKind="CAKE"
+          onBooked={() => {}}
+          onClose={() => {}}
+        />,
+        (node) => render(node, 'CASHIER'),
+        data,
+      );
+      await expectTranslated(
+        locale,
+        list('CAKE'),
+        pickups('CAKE', [cake(), cake({ id: 'p2', fulfilment_status: 'READY' })]),
+        data,
+      );
+      await expectTranslated(locale, list('RESERVATION'), pickups('RESERVATION', [reservation]), data);
+      await expectTranslated(
+        locale,
+        <PartialCollection
+          pickupId="r1"
+          registerId={REGISTER}
+          payments
+          onCollect={async () => {}}
+          onClose={() => {}}
+        />,
+        (node) =>
+          render(node, 'CASHIER', (client) =>
+            client.setQueryData([POS, 'pickup-detail', REGISTER, 'r1'], reservation),
+          ),
+        data,
+      );
+      await expectTranslated(
+        locale,
+        <CakeOrderDetail
+          pickup={cake({ fulfilment_status: 'IN_PRODUCTION' })}
+          makers={makers}
+          payments
+          production
+          onClose={() => {}}
+        />,
+        (node) => render(node),
+        data,
+      );
+    },
+  );
 });

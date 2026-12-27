@@ -41,6 +41,7 @@ import { request } from '../lib/api';
 import type { Row } from '../lib/api';
 import { fmt, num, text, today } from '../lib/format';
 import { stagger } from '../motion/motion';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 const money = (value: number) => `Rs. ${fmt(value, 2)}`;
 
@@ -51,6 +52,7 @@ const money = (value: number) => `Rs. ${fmt(value, 2)}`;
  */
 export function BusinessOverview() {
   const navigate = useNavigate();
+  const { t } = useLocale();
   const { user, can } = useWorkspace();
   const data = useStateData();
   const day = today();
@@ -78,7 +80,7 @@ export function BusinessOverview() {
         signal,
       }),
   });
-  const branchNote = branchLine(data.branches);
+  const branchNote = branchLine(data.branches, t);
   const shifts = useQuery({
     queryKey: [POS, 'overview', 'shifts'],
     enabled: pos && can(...READERS),
@@ -122,8 +124,8 @@ export function BusinessOverview() {
   const links = businessLinks(user);
   const attention = useAttention();
   // V125: tomorrow's bake and the margin alerts, in place of the attention group of the same alerts.
-  const bakery = bakeryLines(data.bakery, user);
-  const expiry = expiryCard(data.waste, user);
+  const bakery = bakeryLines(data.bakery, user, t);
+  const expiry = expiryCard(data.waste, user, t);
   const groups = attention.groups.filter(
     (g) => !(g.key === 'margins-below-target' && bakery.some((b) => b.key === 'margins')),
   );
@@ -134,9 +136,9 @@ export function BusinessOverview() {
       {branches.length > 1 && (
         <div className="overview-branch-filter">
           <label className="field">
-            <span>Branch</span>
+            <span>{t('Branch')}</span>
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="">All branches</option>
+              <option value="">{t('All branches')}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -149,47 +151,54 @@ export function BusinessOverview() {
       <motion.div className="stats-grid" variants={stagger} initial="hidden" animate="visible">
         {report.data && shows('SALES_TODAY') && (
           <Stat
-            label="Sales today"
+            label={t('Sales today')}
             value={money(sales.net)}
             icon={ReceiptText}
-            note={`${fmt(sales.receipts)} ${sales.receipts === 1 ? 'receipt' : 'receipts'} at the till`}
+            note={
+              sales.receipts === 1
+                ? t('1 receipt at the till')
+                : t('{count} receipts at the till', { count: fmt(sales.receipts) })
+            }
             foot="LKR"
             tone={sales.net > 0 ? 'green' : 'neutral'}
           />
         )}
         {shifts.data && shows('OPEN_SHIFTS') && (
           <Stat
-            label="Open shifts"
+            label={t('Open shifts')}
             value={fmt(num(shifts.data.counts?.open ?? open.length))}
             icon={Store}
             note={
               open.length
                 ? open.map((s) => `${text(s.register_name)} · ${text(s.cashier)}`).join(', ')
-                : 'No till is open'
+                : t('No till is open')
             }
           />
         )}
         {cakes.data && shows('CAKE_ORDERS') && (
           <Stat
-            label="Cake orders due"
-            value={`${fmt(due.today)} today`}
+            label={t('Cake orders due')}
+            value={t('{count} today', { count: fmt(due.today) })}
             icon={Cake}
-            note={`${fmt(due.tomorrow)} tomorrow · ${fmt(due.ready)} ready`}
+            note={t('{tomorrow} tomorrow · {ready} ready', {
+              tomorrow: fmt(due.tomorrow),
+              ready: fmt(due.ready),
+            })}
             tone={due.today + due.tomorrow > 0 ? 'amber' : 'neutral'}
           />
         )}
         {transfers.data && shows('BANK_TRANSFERS') && (
           <Stat
-            label="Bank transfers to verify"
+            label={t('Bank transfers to verify')}
             value={transfers.data.next ? `${fmt(pending)}+` : fmt(pending)}
             icon={Landmark}
-            note={pending ? 'Waiting for a bank credit' : 'All transfers verified'}
+            note={pending ? t('Waiting for a bank credit') : t('All transfers verified')}
             tone={pending ? 'amber' : 'green'}
           />
         )}
         {expiry && shows('EXPIRING') && (
           <Stat
-            label="Expiring this week"
+            label={t('Expiring this week')}
             value={expiry.value}
             icon={Hourglass}
             note={expiry.note}
@@ -199,19 +208,19 @@ export function BusinessOverview() {
         )}
         {shows('LOW_STOCK') && (
           <Stat
-            label="Low stock"
+            label={t('Low stock')}
             value={fmt(low.length)}
             icon={PackageSearch}
-            note={low.length ? 'At or below safety stock' : 'Everything above safety stock'}
+            note={low.length ? t('At or below safety stock') : t('Everything above safety stock')}
             tone={low.length ? 'amber' : 'green'}
           />
         )}
         {data.financial && shows('REVENUE') && (
           <Stat
-            label="Sales revenue"
+            label={t('Sales revenue')}
             value={`Rs. ${fmt(num(data.financial.revenue) / 1000000, 2)}M`}
             icon={CircleDollarSign}
-            note="Posted to the ledger"
+            note={t('Posted to the ledger')}
             foot="LKR"
             tone="green"
           />
@@ -220,12 +229,12 @@ export function BusinessOverview() {
       </motion.div>
       <div className="dashboard-bottom">
         <Panel
-          title="Low stock"
-          subtitle="Products at or below their safety stock"
+          title={t('Low stock')}
+          subtitle={t('Products at or below their safety stock')}
           action={
             links.some((link) => link.path === '/inventory') && (
               <button className="text-button" onClick={() => navigate('/inventory')}>
-                Open inventory
+                {t('Open inventory')}
                 <ArrowRight size={13} />
               </button>
             )
@@ -235,10 +244,10 @@ export function BusinessOverview() {
           <Table
             rows={low}
             columns={[
-              { label: 'Product', render: (r) => text(r.name) },
-              { label: 'SKU', render: (r) => text(r.sku) },
-              { label: 'Available', render: (r) => `${fmt(r.available, 3)} ${text(r.uom)}` },
-              { label: 'Safety stock', render: (r) => fmt(r.reorder_level, 3) },
+              { label: t('Product'), render: (r) => text(r.name) },
+              { label: t('SKU'), render: (r) => text(r.sku) },
+              { label: t('Available'), render: (r) => `${fmt(r.available, 3)} ${text(r.uom)}` },
+              { label: t('Safety stock'), render: (r) => fmt(r.reorder_level, 3) },
             ]}
             compact
             pageSize={5}
@@ -246,33 +255,33 @@ export function BusinessOverview() {
         </Panel>
         {byBranch.data && (
           <Panel
-            title="Today by branch"
-            subtitle="Till and wholesale sales, waste and transfer losses"
+            title={t('Today by branch')}
+            subtitle={t('Till and wholesale sales, waste and transfer losses')}
             className="orders-panel"
           >
             <Table
               rows={byBranch.data.branches.map((b) => ({ ...b, id: b.branch_id }) as unknown as Row)}
               columns={[
-                { label: 'Branch', render: (r) => text(r.name) },
-                { label: 'Net sales', render: (r) => money(num(r.net_sales)) },
+                { label: t('Branch'), render: (r) => text(r.name) },
+                { label: t('Net sales'), render: (r) => money(num(r.net_sales)) },
                 ...(byBranch.data.branches.some((b) => b.branch_margin !== undefined)
-                  ? [{ label: 'Margin', render: (r: Row) => money(num(r.branch_margin)) }]
+                  ? [{ label: t('Margin'), render: (r: Row) => money(num(r.branch_margin)) }]
                   : []),
-                { label: 'Waste', render: (r) => money(num(r.waste_value)) },
+                { label: t('Waste'), render: (r) => money(num(r.waste_value)) },
               ]}
               compact
               pageSize={5}
             />
           </Panel>
         )}
-        <Panel title="Quick links" className="attention-panel">
+        <Panel title={t('Quick links')} className="attention-panel">
           <div className="attention-list">
             {links.map((link) => (
               <button key={link.path} className="attention-item" onClick={() => navigate(link.path)}>
                 <div>
-                  <strong>{link.label}</strong>
+                  <strong>{t(link.label)}</strong>
                   <span>
-                    Open
+                    {t('Open')}
                     <ArrowRight size={11} />
                   </span>
                 </div>
@@ -287,7 +296,7 @@ export function BusinessOverview() {
                   <strong>{branchNote.title}</strong>
                   <p>{branchNote.body}</p>
                   <span>
-                    Open branches
+                    {t('Open branches')}
                     <ArrowRight size={11} />
                   </span>
                 </div>
@@ -326,7 +335,7 @@ export function BusinessOverview() {
             {attention.caughtUp && (
               <div className="attention-empty">
                 <CheckCheck size={16} />
-                <span>You’re all caught up. Nothing needs attention right now.</span>
+                <span>{t('You’re all caught up. Nothing needs attention right now.')}</span>
               </div>
             )}
           </div>

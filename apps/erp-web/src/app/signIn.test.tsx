@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToReadableStream } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { session } from '../lib/api';
 import type { AuthConfig } from './DemoAccounts';
 import { Login } from './Login';
+import { platformBrand } from '../features/branding/brand';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../features/i18n/shopTesting';
 
 const sample: AuthConfig = {
   demo: true,
@@ -137,4 +140,36 @@ describe('sign-in page', () => {
     await expect(session(() => undefined)).resolves.toEqual({ id: 'demo-admin' });
     expect(calls).toContain('/api/auth/demo');
   });
+});
+
+describe('sign-in page in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const render = (config: AuthConfig) => async (node: ReactNode) => {
+    const client = new QueryClient();
+    client.setQueryData(['auth-config'], config);
+    const stream = await renderToReadableStream(
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>,
+    );
+    await stream.allReady;
+    return new Response(stream).text();
+  };
+
+  it.each(SHOP_LOCALES)(
+    '%s: the form, the language choice and the sample sign-ins have no English left',
+    async (locale) => {
+      const html = await expectTranslated(locale, <Login onSuccess={() => undefined} />, render(sample), [
+        sample,
+        platformBrand,
+      ]);
+      expect(html).toContain('සිංහල');
+      expect(html).toContain('தமிழ்');
+      await expectTranslated(
+        locale,
+        <Login onSuccess={() => undefined} />,
+        render({ demo: false, publicDemo: false }),
+        platformBrand,
+      );
+    },
+  );
 });

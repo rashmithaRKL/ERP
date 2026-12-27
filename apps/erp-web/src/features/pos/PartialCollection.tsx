@@ -10,6 +10,7 @@ import { POS, qs } from './api';
 import { PaymentFacts } from './CakeOrderParts';
 import { pickupSelection } from './cakeOrders';
 import type { PickupLine, PickupSelection } from './cakeOrders';
+import { useLocale } from '../i18n/LocaleProvider';
 
 type Detail = Row & { lines?: PickupLine[]; collections?: Row[] };
 
@@ -23,16 +24,17 @@ export function PickupLinesTable({
   typed: Record<number, string>;
   onType: (lineId: number, value: string) => void;
 }) {
+  const { t } = useLocale();
   return (
-    <div className="pos-cake-lines" role="group" aria-label="Quantities to collect now">
+    <div className="pos-cake-lines" role="group" aria-label={t('Quantities to collect now')}>
       <table className="pos-cake-table">
         <thead>
           <tr>
-            <th scope="col">Item</th>
-            <th scope="col">Booked</th>
-            <th scope="col">Collected</th>
-            <th scope="col">Remaining</th>
-            <th scope="col">Take now</th>
+            <th scope="col">{t('Item')}</th>
+            <th scope="col">{t('Booked')}</th>
+            <th scope="col">{t('Collected')}</th>
+            <th scope="col">{t('Remaining')}</th>
+            <th scope="col">{t('Take now')}</th>
           </tr>
         </thead>
         <tbody>
@@ -42,7 +44,7 @@ export function PickupLinesTable({
               <tr key={line.line_id}>
                 <th scope="row">
                   {line.name}
-                  {line.kind === 'CHARGE' && <small> · with the last items</small>}
+                  {line.kind === 'CHARGE' && <small> {t('· with the last items')}</small>}
                 </th>
                 <td>{line.booked_quantity}</td>
                 <td>{line.collected_quantity}</td>
@@ -57,7 +59,7 @@ export function PickupLinesTable({
                       min="0"
                       max={line.remaining_quantity}
                       step="any"
-                      aria-label={`Take now: ${line.name}`}
+                      aria-label={t('Take now: {item}', { item: line.name })}
                       value={typed[line.line_id] ?? ''}
                       onChange={(event) => onType(line.line_id, event.target.value)}
                     />
@@ -91,6 +93,7 @@ export function PartialCollection({
   onCollect: (selection: PickupSelection[]) => Promise<void>;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [typed, setTyped] = useState<Record<number, string>>({});
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -110,7 +113,7 @@ export function PartialCollection({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { selection, error: problem } = pickupSelection(lines, typed);
+    const { selection, error: problem } = pickupSelection(lines, typed, t);
     setError(problem);
     if (problem) return;
     setPending(true);
@@ -125,21 +128,25 @@ export function PartialCollection({
 
   return (
     <Overlay
-      title={'Collect part of ' + text(detail.data?.number || 'reservation')}
+      title={
+        detail.data?.number
+          ? t('Collect part of {number}', { number: text(detail.data.number) })
+          : t('Collect part of the reservation')
+      }
       subtitle={detail.data ? text(detail.data.customer) : undefined}
       wide
       onClose={() => !pending && onClose()}
     >
       <form onSubmit={submit}>
         <div className="pos-form">
-          {detail.isPending && <p role="status">Loading the reservation…</p>}
+          {detail.isPending && <p role="status">{t('Loading the reservation…')}</p>}
           {detail.isError && (
             <p role="alert" className="form-error">
               {detail.error.message}
             </p>
           )}
           {detail.data && !lines.length && (
-            <p className="pos-muted">This reservation has no lines left to collect.</p>
+            <p className="pos-muted">{t('This reservation has no lines left to collect.')}</p>
           )}
           {!!lines.length && (
             <PickupLinesTable
@@ -150,7 +157,7 @@ export function PartialCollection({
           )}
           {detail.data && payments && <PaymentFacts row={detail.data} />}
           <p className="pos-muted">
-            The deposit is applied first. Whatever is not taken now stays reserved for the customer.
+            {t('The deposit is applied first. Whatever is not taken now stays reserved for the customer.')}
           </p>
           {error && (
             <p role="alert" className="form-error">
@@ -160,11 +167,11 @@ export function PartialCollection({
         </div>
         <div className="dialog-footer">
           <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="button primary" disabled={pending || !lines.length}>
             {pending && <LoaderCircle className="spin" size={15} />}
-            Review part collection
+            {t('Review part collection')}
           </button>
         </div>
       </form>

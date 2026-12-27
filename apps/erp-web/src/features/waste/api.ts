@@ -5,6 +5,9 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { num } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 /** Query-key prefix of every waste and expiry read (V128). */
 export const WASTE = 'waste';
@@ -16,7 +19,7 @@ export const SHOP = ['SALES'];
 
 export type Num = number | string | null;
 
-export const REASONS: Record<string, string> = {
+export const REASONS: Record<string, ShopText> = {
   EXPIRED: 'Expired / end of day',
   DAMAGED: 'Damaged or dropped',
   QUALITY: 'Quality problem',
@@ -25,7 +28,7 @@ export const REASONS: Record<string, string> = {
   RETURNED: 'Customer return',
 };
 
-export const KINDS: Record<string, string> = { EVENING: 'Evening', DAY_OLD: 'Day-old' };
+export const KINDS: Record<string, ShopText> = { EVENING: 'Evening', DAY_OLD: 'Day-old' };
 
 export type LeftoverLot = {
   lot_id: string;
@@ -216,7 +219,11 @@ export function defaultChoice(lot: LeftoverLot): Choice {
  * before a carry-over, then the carry-over of exactly the rest (as the server requires). Throws with the lot named when
  * a part to waste is not a number between zero and the lot's quantity.
  */
-export function leftoverLines(lots: LeftoverLot[], choices: Record<string, Choice>) {
+export function leftoverLines(
+  lots: LeftoverLot[],
+  choices: Record<string, Choice>,
+  t: Translate = englishText,
+) {
   const lines: { lotId: string; action: string; reason?: string; quantity: string }[] = [];
   for (const lot of lots) {
     const c = choices[lot.lot_id];
@@ -229,7 +236,11 @@ export function leftoverLines(lots: LeftoverLot[], choices: Record<string, Choic
     const part = c.waste.trim() === '' ? 0 : Number(c.waste);
     if (!Number.isFinite(part) || part < 0 || part >= quantity)
       throw new Error(
-        `${lot.name} (${lot.lot_number}): waste less than the ${quantity} left, or waste it all.`,
+        t('{item} ({lot}): waste less than the {quantity} left, or waste it all.', {
+          item: lot.name,
+          lot: lot.lot_number,
+          quantity,
+        }),
       );
     if (part > 0)
       lines.push({ lotId: lot.lot_id, action: 'WASTE', reason: c.reason, quantity: String(part) });

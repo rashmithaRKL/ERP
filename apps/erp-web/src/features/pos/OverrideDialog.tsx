@@ -11,6 +11,7 @@ import { OVERRIDE_LABELS, POS } from './api';
 import type { Approval, Requirement } from './cart';
 import type { Ask } from './controls';
 import { PosDialog, str } from './shared';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /**
  * A supervisor approval at the till (V84): a manager (ADMIN or SALES with a PIN) enters their PIN on the cashier's
@@ -31,6 +32,7 @@ export function OverrideDialog({
   onClose: () => void;
   onGranted: (approval: Approval) => void;
 }) {
+  const { known, t } = useLocale();
   const approvers = useQuery({
     queryKey: [POS, 'approvers', registerId],
     queryFn: () =>
@@ -42,9 +44,11 @@ export function OverrideDialog({
   const amount = centsToDecimal(serverCents(requirement.amount));
   return (
     <PosDialog
-      title="Manager approval"
-      subtitle={OVERRIDE_LABELS[requirement.action] ?? requirement.action}
-      submit="Approve"
+      title={t('Manager approval')}
+      subtitle={
+        OVERRIDE_LABELS[requirement.action] ? t(OVERRIDE_LABELS[requirement.action]) : requirement.action
+      }
+      submit={t('Approve')}
       disabled={!items.length}
       closeOnSuccess={closeOnGrant}
       onClose={onClose}
@@ -67,22 +71,29 @@ export function OverrideDialog({
       <div className="info-banner">
         <ShieldCheck size={20} />
         <div>
-          <strong>{text(requirement.reason) || 'This action needs a manager'}</strong>
-          <p>Amount {posMoney(amount)}. The approval is used once, for exactly this.</p>
+          <strong>
+            {(requirement.reason && (known(text(requirement.reason)) ?? text(requirement.reason))) ||
+              t('This action needs a manager')}
+          </strong>
+          <p>
+            {t('Amount {amount}. The approval is used once, for exactly this.', { amount: posMoney(amount) })}
+          </p>
         </div>
       </div>
       {approvers.isError && <div className="form-error">{(approvers.error as Error).message}</div>}
       {approvers.data && !items.length && (
         <div className="form-error">
-          No manager has a supervisor PIN{approvers.data.secondPerson ? ' besides you' : ''}. A manager sets
-          one under Point of sale → Registers &amp; payment methods.
+          {approvers.data.secondPerson
+            ? t('No manager has a supervisor PIN besides you.')
+            : t('No manager has a supervisor PIN.')}{' '}
+          {t('A manager sets one under Point of sale → Registers & payment methods.')}
         </div>
       )}
       <label>
-        Approved by
+        {t('Approved by')}
         <select name="approverId" required defaultValue="">
           <option value="" disabled>
-            Select a manager
+            {t('Select a manager')}
           </option>
           {items.map((u) => (
             <option key={u.id} value={u.id}>
@@ -92,7 +103,7 @@ export function OverrideDialog({
         </select>
       </label>
       <label>
-        Manager PIN
+        {t('Manager PIN')}
         <input
           name="pin"
           className="pos-pin"

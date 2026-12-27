@@ -9,8 +9,10 @@ import { SettingsTab } from '../features/bakery/SettingsTab';
 import { today } from '../lib/format';
 import { Tabs } from '../motion/motion';
 import '../features/bakery/bakery.css';
+import type { ShopText } from '../features/i18n/shop/keys';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
-const TABS = [
+const TABS: { value: string; label: ShopText }[] = [
   { value: 'plan', label: 'Plan' },
   { value: 'results', label: 'Plan vs sold' },
   { value: 'recipes', label: 'Recipes' },
@@ -29,9 +31,10 @@ const tomorrow = (day: string) => {
  * sheet and recorded; plan against sold, the recipes and the day calendar.
  */
 export default function BakePlanPage() {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    TABS.map((item) => item.value),
     'plan',
   );
   const [params, update] = useUrlParams();
@@ -42,14 +45,19 @@ export default function BakePlanPage() {
     return (
       <Panel>
         <Empty
-          title="The bake plan is for planners and shop managers"
-          body="Ask your administrator for access."
+          title={t('The bake plan is for planners and shop managers')}
+          body={t('Ask your administrator for access.')}
         />
       </Panel>
     );
   return (
     <Panel className="inventory-panel bake-panel">
-      <Tabs label="Bake plan views" items={TABS} value={tab} onChange={setTab} />
+      <Tabs
+        label={t('Bake plan views')}
+        items={TABS.map((item) => ({ ...item, label: t(item.label) }))}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === 'plan' && (
         <PlanTab date={date} today={now} setDate={(d) => update({ date: d === tomorrow(now) ? null : d })} />
       )}

@@ -1,15 +1,17 @@
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 /**
  * Placeholder for the routed area (KPI row and a large panel) while `/api/state` or a page chunk loads. It fades in
  * after a short delay (`.page-skeleton` in styles.css), so fast loads do not flash it.
  */
 export function PageSkeleton() {
+  const { t } = useLocale();
   return (
     <div className="skeleton-grid page-skeleton" role="status">
-      <span className="sr-only">Loading page…</span>
+      <span className="sr-only">{t('Loading page…')}</span>
       {[1, 2, 3, 4].map((x) => (
         <div key={x} className="skeleton" />
       ))}
@@ -39,24 +41,29 @@ export class PageErrorBoundary extends Component<{ children: ReactNode }, Bounda
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
-    return (
-      <div className="error-panel" role="alert">
-        <TriangleAlert />
-        <div>
-          <strong>This page couldn’t be opened</strong>
-          <p>
-            {error.message || 'Something went wrong while loading the page.'} Check the connection and try
-            again, or reload to get the latest version.
-          </p>
-        </div>
-        <button className="button secondary" onClick={() => this.setState({ error: undefined })}>
-          Try again
-        </button>
-        <button className="button primary" onClick={() => window.location.reload()}>
-          <RefreshCw size={14} />
-          Reload
-        </button>
-      </div>
-    );
+    return <PageError error={error} onRetry={() => this.setState({ error: undefined })} />;
   }
+}
+
+function PageError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  const { t } = useLocale();
+  return (
+    <div className="error-panel" role="alert">
+      <TriangleAlert />
+      <div>
+        <strong>{t('This page couldn’t be opened')}</strong>
+        <p>
+          {error.message || t('Something went wrong while loading the page.')}{' '}
+          {t('Check the connection and try again, or reload to get the latest version.')}
+        </p>
+      </div>
+      <button className="button secondary" onClick={onRetry}>
+        {t('Try again')}
+      </button>
+      <button className="button primary" onClick={() => window.location.reload()}>
+        <RefreshCw size={14} />
+        {t('Reload')}
+      </button>
+    </div>
+  );
 }

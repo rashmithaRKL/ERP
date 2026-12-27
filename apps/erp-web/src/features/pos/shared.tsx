@@ -6,6 +6,7 @@ import { newRequestKey } from '../../lib/idempotency';
 import { num, text } from '../../lib/format';
 import { posAmount, posMoney } from './money';
 import { SALE_STATUS, SESSION_STATUS } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /** A money cell, right-aligned. */
 export function Money({ value, dash = true }: { value: unknown; dash?: boolean }) {
@@ -65,6 +66,7 @@ export function PosDialog({
   run: (form: FormData, key: string) => Promise<unknown>;
   children: ReactNode;
 }) {
+  const { t } = useLocale();
   const key = useRef(newRequestKey());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -93,7 +95,7 @@ export function PosDialog({
       </div>
       <div className="dialog-footer">
         <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button className="button primary" disabled={pending || disabled}>
           {pending && <LoaderCircle className="spin" size={15} />}
@@ -115,7 +117,7 @@ export function ReasonDialog({
   title,
   subtitle,
   submit,
-  label = 'Reason',
+  label,
   optional,
   onClose,
   run,
@@ -128,6 +130,7 @@ export function ReasonDialog({
   onClose: () => void;
   run: (reason: string, key: string) => Promise<unknown>;
 }) {
+  const { t } = useLocale();
   return (
     <PosDialog
       title={title}
@@ -137,7 +140,7 @@ export function ReasonDialog({
       run={(f, k) => run(text(f.get('reason')).trim(), k)}
     >
       <label>
-        {label}
+        {label ?? t('Reason')}
         <input
           name="reason"
           required={!optional}

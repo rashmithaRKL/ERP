@@ -28,6 +28,7 @@ import type { Details } from './catalogBrowse';
 import { cashChange, initials, stepQuantity, withSaleDiscount } from './sale';
 import type { DiscountMode, SaleEstimate, TenderTile, TileKey } from './sale';
 import { CartLineSerials, CartSerialFactors } from '../serials/PosSerials';
+import { useLocale } from '../i18n/LocaleProvider';
 
 const TILE_ICONS: Record<TileKey, LucideIcon> = {
   CASH: Banknote,
@@ -95,6 +96,7 @@ export function CurrentSale({
   /** Opens the keyboard shortcut list. */
   onHelp?: () => void;
 }) {
+  const { t } = useLocale();
   const [chosenMode, setMode] = useState<DiscountMode>('PCT');
   // A resumed or restored cart keeps the discount kind it was saved with.
   const mode: DiscountMode = cart.saleDiscountAmount ? 'AMOUNT' : cart.saleDiscountPct ? 'PCT' : chosenMode;
@@ -123,11 +125,11 @@ export function CurrentSale({
   const customer =
     cart.customerName ||
     text(quote?.customer?.name) ||
-    (cart.customerId ? 'Named customer' : 'Walk-in customer');
+    (cart.customerId ? t('Named customer') : t('Walk-in customer'));
   const discountValue = (mode === 'PCT' ? cart.saleDiscountPct : cart.saleDiscountAmount) ?? '';
   const discount = quote ? serverCents(quote.discount_total) : estimate.discount;
   const canPay = !locked && (online || payOffline) && !problem;
-  const payLabel = lines ? `Review & Pay (${posCents(shownTotal)})` : 'Review & Pay';
+  const payLabel = lines ? t('Review & Pay ({total})', { total: posCents(shownTotal) }) : t('Review & Pay');
   /** A line's stock note: more than can be sold, only expired stock, or low stock. */
   function lineStock(line: CartLine, index: number): { tone: 'out' | 'low'; text: string } | null {
     if (!line.itemId || !details.has(line.itemId)) return null;
@@ -143,22 +145,29 @@ export function CurrentSale({
         text:
           stock.state === 'expired' || (stock.sellable ?? 0) <= 0
             ? stock.expired > 0
-              ? 'Only expired stock: cannot be sold'
-              : 'Out of stock: cannot be sold'
-            : `Only ${left.toLocaleString('en-LK', { maximumFractionDigits: 3 })} ${line.unit ?? ''} can be sold`.trim(),
+              ? t('Only expired stock: cannot be sold')
+              : t('Out of stock: cannot be sold')
+            : t('Only {quantity} {unit} can be sold', {
+                quantity: left.toLocaleString('en-LK', { maximumFractionDigits: 3 }),
+                unit: line.unit ?? '',
+              }).replace(/\s+/g, ' '),
       };
     }
-    if (stock.state === 'low') return { tone: 'low', text: 'Low stock' };
+    if (stock.state === 'low') return { tone: 'low', text: t('Low stock') };
     return null;
   }
   return (
     <>
-      <section className="pos-sale-cart" aria-label="Current sale">
+      <section className="pos-sale-cart" aria-label={t('Current sale')}>
         <header className="pos-sale-cart-head">
           <ShoppingCart size={17} aria-hidden="true" />
-          <h2>Current Sale</h2>
+          <h2>{t('Current Sale')}</h2>
           <span className="pos-sale-bill">
-            {cart.parkedId ? 'Resumed bill' : cart.exchangeReturnId ? 'Exchange' : `Session ${sessionNumber}`}
+            {cart.parkedId
+              ? t('Resumed bill')
+              : cart.exchangeReturnId
+                ? t('Exchange')
+                : t('Session {number}', { number: sessionNumber })}
           </span>
           {(lines > 0 || cart.exchangeReturnId) && (
             <button
@@ -167,7 +176,7 @@ export function CurrentSale({
               disabled={locked || !online}
               onClick={() => onVoid('cart')}
             >
-              <Trash2 size={16} aria-hidden="true" /> Clear
+              <Trash2 size={16} aria-hidden="true" /> {t('Clear')}
             </button>
           )}
         </header>
@@ -175,22 +184,22 @@ export function CurrentSale({
           <button type="button" disabled={locked || !online} onClick={onCustomer} aria-haspopup="dialog">
             <User size={16} aria-hidden="true" />
             <span>
-              <span className="sr-only">Customer: </span>
+              <span className="sr-only">{t('Customer:')} </span>
               {customer}
             </span>
             <ChevronDown size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="pos-sale-lines-head" aria-hidden="true">
-          <span>Item</span>
-          <span>Qty</span>
-          <span className="pos-sale-col-price">Price</span>
-          <span>Amount</span>
+          <span>{t('Item')}</span>
+          <span>{t('Qty')}</span>
+          <span className="pos-sale-col-price">{t('Price')}</span>
+          <span>{t('Amount')}</span>
           <span />
         </div>
         <CartSerialFactors cart={cart} details={details} onChange={onChange} />
         <ul className="pos-sale-lines">
-          {!lines && <li className="pos-sale-empty">Scan or tap a product to start the sale.</li>}
+          {!lines && <li className="pos-sale-empty">{t('Scan or tap a product to start the sale.')}</li>}
           {cart.lines.map((line, index) => {
             const expanded = open === line.key || (line.openPrice && !line.unitPrice);
             const amount =
@@ -217,24 +226,24 @@ export function CurrentSale({
                   <strong>{line.description}</strong>
                   <small>
                     {line.sku} {line.unit}
-                    {adjusted && <em> · adjusted</em>}
+                    {adjusted && <em> · {t('adjusted')}</em>}
                     {markdown && <em className="pos-markdown"> · {markdown}</em>}
                   </small>
-                  <span className="sr-only">, change price or discount</span>
+                  <span className="sr-only">, {t('change price or discount')}</span>
                 </button>
                 <span className="pos-sale-stepper">
                   <button
                     type="button"
-                    aria-label={`One less ${line.description}`}
+                    aria-label={t('One less {item}', { item: line.description })}
                     disabled={locked || !less || !online}
-                    title={online ? undefined : 'Reconnect to lower a quantity'}
+                    title={online ? undefined : t('Reconnect to lower a quantity')}
                     onClick={() => less && onReduce(line, less)}
                   >
                     <Minus size={16} aria-hidden="true" />
                   </button>
                   <input
                     id={`pos-qty-${index}`}
-                    aria-label={`Quantity for ${line.description}`}
+                    aria-label={t('Quantity for {item}', { item: line.description })}
                     aria-describedby="pos-sale-qty-hint"
                     inputMode="decimal"
                     enterKeyHint="done"
@@ -254,7 +263,7 @@ export function CurrentSale({
                   />
                   <button
                     type="button"
-                    aria-label={`One more ${line.description}`}
+                    aria-label={t('One more {item}', { item: line.description })}
                     disabled={locked}
                     onClick={() =>
                       onChange(
@@ -272,7 +281,7 @@ export function CurrentSale({
                 <button
                   type="button"
                   className="pos-sale-trash"
-                  aria-label={`Remove ${line.description}`}
+                  aria-label={t('Remove {item}', { item: line.description })}
                   disabled={locked || !online}
                   onClick={() => onVoid(line)}
                 >
@@ -291,7 +300,7 @@ export function CurrentSale({
                 {expanded && (
                   <div className="pos-sale-adjust" id={`adjust-${line.key}`}>
                     <label>
-                      {line.openPrice ? 'Unit price' : 'Price override'}
+                      {line.openPrice ? t('Unit price') : t('Price override')}
                       <input
                         inputMode="decimal"
                         placeholder={line.listPrice}
@@ -303,7 +312,7 @@ export function CurrentSale({
                       />
                     </label>
                     <label>
-                      Discount %
+                      {t('Discount %')}
                       <input
                         inputMode="decimal"
                         value={line.discountPct ?? ''}
@@ -321,18 +330,16 @@ export function CurrentSale({
         </ul>
         {lines > 0 && (
           <p id="pos-sale-qty-hint" className="sr-only">
-            Lowering a quantity is logged as a void with a reason.
+            {t('Lowering a quantity is logged as a void with a reason.')}
           </p>
         )}
         {lines > 0 && (
           <dl className="pos-sale-sums">
-            <dt>
-              Subtotal ({lines} {lines === 1 ? 'item' : 'items'})
-            </dt>
+            <dt>{lines === 1 ? t('Subtotal (1 item)') : t('Subtotal ({count} items)', { count: lines })}</dt>
             <dd>{posCents(quote ? serverCents(quote.subtotal) : estimate.subtotal)}</dd>
             <dt className="pos-sale-discount">
-              <span id="pos-sale-discount-label">Discount</span>
-              <span className="pos-sale-toggle" role="group" aria-label="Discount as">
+              <span id="pos-sale-discount-label">{t('Discount')}</span>
+              <span className="pos-sale-toggle" role="group" aria-label={t('Discount as')}>
                 <button
                   type="button"
                   aria-pressed={mode === 'PCT'}
@@ -371,7 +378,7 @@ export function CurrentSale({
               />
               <small id="pos-sale-discount-amount">{discount > 0n ? `−${posCents(discount)}` : ''}</small>
             </dd>
-            <dt>{quote?.prices_include_tax ? 'Tax (included)' : 'Tax'}</dt>
+            <dt>{quote?.prices_include_tax ? t('Tax (included)') : t('Tax')}</dt>
             <dd>{quote ? posMoney(quote.tax_amount) : quoting ? '…' : '—'}</dd>
           </dl>
         )}
@@ -384,15 +391,15 @@ export function CurrentSale({
       <div className="pos-sale-pay">
         <div className="pos-sale-total" aria-live="polite" aria-atomic="true">
           <span>
-            Total
-            {lines > 0 && !quote && <small>{quoting ? 'Pricing…' : 'Estimate · tax on review'}</small>}
+            {t('Total')}
+            {lines > 0 && !quote && <small>{quoting ? t('Pricing…') : t('Estimate · tax on review')}</small>}
           </span>
           <strong>{posCents(shownTotal)}</strong>
         </div>
         {tile === 'CASH' && lines > 0 && (
           <>
             <label className="pos-sale-cash">
-              <span>Cash received</span>
+              <span>{t('Cash received')}</span>
               <input
                 inputMode="decimal"
                 autoComplete="off"
@@ -408,7 +415,7 @@ export function CurrentSale({
                 aria-live="polite"
                 aria-atomic="true"
               >
-                <span>{cash.short !== null ? 'Short' : 'Change'}</span>
+                <span>{cash.short !== null ? t('Short') : t('Change')}</span>
                 <strong>
                   {cash.short !== null
                     ? posCents(cash.short)
@@ -423,12 +430,17 @@ export function CurrentSale({
         {missing.length > 0 && (
           <p className="pos-sale-approval" role="status">
             <ShieldCheck size={16} aria-hidden="true" />
-            Supervisor approval needed:{' '}
-            {[...new Set(missing.map((r) => OVERRIDE_LABELS[r.action] ?? r.action))].join(', ')}
+            {t('Supervisor approval needed: {actions}', {
+              actions: [
+                ...new Set(
+                  missing.map((r) => (OVERRIDE_LABELS[r.action] ? t(OVERRIDE_LABELS[r.action]) : r.action)),
+                ),
+              ].join(', '),
+            })}
           </p>
         )}
         {tiles.length > 0 && (
-          <div className="pos-sale-tiles" role="radiogroup" aria-label="Payment method">
+          <div className="pos-sale-tiles" role="radiogroup" aria-label={t('Payment method')}>
             {tiles.map((option) => {
               const Icon = TILE_ICONS[option.key];
               return (
@@ -441,7 +453,7 @@ export function CurrentSale({
                   onClick={() => onTile(option.key)}
                 >
                   <Icon size={17} aria-hidden="true" />
-                  {option.label}
+                  {t(option.label)}
                 </button>
               );
             })}
@@ -462,11 +474,11 @@ export function CurrentSale({
           {payLabel}
         </button>
         <p className="pos-sale-keys">
-          <kbd>F2</kbd> search · <kbd>F3</kbd> qty · <kbd>F4</kbd> pay · <kbd>F7</kbd> discount ·{' '}
-          <kbd>F8</kbd> park · <kbd>F9</kbd> customer{' '}
+          <kbd>F2</kbd> {t('search')} · <kbd>F3</kbd> {t('qty')} · <kbd>F4</kbd> {t('pay')} · <kbd>F7</kbd>{' '}
+          {t('discount')} · <kbd>F8</kbd> {t('park')} · <kbd>F9</kbd> {t('customer')}{' '}
           {onHelp && (
             <button type="button" className="pos-till-help" aria-keyshortcuts="F1" onClick={onHelp}>
-              All keys (F1)
+              {t('All keys (F1)')}
             </button>
           )}
         </p>
@@ -474,7 +486,7 @@ export function CurrentSale({
       {lines > 0 && (
         <div className="pos-sale-mobilebar">
           <span>
-            {lines} {lines === 1 ? 'item' : 'items'}
+            {lines === 1 ? t('1 item') : t('{count} items', { count: lines })}
             <strong>{posCents(shownTotal)}</strong>
           </span>
           <button
@@ -483,7 +495,7 @@ export function CurrentSale({
             disabled={!canPay}
             onClick={onReview}
           >
-            <ShoppingCart size={16} aria-hidden="true" /> Review &amp; Pay
+            <ShoppingCart size={16} aria-hidden="true" /> {t('Review & Pay')}
           </button>
         </div>
       )}

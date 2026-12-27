@@ -14,6 +14,7 @@ import type { PayPreset } from './sale';
 import { BankTransferTender } from './BankTransferTender';
 import type { TransferMethod } from './bankTransfer';
 import { LankaQrTender } from '../payments/LankaQrTender';
+import { useLocale } from '../i18n/LocaleProvider';
 
 type CheckoutTender = TenderDraft & {
   terminalApproval?: 'manual' | 'demo';
@@ -65,6 +66,7 @@ export function PayDialog({
   onPay: (tenders: TenderDraft[]) => void;
   onClose: () => void;
 }) {
+  const { t: tr } = useLocale();
   // V123: the offline till opened without a connection has no workspace (and is never a demo tour).
   const demo = useOptionalWorkspace()?.user.tenant.demo === true;
   const draft = (method: Row, amount: string) => tenderDraft(method, amount, transferMethods);
@@ -76,14 +78,14 @@ export function PayDialog({
     const cash = methods.find((m) => m.type === 'CASH');
     return cash && total > 0n ? [draft(cash, centsToDecimal(total))] : [];
   });
-  const check = checkTenders(total, tenders, named, storeCredit);
+  const check = checkTenders(total, tenders, named, storeCredit, tr);
   const paidByAdvance = pickup != null && total === 0n;
   const usable = online || offline;
   const offlineCard = offline && tenders.some((t) => t.type === 'CARD' && !t.approvalCode.trim());
   const problem = paidByAdvance
     ? ''
     : check.problem ||
-      (offlineCard ? 'Type the terminal’s approval code for a card payment taken offline.' : '');
+      (offlineCard ? tr('Type the terminal’s approval code for a card payment taken offline.') : '');
   const unconfirmedCard = tenders.some((t) => t.type === 'CARD' && !t.terminalApproval);
   const unconfirmedQr = tenders.some((t) => t.qr && !t.qrPaid);
   const update = (key: string, changes: Partial<CheckoutTender>) =>
@@ -121,25 +123,30 @@ export function PayDialog({
   const due = check.remaining > 0n ? check.remaining : 0n;
   return (
     <Overlay
-      title={pickup ? 'Collect pickup ' + pickup.number : 'Payment'}
+      title={pickup ? tr('Collect pickup {number}', { number: pickup.number }) : tr('Payment')}
       onClose={() => !pending && onClose()}
       wide
     >
       <div className="pos-pay-due">
-        <span>{pickup ? 'Balance to pay' : 'Total to pay'}</span>
+        <span>{pickup ? tr('Balance to pay') : tr('Total to pay')}</span>
         <strong>{posCents(total)}</strong>
       </div>
       {pickup && (
         <div className="pos-form">
           {pickup.final === false && (
-            <p role="status">Part collection. The rest of the reservation stays booked for the customer.</p>
+            <p role="status">
+              {tr('Part collection. The rest of the reservation stays booked for the customer.')}
+            </p>
           )}
           {pickup.final !== false && pickup.bookedTotal !== total + pickup.advance && (
             <p role="status">
-              Booked at {posCents(pickup.bookedTotal)} · Current total {posCents(total + pickup.advance)}
+              {tr('Booked at {booked} · Current total {total}', {
+                booked: posCents(pickup.bookedTotal),
+                total: posCents(total + pickup.advance),
+              })}
             </p>
           )}
-          <p>Advance applied {posCents(pickup.advance)}</p>
+          <p>{tr('Advance applied {amount}', { amount: posCents(pickup.advance) })}</p>
           <ul>
             {pickup.lines.map((line) => (
               <li key={text(line.line_no)}>
@@ -149,7 +156,7 @@ export function PayDialog({
           </ul>
         </div>
       )}
-      <div className="pos-pay-methods" role="group" aria-label="Add a payment method">
+      <div className="pos-pay-methods" role="group" aria-label={tr('Add a payment method')}>
         {!paidByAdvance &&
           methods.map((m) => (
             <button
@@ -158,7 +165,7 @@ export function PayDialog({
               disabled={pending || ((m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named)}
               title={
                 (m.type === 'ON_ACCOUNT' || m.type === 'STORE_CREDIT') && !named
-                  ? 'Choose a named customer first'
+                  ? tr('Choose a named customer first')
                   : undefined
               }
               onClick={() => add(m)}
@@ -174,7 +181,7 @@ export function PayDialog({
             <input
               className="amount"
               inputMode="decimal"
-              aria-label={`${t.name} amount`}
+              aria-label={tr('{method} amount', { method: t.name })}
               value={t.amount}
               onChange={(e) => update(t.key, { amount: e.target.value })}
               disabled={pending}
@@ -182,14 +189,14 @@ export function PayDialog({
             <button
               type="button"
               className="icon-button"
-              aria-label={`Remove ${t.name}`}
+              aria-label={tr('Remove {item}', { item: t.name })}
               disabled={pending}
               onClick={() => setTenders((all) => all.filter((x) => x.key !== t.key))}
             >
               <Trash2 size={16} />
             </button>
             {t.type === 'CASH' && (
-              <div className="pos-quick" role="group" aria-label="Quick cash amounts">
+              <div className="pos-quick" role="group" aria-label={tr('Quick cash amounts')}>
                 {quickCash(total - check.nonCash > 0n ? total - check.nonCash : 0n).map((c) => (
                   <button
                     key={c.toString()}
@@ -205,8 +212,8 @@ export function PayDialog({
             {t.type !== 'CASH' && (
               <div className="pos-tender-extra">
                 <input
-                  aria-label={`${t.name} reference`}
-                  placeholder={t.referenceRequired ? 'Reference (required)' : 'Reference'}
+                  aria-label={tr('{method} reference', { method: t.name })}
+                  placeholder={t.referenceRequired ? tr('Reference (required)') : tr('Reference')}
                   maxLength={80}
                   value={t.reference}
                   onChange={(e) => update(t.key, { reference: e.target.value })}
@@ -238,8 +245,8 @@ export function PayDialog({
                 {t.type === 'CARD' && (
                   <>
                     <input
-                      aria-label="Card last four digits"
-                      placeholder="Last 4 digits"
+                      aria-label={tr('Card last four digits')}
+                      placeholder={tr('Last 4 digits')}
                       inputMode="numeric"
                       maxLength={4}
                       value={t.cardLast4}
@@ -247,29 +254,31 @@ export function PayDialog({
                       disabled={pending}
                     />
                     <input
-                      aria-label="Approval code"
-                      placeholder="Approval code"
+                      aria-label={tr('Approval code')}
+                      placeholder={tr('Approval code')}
                       maxLength={12}
                       value={t.approvalCode}
                       onChange={(e) => update(t.key, { approvalCode: e.target.value })}
                       disabled={pending}
                     />
                     <select
-                      aria-label="Card brand"
+                      aria-label={tr('Card brand')}
                       value={t.cardBrand ?? ''}
                       onChange={(e) => update(t.key, { cardBrand: e.target.value })}
                       disabled={pending}
                     >
-                      <option value="">Card brand</option>
+                      <option value="">{tr('Card brand')}</option>
                       {CARD_BRANDS.map((brand) => (
                         <option key={brand} value={brand}>
-                          {brand === 'LANKAPAY' ? 'LankaPay' : brand.charAt(0) + brand.slice(1).toLowerCase()}
+                          {brand === 'LANKAPAY'
+                            ? tr('LankaPay')
+                            : brand.charAt(0) + brand.slice(1).toLowerCase()}
                         </option>
                       ))}
                     </select>
                     <input
-                      aria-label="Terminal ID"
-                      placeholder="Terminal ID"
+                      aria-label={tr('Terminal ID')}
+                      placeholder={tr('Terminal ID')}
                       maxLength={20}
                       value={t.terminalId ?? ''}
                       onChange={(e) => update(t.key, { terminalId: e.target.value })}
@@ -295,7 +304,7 @@ export function PayDialog({
                           }
                           disabled={pending}
                         />
-                        Terminal approved {posCents(toCents(t.amount) ?? 0n)}
+                        {tr('Terminal approved {amount}', { amount: posCents(toCents(t.amount) ?? 0n) })}
                       </label>
                       {demo && (
                         <button
@@ -316,13 +325,13 @@ export function PayDialog({
                             })
                           }
                         >
-                          Approve on demo terminal
+                          {tr('Approve on demo terminal')}
                         </button>
                       )}
                       <p>
                         {t.terminalApproval === 'demo'
-                          ? 'Simulated card approval'
-                          : 'Use the card machine first, then confirm the approved amount here.'}
+                          ? tr('Simulated card approval')
+                          : tr('Use the card machine first, then confirm the approved amount here.')}
                       </p>
                     </div>
                   </>
@@ -334,33 +343,35 @@ export function PayDialog({
       </div>
       {storeCredit !== null && named && (
         <p className="pos-muted" style={{ padding: '0 22px' }}>
-          Store credit available: {posCents(storeCredit)}
+          {tr('Store credit available: {amount}', { amount: posCents(storeCredit) })}
         </p>
       )}
       <div className="pos-change">
         <span>
           {unconfirmedCard
-            ? 'Awaiting card approval'
+            ? tr('Awaiting card approval')
             : unconfirmedQr
-              ? 'Awaiting LankaQR payment'
+              ? tr('Awaiting LankaQR payment')
               : check.change > 0n
-                ? 'Change to give'
+                ? tr('Change to give')
                 : due > 0n
-                  ? 'Still to pay'
-                  : 'Paid in full'}
+                  ? tr('Still to pay')
+                  : tr('Paid in full')}
         </span>
         <strong>{posCents(check.change > 0n ? check.change : due)}</strong>
       </div>
       {offline && (
         <div className="pos-offline" style={{ margin: '0 22px 10px' }}>
-          <WifiOff size={16} /> Offline sale: cash, or card on the terminal with its approval code. The
-          receipt prints now and the sale syncs when the network is back.
+          <WifiOff size={16} />{' '}
+          {tr(
+            'Offline sale: cash, or card on the terminal with its approval code. The receipt prints now and the sale syncs when the network is back.',
+          )}
         </div>
       )}
       {!usable && (
         <div className="pos-offline" style={{ margin: '0 22px 10px' }}>
-          <WifiOff size={16} /> Offline: the sale cannot be completed until the network is back. The cart is
-          kept.
+          <WifiOff size={16} />{' '}
+          {tr('Offline: the sale cannot be completed until the network is back. The cart is kept.')}
         </div>
       )}
       {(error || (problem && tenders.length > 0)) && (
@@ -370,7 +381,7 @@ export function PayDialog({
       )}
       <div className="dialog-footer">
         <button type="button" className="button secondary" disabled={pending} onClick={onClose}>
-          Back to the sale
+          {tr('Back to the sale')}
         </button>
         <button
           type="button"
@@ -379,7 +390,7 @@ export function PayDialog({
           onClick={() => onPay(tenders)}
         >
           {pending && <LoaderCircle className="spin" size={15} />}
-          {pickup ? 'Complete collection' : 'Complete sale'}
+          {pickup ? tr('Complete collection') : tr('Complete sale')}
         </button>
       </div>
     </Overlay>

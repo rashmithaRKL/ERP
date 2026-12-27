@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { WorkspaceProvider } from '../../app/workspace';
+import type { Workspace } from '../../app/workspace';
+import { MotionProvider } from '../../motion/motion';
+import { POS } from '../pos/api';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
+import { ONLINE_CAKES } from './api';
+import type { RequestDetail, RequestRow } from './api';
 import type { State } from '../../lib/api';
 import { buildAttention } from '../attention/attention';
 import { posViews } from '../pos/api';
@@ -20,7 +28,7 @@ import {
 } from './CakeBuilder';
 import type { Draft } from './CakeBuilder';
 import { StatusView } from './CakeStatus';
-import { optionsText, parseOptions, posterHtml } from './OnlineCakes';
+import { optionsText, parseOptions, posterHtml, PosOnlineCakes, RequestDrawer } from './OnlineCakes';
 import { isCakePortalPath, parseSlug, parseToken } from './paths';
 import { dataUrlBytes, fitWithin } from './photos';
 import { deposit, mobile, pickupDays, quote, slots, weekday } from './price';
@@ -399,5 +407,91 @@ describe('the shop side', () => {
     expect(keys('SALES')).toEqual(['cake-portal-requests']);
     expect(keys('FINANCE')).toEqual(['cake-portal-transfers']);
     expect(keys('ADMIN')).toEqual(['cake-portal-requests', 'cake-portal-transfers']);
+  });
+});
+
+describe('online cakes at the shop in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const row: RequestRow = {
+    id: 'q1',
+    number: 'OC-000001',
+    status: 'AWAITING_DEPOSIT',
+    product_name: 'Chocolate fudge',
+    customer_name: 'Nadeesha Silva',
+    customer_phone: '+94771234567',
+    pickup_at: '2026-12-30T10:00:00Z',
+    proposed_pickup_at: '2026-12-30T12:00:00Z',
+    price: '6500',
+    proposed_price: null,
+    deposit_amount: '2000',
+    created_at: '2026-12-26T09:00:00Z',
+    transfer_reported_at: '2026-12-26T10:00:00Z',
+    paid_via: null,
+    order_number: null,
+    photos: 2,
+  };
+  const detail: RequestDetail = {
+    ...row,
+    product_code: 'FUDGE',
+    selection: { parts: [{ group: 'size', label: '1 kg', amount: '6500' }] },
+    message: 'Happy birthday',
+    notes: null,
+    customer_email: null,
+    language: 'si',
+    quoted_total: '6500',
+    proposal_note: null,
+    decision_note: null,
+    transfer_reference: 'OC-000001',
+    bank_reference: 'OC-000001',
+    status_url: 'https://shop.example/s',
+    photos: [],
+    events: [{ kind: 'REQUESTED', created_at: '2026-12-26T09:00:00Z', actor: null }],
+    payments: [
+      { id: 'p', number: 'PAY-1', status: 'CREATED', amount: '2000', created_at: '2026-12-26T09:05:00Z' },
+    ],
+    order: null,
+    transfer_method_id: null,
+  } as unknown as RequestDetail;
+  const render = (node: ReactNode, role: string) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData([POS, ONLINE_CAKES, 'requests', 'REQUESTED', ''], {
+      items: [row],
+      next: '',
+      counts: { REQUESTED: 1 },
+    });
+    client.setQueryData([POS, ONLINE_CAKES, 'request', 'q1'], detail);
+    const workspace = {
+      can: (...roles: string[]) => role === 'ADMIN' || roles.includes(role),
+      user: { role, id: 'u1', name: 'Test' },
+      notify: () => undefined,
+    } as unknown as Workspace;
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MotionProvider>
+          <WorkspaceProvider value={workspace}>{node}</WorkspaceProvider>
+        </MotionProvider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it.each(SHOP_LOCALES)('%s: the request list and a request have no English left', async (locale) => {
+    const data = [row, detail];
+    const list = await expectTranslated(locale, <PosOnlineCakes />, (node) => render(node, 'SALES'), data);
+    expect(list).toContain('Nadeesha Silva');
+    const sales = await expectTranslated(
+      locale,
+      <RequestDrawer id="q1" onClose={() => undefined} />,
+      (node) => render(node, 'SALES'),
+      data,
+    );
+    expect(sales).toContain('OC-000001');
+    expect(sales).toContain('Happy birthday');
+    await expectTranslated(
+      locale,
+      <RequestDrawer id="q1" onClose={() => undefined} />,
+      (node) => render(node, 'FINANCE'),
+      data,
+    );
   });
 });

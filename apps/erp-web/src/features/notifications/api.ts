@@ -1,5 +1,8 @@
 import type { Value } from '../../lib/api';
 import { text } from '../../lib/format';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 /** V124 notifications centre: shapes of `GET /api/admin/notifications` and its sections. */
 export type ChannelStatus = {
@@ -70,8 +73,8 @@ export type Preview = {
   problem: string | null;
 };
 
-export const CHANNEL_LABELS: Record<string, string> = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EMAIL: 'E-mail' };
-export const LANGUAGES = [
+export const CHANNEL_LABELS: Record<string, ShopText> = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EMAIL: 'E-mail' };
+export const LANGUAGES: { code: string; label: ShopText }[] = [
   { code: 'en', label: 'English' },
   { code: 'si', label: 'Sinhala' },
   { code: 'ta', label: 'Tamil' },
@@ -79,7 +82,7 @@ export const LANGUAGES = [
 export const STATUSES = ['QUEUED', 'RETRYING', 'SENT', 'FAILED', 'SKIPPED'] as const;
 
 type Tone = 'green' | 'amber' | 'red' | 'blue' | 'gray';
-const STATUS: Record<string, { label: string; tone: Tone }> = {
+const STATUS: Record<string, { label: ShopText; tone: Tone }> = {
   QUEUED: { label: 'Waiting', tone: 'blue' },
   RETRYING: { label: 'Retrying', tone: 'amber' },
   SENT: { label: 'Sent', tone: 'green' },
@@ -87,7 +90,7 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   SKIPPED: { label: 'Not sent', tone: 'gray' },
 };
 
-const REASONS: Record<string, string> = {
+const REASONS: Record<string, ShopText> = {
   OPTED_OUT: 'The customer asked not to receive messages',
   NO_RECIPIENT: 'No mobile number or e-mail address',
   INVALID_ADDRESS: 'Not a mobile number or e-mail address that can receive messages',
@@ -103,27 +106,31 @@ const REASONS: Record<string, string> = {
   INTERRUPTED: 'Sending was interrupted',
 };
 
-export const channelLabel = (channel: unknown) => CHANNEL_LABELS[text(channel)] ?? text(channel);
+export const channelLabel = (channel: unknown, t: Translate = englishText) =>
+  CHANNEL_LABELS[text(channel)] ? t(CHANNEL_LABELS[text(channel)]) : text(channel);
 
-export function statusTone(status: unknown): { label: string; tone: Tone } {
-  return STATUS[text(status)] ?? { label: text(status) || '—', tone: 'gray' };
+export function statusTone(status: unknown, t: Translate = englishText): { label: string; tone: Tone } {
+  const known = STATUS[text(status)];
+  return known ? { label: t(known.label), tone: known.tone } : { label: text(status) || '—', tone: 'gray' };
 }
 
 /** A delivery outcome code in words, e.g. `HTTP_503` -> "The provider answered with error 503". */
-export function reasonLabel(code: unknown): string {
+export function reasonLabel(code: unknown, t: Translate = englishText): string {
   const value = text(code);
   if (!value) return '';
-  if (REASONS[value]) return REASONS[value];
+  if (REASONS[value]) return t(REASONS[value]);
   const http = /^(HTTP|SMTP)_(\d{3})$/.exec(value);
-  if (http) return `The provider answered with error ${http[2]}`;
+  if (http) return t('The provider answered with error {code}', { code: http[2] });
   return value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ');
 }
 
 /** "1 SMS · 64 characters" or "2 SMS (Sinhala/Tamil letters) · 90 characters". */
-export function smsInfo(size: SmsSize | null | undefined): string {
+export function smsInfo(size: SmsSize | null | undefined, t: Translate = englishText): string {
   if (!size) return '';
-  const parts = `${size.segments} SMS${size.unicode ? ' (Sinhala/Tamil letters)' : ''}`;
-  return `${parts} · ${size.characters} characters`;
+  const parts = size.unicode
+    ? t('{count} SMS (Sinhala/Tamil letters)', { count: size.segments })
+    : t('{count} SMS', { count: size.segments });
+  return `${parts} · ${t('{count} characters', { count: size.characters })}`;
 }
 
 /**
@@ -147,12 +154,12 @@ export function normalisePhone(raw: string): string | null {
 }
 
 /** Why a number cannot receive SMS or WhatsApp, or '' when it can (a Sri Lankan number must be a 07X mobile). */
-export function mobileProblem(raw: string): string {
-  if (!raw.trim()) return 'Enter the customer’s mobile number.';
+export function mobileProblem(raw: string, t: Translate = englishText): string {
+  if (!raw.trim()) return t('Enter the customer’s mobile number.');
   const phone = normalisePhone(raw);
-  if (!phone) return 'Enter a phone number such as 077 123 4567.';
+  if (!phone) return t('Enter a phone number such as 077 123 4567.');
   if (phone.startsWith('+94') && !phone.startsWith('+947'))
-    return 'Enter a mobile number (07X) for SMS and WhatsApp.';
+    return t('Enter a mobile number (07X) for SMS and WhatsApp.');
   return '';
 }
 
@@ -224,9 +231,13 @@ export function logQuery(filters: LogFilters, limit = 50): Record<string, string
 export const filtered = (filters: LogFilters) => Object.values(filters).some((value) => value.trim() !== '');
 
 /** Where a message came from: "Order CK-000123", "Receipt R-1", "Test". */
-export function sourceLabel(type: Value | undefined, ref: Value | undefined): string {
+export function sourceLabel(
+  type: Value | undefined,
+  ref: Value | undefined,
+  t: Translate = englishText,
+): string {
   const reference = text(ref);
-  const kind: Record<string, string> = {
+  const kind: Record<string, ShopText> = {
     POS_PICKUP: 'Order',
     POS_SALE: 'Receipt',
     POS_COD_DELIVERY: 'Delivery',
@@ -235,6 +246,6 @@ export function sourceLabel(type: Value | undefined, ref: Value | undefined): st
     TEST: 'Test',
     ACCOUNT: 'Account',
   };
-  const label = kind[text(type)] ?? '';
+  const label = kind[text(type)] ? t(kind[text(type)]) : '';
   return [label, reference].filter(Boolean).join(' ') || '—';
 }

@@ -11,6 +11,7 @@ import { brandOf } from '../branding/brand';
 import type { Brand } from '../branding/brand';
 import { SignInBrand, SignInFoot } from '../branding/WorkspaceBrand';
 import './admin.css';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /**
  * V17 two-step sign-in screens: the code step of a password sign-in, the set-up an administrator must finish before
@@ -20,9 +21,10 @@ import './admin.css';
 type Setup = { secret: string; uri: string; issuer: string; account: string };
 
 function CodeField({ recovery = false }: { recovery?: boolean }) {
+  const { t } = useLocale();
   return (
     <label className="field">
-      <span>{recovery ? 'Recovery code' : 'Code from your authenticator app'}</span>
+      <span>{recovery ? t('Recovery code') : t('Code from your authenticator app')}</span>
       <input
         name="code"
         required
@@ -38,9 +40,10 @@ function CodeField({ recovery = false }: { recovery?: boolean }) {
 }
 
 function PasswordField() {
+  const { t } = useLocale();
   return (
     <label className="field">
-      <span>Current password</span>
+      <span>{t('Current password')}</span>
       <input
         name="currentPassword"
         type="password"
@@ -86,12 +89,15 @@ function useCommand<T>(url: string, onDone: (result: T) => void) {
 
 /** The ten one-time codes, shown once after set-up or replacement. */
 export function RecoveryCodes({ codes, children }: { codes: string[] | null; children?: ReactNode }) {
+  const { t } = useLocale();
   const [copied, setCopied] = useState(false);
   if (!codes)
     return (
       <div className="adm-note">
         <ShieldAlert size={16} />
-        <span>These codes were already shown and cannot be shown again. Replace them to get new ones.</span>
+        <span>
+          {t('These codes were already shown and cannot be shown again. Replace them to get new ones.')}
+        </span>
       </div>
     );
   return (
@@ -99,11 +105,13 @@ export function RecoveryCodes({ codes, children }: { codes: string[] | null; chi
       <div className="adm-note warning">
         <ShieldAlert size={16} />
         <span>
-          <strong>Shown once.</strong> Keep these recovery codes somewhere safe, away from your phone. Each
-          one signs you in once if you lose your phone.
+          <strong>{t('Shown once.')}</strong>{' '}
+          {t(
+            'Keep these recovery codes somewhere safe, away from your phone. Each one signs you in once if you lose your phone.',
+          )}
         </span>
       </div>
-      <ol aria-label="Recovery codes">
+      <ol aria-label={t('Recovery codes')}>
         {codes.map((c) => (
           <li key={c}>
             <code>{c}</code>
@@ -124,7 +132,7 @@ export function RecoveryCodes({ codes, children }: { codes: string[] | null; chi
           }}
         >
           {copied ? <Check size={13} /> : <Copy size={13} />}
-          {copied ? 'Copied' : 'Copy codes'}
+          {copied ? t('Copied') : t('Copy codes')}
         </button>
         {children}
       </div>
@@ -134,6 +142,7 @@ export function RecoveryCodes({ codes, children }: { codes: string[] | null; chi
 
 /** Set-up: a new secret for the authenticator app, confirmed with the current password and a code. */
 export function SetupForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
+  const { t } = useLocale();
   const [setup, setSetup] = useState<Setup>();
   const [loadError, setLoadError] = useState('');
   const [codes, setCodes] = useState<string[] | null>();
@@ -152,7 +161,7 @@ export function SetupForm({ onDone, onCancel }: { onDone: () => void; onCancel?:
     return (
       <RecoveryCodes codes={codes}>
         <button type="button" className="button primary small" onClick={onDone}>
-          I saved my codes
+          {t('I saved my codes')}
           <ArrowRight size={13} />
         </button>
       </RecoveryCodes>
@@ -163,17 +172,18 @@ export function SetupForm({ onDone, onCancel }: { onDone: () => void; onCancel?:
     <form onSubmit={submit} className="mfa-setup">
       <ol className="mfa-steps">
         <li>
-          Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator
-          or 1Password) and add an account with this setup key:
+          {t(
+            'Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 1Password) and add an account with this setup key:',
+          )}
           <div className="adm-secret">
-            <code aria-label="Setup key">{setup.secret.match(/.{1,4}/g)?.join(' ')}</code>
+            <code aria-label={t('Setup key')}>{setup.secret.match(/.{1,4}/g)?.join(' ')}</code>
           </div>
           <small className="adm-muted">
-            Account: {setup.account} · time-based · 6 digits.{' '}
-            <a href={setup.uri}>Open in an authenticator app on this device</a>
+            {t('Account: {account} · time-based · 6 digits.', { account: setup.account })}{' '}
+            <a href={setup.uri}>{t('Open in an authenticator app on this device')}</a>
           </small>
         </li>
-        <li>Enter the 6-digit code the app shows, and your password.</li>
+        <li>{t('Enter the 6-digit code the app shows, and your password.')}</li>
       </ol>
       <div className="form-fields">
         <CodeField />
@@ -183,12 +193,12 @@ export function SetupForm({ onDone, onCancel }: { onDone: () => void; onCancel?:
       <div className="dialog-footer">
         {onCancel && (
           <button type="button" className="button secondary" onClick={onCancel} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </button>
         )}
         <button className="button primary" disabled={pending}>
           {pending && <LoaderCircle className="spin" size={16} />}
-          Turn on two-step sign-in
+          {t('Turn on two-step sign-in')}
         </button>
       </div>
     </form>
@@ -196,6 +206,7 @@ export function SetupForm({ onDone, onCancel }: { onDone: () => void; onCancel?:
 }
 
 function SignOutButton({ user }: { user: Session }) {
+  const { t } = useLocale();
   const qc = useQueryClient();
   return (
     <button
@@ -209,7 +220,7 @@ function SignOutButton({ user }: { user: Session }) {
       }}
     >
       <LogOut size={13} />
-      {user.tenant.demo ? 'Restart demo session' : 'Sign out'}
+      {user.tenant.demo ? t('Restart demo session') : t('Sign out')}
     </button>
   );
 }
@@ -245,38 +256,35 @@ function FullPage({
 
 /** Shown while `user.mfaPending`: the password was right, the code is still due. */
 export function MfaChallenge({ user, onDone }: { user: Session; onDone: () => void }) {
+  const { t } = useLocale();
   const [recovery, setRecovery] = useState(false);
   const { pending, error, submit } = useCommand('/auth/mfa/verify', onDone);
   return (
     <FullPage
       brand={brandOf(user)}
-      eyebrow="TWO-STEP SIGN-IN"
-      title={
-        <>
-          One more
-          <br />
-          step.
-        </>
-      }
-      lead="Your account is protected with an authenticator app."
+      eyebrow={t('TWO-STEP SIGN-IN')}
+      title={t('One more step.')}
+      lead={t('Your account is protected with an authenticator app.')}
     >
       <ShieldCheck size={30} />
-      <h2>Enter your code</h2>
+      <h2>{t('Enter your code')}</h2>
       <p>
-        Signed in as {user.email}.{' '}
-        {recovery ? 'Each recovery code works once.' : 'Open your authenticator app for the current code.'}
+        {t('Signed in as {email}.', { email: user.email })}{' '}
+        {recovery
+          ? t('Each recovery code works once.')
+          : t('Open your authenticator app for the current code.')}
       </p>
       <form onSubmit={submit} key={recovery ? 'recovery' : 'app'}>
         <CodeField recovery={recovery} />
         <ErrorLine error={error} />
         <button className="button primary" disabled={pending}>
           {pending && <LoaderCircle className="spin" size={16} />}
-          Verify and continue
+          {t('Verify and continue')}
           <ArrowRight size={16} />
         </button>
       </form>
       <button className="text-button" onClick={() => setRecovery((x) => !x)}>
-        {recovery ? 'Use the authenticator app instead' : 'Lost your phone? Use a recovery code'}
+        {recovery ? t('Use the authenticator app instead') : t('Lost your phone? Use a recovery code')}
       </button>
       <SignOutButton user={user} />
     </FullPage>
@@ -285,26 +293,23 @@ export function MfaChallenge({ user, onDone }: { user: Session; onDone: () => vo
 
 /** Shown while `user.mfaSetupRequired`: administrators must turn on two-step sign-in before working. */
 export function MfaSetupRequired({ user, onDone }: { user: Session; onDone: () => void }) {
+  const { t } = useLocale();
   return (
     <FullPage
       brand={brandOf(user)}
-      eyebrow="PROTECT YOUR ACCOUNT"
-      title={
-        <>
-          Set up two-step
-          <br />
-          sign-in.
-        </>
-      }
+      eyebrow={t('PROTECT YOUR ACCOUNT')}
+      title={t('Set up two-step sign-in.')}
       lead={
         user.kind === 'OPERATOR'
-          ? 'Platform operators sign in with a password and a code from their phone.'
-          : `Administrators of ${String(user.tenant.name ?? 'this workspace')} sign in with a password and a code from their phone.`
+          ? t('Platform operators sign in with a password and a code from their phone.')
+          : t('Administrators of {workspace} sign in with a password and a code from their phone.', {
+              workspace: String(user.tenant.name ?? t('this workspace')),
+            })
       }
     >
       <ShieldCheck size={30} />
-      <h2>Two-step sign-in</h2>
-      <p>Signed in as {user.email}. This takes about a minute.</p>
+      <h2>{t('Two-step sign-in')}</h2>
+      <p>{t('Signed in as {email}. This takes about a minute.', { email: user.email })}</p>
       <SetupForm onDone={onDone} />
       <SignOutButton user={user} />
     </FullPage>
@@ -323,6 +328,7 @@ export function TwoStepDialog({
   notify: (message: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const qc = useQueryClient();
   const [mode, setMode] = useState<Mode>();
   const [codes, setCodes] = useState<string[] | null>();
@@ -333,18 +339,21 @@ export function TwoStepDialog({
     void refresh();
   });
   const disable = useCommand('/auth/mfa/disable', () => {
-    notify('Two-step sign-in was turned off. Your other sessions were signed out.');
+    notify(t('Two-step sign-in was turned off. Your other sessions were signed out.'));
     void refresh();
     onClose();
   });
   const confirm = mode === 'codes' ? regenerate : disable;
   return (
     <Overlay
-      title="Two-step sign-in"
+      title={t('Two-step sign-in')}
       subtitle={
         user.mfaEnabled
-          ? `On since ${dateTime(user.mfaEnabledAt)} · ${user.recoveryCodesLeft ?? 0} recovery codes left`
-          : 'Sign in with your password and a code from an authenticator app on your phone.'
+          ? t('On since {date} · {count} recovery codes left', {
+              date: dateTime(user.mfaEnabledAt),
+              count: user.recoveryCodesLeft ?? 0,
+            })
+          : t('Sign in with your password and a code from an authenticator app on your phone.')
       }
       onClose={onClose}
     >
@@ -361,15 +370,17 @@ export function TwoStepDialog({
         ) : codes !== undefined ? (
           <RecoveryCodes codes={codes}>
             <button type="button" className="button primary small" onClick={() => setCodes(undefined)}>
-              Done
+              {t('Done')}
             </button>
           </RecoveryCodes>
         ) : mode ? (
           <form onSubmit={confirm.submit}>
             <p>
               {mode === 'codes'
-                ? 'Your unused recovery codes stop working and ten new ones are shown once.'
-                : 'Your account will be protected by your password only, and your other sessions sign out.'}
+                ? t('Your unused recovery codes stop working and ten new ones are shown once.')
+                : t(
+                    'Your account will be protected by your password only, and your other sessions sign out.',
+                  )}
             </p>
             <div className="form-fields">
               <PasswordField />
@@ -383,11 +394,11 @@ export function TwoStepDialog({
                 onClick={() => setMode(undefined)}
                 disabled={confirm.pending}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button className="button primary" disabled={confirm.pending}>
                 {confirm.pending && <LoaderCircle className="spin" size={16} />}
-                {mode === 'codes' ? 'Replace recovery codes' : 'Turn off'}
+                {mode === 'codes' ? t('Replace recovery codes') : t('Turn off')}
               </button>
             </div>
           </form>
@@ -395,17 +406,18 @@ export function TwoStepDialog({
           <>
             {user.mfaRequired && (
               <p className="adm-muted">
-                Administrators must keep two-step sign-in on. If you change phones, ask another administrator
-                to reset it, then set it up again.
+                {t(
+                  'Administrators must keep two-step sign-in on. If you change phones, ask another administrator to reset it, then set it up again.',
+                )}
               </p>
             )}
             <div className="adm-buttons">
               <button className="button secondary small" onClick={() => setMode('codes')}>
-                Replace recovery codes
+                {t('Replace recovery codes')}
               </button>
               {!user.mfaRequired && (
                 <button className="button danger-ghost small" onClick={() => setMode('disable')}>
-                  Turn off
+                  {t('Turn off')}
                 </button>
               )}
             </div>
@@ -414,7 +426,7 @@ export function TwoStepDialog({
           <div className="adm-buttons">
             <button className="button primary small" onClick={() => setMode('setup')}>
               <ShieldCheck size={13} />
-              Set up two-step sign-in
+              {t('Set up two-step sign-in')}
             </button>
           </div>
         )}

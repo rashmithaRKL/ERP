@@ -1879,3 +1879,14 @@ apply; every record is made by its own domain command.
 Both new tables carry the V120 `tenant_isolation` policy (ENABLE + FORCE). State key `start_pack` (13500). Audit
 `SHOP_PROFILE_SET`, `SHOP_FEATURES_UPDATED`, `START_PACK_SAMPLES_REMOVED`, `ITEM_SALE_CONTROLS_SET` and
 `WASTE_EXPIRY_ALERTS_ADDED`.
+
+## Receipt language (`V135__receipt_language.sql`, B6a)
+
+| Table or change | Purpose and rules |
+|---|---|
+| `pos_registers` + `receipt_language text` | The language the register prints customer receipts in: `EN` (default, also for existing registers, so they print as before), `SI` (Sinhala), `TA` (Tamil) or `EN_SI` (English with Sinhala beside it). NOT NULL, CHECK in the four codes. Set by managers on the register (`receiptLanguage`), read by the till with the register (`receipt_language`) and kept in the offline till's register copy; the register audit row carries the before and after. |
+
+Receipts, returns, the drawer slip and the printer test print as HTML through the browser and the operating system's
+printer driver, so Sinhala and Tamil letters come from the computer's system fonts; nothing sends raw ESC/POS code
+pages. The till's interface language (English, Sinhala or Tamil) is a per-device choice in the browser and is not
+stored in the database. No state key and no new table.

@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Empty, Table } from '../../components';
 import type { Row } from '../../lib/api';
-import { date, fmt, money, num, text, today } from '../../lib/format';
+import { dateIn, fmt, money, num, text, today } from '../../lib/format';
 import { QueryState } from '../inventory/shared';
 import { tableRows, useBranchStock, useBranches, usePerformance } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 /** The Stock tab of `/branches`: on hand and in transit per product and branch, with the nearest expiry. */
 export function StockTab() {
+  const { locale, t } = useLocale();
   const branches = useBranches();
   const [branchId, setBranchId] = useState('');
   const stock = useBranchStock(branchId);
@@ -20,21 +23,24 @@ export function StockTab() {
       <QueryState pending={stock.isPending} error={stock.error} retry={() => void stock.refetch()}>
         {rows.length === 0 ? (
           <Empty
-            title="No stock at this branch"
-            body="Stock arrives by production, purchase or a branch transfer."
+            title={t('No stock at this branch')}
+            body={t('Stock arrives by production, purchase or a branch transfer.')}
           />
         ) : (
           <Table
             rows={tableRows(rows, (r) => `${r.branch_id}:${r.item_id}`)}
             pageSize={20}
             columns={[
-              { label: 'Branch', render: (r) => text(r.branch_name) },
-              { label: 'Product', render: (r) => text(r.name) },
-              { label: 'SKU', render: (r) => text(r.sku) },
-              { label: 'On hand', render: (r) => `${fmt(r.on_hand, 3)} ${text(r.uom)}` },
-              { label: 'In transit', render: (r) => (num(r.in_transit) ? fmt(r.in_transit, 3) : '—') },
-              { label: 'Next expiry', render: (r) => (r.next_expiry ? date(r.next_expiry) : '—') },
-              ...(valued ? [{ label: 'Value', render: (r: Row) => money(r.stock_value) }] : []),
+              { label: t('Branch'), render: (r) => text(r.branch_name) },
+              { label: t('Product'), render: (r) => text(r.name) },
+              { label: t('SKU'), render: (r) => text(r.sku) },
+              { label: t('On hand'), render: (r) => `${fmt(r.on_hand, 3)} ${text(r.uom)}` },
+              { label: t('In transit'), render: (r) => (num(r.in_transit) ? fmt(r.in_transit, 3) : '—') },
+              {
+                label: t('Next expiry'),
+                render: (r) => (r.next_expiry ? dateIn(r.next_expiry, locale) : '—'),
+              },
+              ...(valued ? [{ label: t('Value'), render: (r: Row) => money(r.stock_value) }] : []),
             ]}
           />
         )}
@@ -52,14 +58,15 @@ export function BranchPicker({
   value: string;
   onChange: (id: string) => void;
   branches: { id: string; name: string }[];
-  label?: string;
+  label?: ShopText;
 }) {
+  const { t } = useLocale();
   if (branches.length < 2) return null;
   return (
     <label className="field">
-      <span>{label}</span>
+      <span>{t(label)}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">All branches</option>
+        <option value="">{t('All branches')}</option>
         {branches.map((b) => (
           <option key={b.id} value={b.id}>
             {b.name}
@@ -85,9 +92,10 @@ export const marginText = (pct: unknown) =>
  * and margin (cost roles only), waste and transfer losses between two days.
  */
 export function PerformanceTab() {
-  const t = today();
-  const [from, setFrom] = useState(addDays(t, -6));
-  const [to, setTo] = useState(t);
+  const { t } = useLocale();
+  const day = today();
+  const [from, setFrom] = useState(addDays(day, -6));
+  const [to, setTo] = useState(day);
   const branches = useBranches();
   const [branchId, setBranchId] = useState('');
   const performance = usePerformance(from, to, branchId);
@@ -97,7 +105,7 @@ export function PerformanceTab() {
     <div className="branch-tab">
       <div className="bake-toolbar">
         <label className="field">
-          <span>From</span>
+          <span>{t('From')}</span>
           <input
             type="date"
             value={from}
@@ -106,7 +114,7 @@ export function PerformanceTab() {
           />
         </label>
         <label className="field">
-          <span>To</span>
+          <span>{t('To')}</span>
           <input
             type="date"
             value={to}
@@ -125,40 +133,40 @@ export function PerformanceTab() {
           <>
             <div className="summary-strip">
               <div>
-                <span>Net sales</span>
+                <span>{t('Net sales')}</span>
                 <strong>{money(performance.data.totals.net_sales)}</strong>
               </div>
               {cost && (
                 <div>
-                  <span>Margin</span>
+                  <span>{t('Margin')}</span>
                   <strong>{money(performance.data.totals.branch_margin)}</strong>
                 </div>
               )}
               <div>
-                <span>Waste at cost</span>
+                <span>{t('Waste at cost')}</span>
                 <strong>{money(performance.data.totals.waste_value)}</strong>
               </div>
               <div>
-                <span>Transfer losses</span>
+                <span>{t('Transfer losses')}</span>
                 <strong>{money(performance.data.totals.loss_value)}</strong>
               </div>
             </div>
             <Table
               rows={tableRows(rows, (r) => r.branch_id)}
               columns={[
-                { label: 'Branch', render: (r) => text(r.name) },
-                { label: 'Receipts', render: (r) => fmt(r.receipts) },
-                { label: 'Till', render: (r) => money(r.till_sales) },
-                { label: 'Wholesale', render: (r) => money(r.wholesale_sales) },
-                { label: 'Net sales', render: (r) => money(r.net_sales) },
+                { label: t('Branch'), render: (r) => text(r.name) },
+                { label: t('Receipts'), render: (r) => fmt(r.receipts) },
+                { label: t('Till'), render: (r) => money(r.till_sales) },
+                { label: t('Wholesale'), render: (r) => money(r.wholesale_sales) },
+                { label: t('Net sales'), render: (r) => money(r.net_sales) },
                 ...(cost
                   ? [
-                      { label: 'Margin', render: (r: Row) => money(r.branch_margin) },
-                      { label: 'Margin %', render: (r: Row) => marginText(r.branch_margin_pct) },
+                      { label: t('Margin'), render: (r: Row) => money(r.branch_margin) },
+                      { label: t('Margin %'), render: (r: Row) => marginText(r.branch_margin_pct) },
                     ]
                   : []),
-                { label: 'Waste', render: (r) => money(r.waste_value) },
-                { label: 'Losses', render: (r) => money(r.loss_value) },
+                { label: t('Waste'), render: (r) => money(r.waste_value) },
+                { label: t('Losses'), render: (r) => money(r.loss_value) },
               ]}
             />
           </>

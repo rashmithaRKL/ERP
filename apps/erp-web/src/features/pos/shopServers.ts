@@ -3,6 +3,8 @@ import { request } from '../../lib/api';
 import { fmt } from '../../lib/format';
 import { ago } from '../backups/backupStatus';
 import { POS } from './api';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
 
 /**
  * V126 shop servers: the owner's view of each paired shop PC (`GET /pos/shop-servers`, `/api/state` key
@@ -103,7 +105,8 @@ export function clock(iso: string | null | undefined): string {
   });
 }
 
-const sales = (n: number) => `${fmt(n)} ${n === 1 ? 'sale' : 'sales'}`;
+const sales = (n: number, t: Translate = englishText) =>
+  n === 1 ? t('1 sale') : t('{count} sales', { count: fmt(n) });
 
 /** Whether the owner should treat the shop server as offline now (the watch marked it, or it fell silent). */
 export function isOffline(row: ShopServer): boolean {
@@ -111,24 +114,34 @@ export function isOffline(row: ShopServer): boolean {
 }
 
 /** "Front shop server offline since 10:42 · 37 sales waiting". */
-export function offlineText(row: ShopServer): string {
+export function offlineText(row: ShopServer, t: Translate = englishText): string {
   const since = clock(row.offline_since ?? row.last_heartbeat_at);
-  const waiting = row.queue_length > 0 ? ` · ${sales(row.queue_length)} waiting` : '';
-  return `${row.name} offline${since ? ` since ${since}` : ''}${waiting}`;
+  const waiting =
+    row.queue_length > 0 ? ` · ${t('{sales} waiting', { sales: sales(row.queue_length, t) })}` : '';
+  const offline = since
+    ? t('{name} offline since {time}', { name: row.name, time: since })
+    : t('{name} offline', { name: row.name });
+  return `${offline}${waiting}`;
 }
 
 /** "37 offline sales synced, 2 need review" (as the cloud's SHOP_SERVER_SYNCED audit says it). */
-export function syncText(sync: ShopServerSync | null | undefined): string {
-  if (!sync) return 'No offline sales forwarded yet';
+export function syncText(sync: ShopServerSync | null | undefined, t: Translate = englishText): string {
+  if (!sync) return t('No offline sales forwarded yet');
   const synced = sync.posted + sync.flagged + sync.held;
   const review = sync.flagged + sync.held;
   const already = Math.max(0, sync.sent - synced - sync.refused);
   let out =
     synced === 0 && already > 0
-      ? `${fmt(already)} offline ${already === 1 ? 'sale' : 'sales'} already synced`
-      : `${fmt(synced)} offline ${synced === 1 ? 'sale' : 'sales'} synced${already > 0 ? `, ${fmt(already)} already synced` : ''}`;
-  if (review > 0) out += `, ${fmt(review)} ${review === 1 ? 'needs' : 'need'} review`;
-  if (sync.refused > 0) out += `, ${fmt(sync.refused)} refused`;
+      ? already === 1
+        ? t('1 offline sale already synced')
+        : t('{count} offline sales already synced', { count: fmt(already) })
+      : (synced === 1
+          ? t('1 offline sale synced')
+          : t('{count} offline sales synced', { count: fmt(synced) })) +
+        (already > 0 ? `, ${t('{count} already synced', { count: fmt(already) })}` : '');
+  if (review > 0)
+    out += `, ${review === 1 ? t('1 needs review') : t('{count} need review', { count: fmt(review) })}`;
+  if (sync.refused > 0) out += `, ${t('{count} refused', { count: fmt(sync.refused) })}`;
   return out;
 }
 
@@ -188,15 +201,23 @@ export function shopServerNotices(rows: ShopServer[] | undefined, now: Date): Sh
 /** The business overview badge: the worst shop server state in one line, or null when every shop server is fine. */
 export function shopServerBadge(
   rows: ShopServer[] | undefined,
+  t: Translate = englishText,
 ): { tone: 'red' | 'amber'; label: string } | null {
   const paired = (rows ?? []).filter((r) => r.status === 'PAIRED');
   const offline = paired.filter(isOffline);
-  if (offline.length === 1) return { tone: 'red', label: offlineText(offline[0]) };
+  if (offline.length === 1) return { tone: 'red', label: offlineText(offline[0], t) };
   if (offline.length > 1) {
     const waiting = offline.reduce((sum, r) => sum + r.queue_length, 0);
-    return { tone: 'red', label: `${offline.length} shop servers offline · ${sales(waiting)} waiting` };
+    return {
+      tone: 'red',
+      label: t('{count} shop servers offline · {sales} waiting', {
+        count: offline.length,
+        sales: sales(waiting, t),
+      }),
+    };
   }
   const updates = paired.filter((r) => r.update_required);
-  if (updates.length) return { tone: 'amber', label: `Update shop server ${updates[0].name}` };
+  if (updates.length)
+    return { tone: 'amber', label: t('Update shop server {name}', { name: updates[0].name }) };
   return null;
 }

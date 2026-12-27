@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BakerySummary, User } from '../../lib/api';
 import { bakeryLines } from '../overview/business';
 import { BAKERY, whatIfQuery } from './api';
@@ -17,6 +17,8 @@ import {
   startingQuantities,
   validQuantity,
 } from './plan';
+import { translate } from '../i18n/catalog';
+import { SHOP_LOCALES, englishLeft, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
 const workspace = vi.hoisted(() => ({ role: 'PLANNER' }));
 vi.mock('../../app/workspace', () => ({
@@ -130,32 +132,33 @@ function render(node: React.ReactNode, seed: (client: QueryClient) => void) {
   return renderToStaticMarkup(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
+const confirmed = view({
+  plan: {
+    id: 'plan-1',
+    number: 'BKP-1',
+    plan_date: '2026-12-29',
+    warehouse_id: 'shop',
+    warehouse_name: 'Main shop',
+    status: 'CONFIRMED',
+    version: 2,
+    notes: '',
+    confirmed_by_name: 'Planner',
+    confirmed_at: '2026-12-25T10:00:00Z',
+    baked_by_name: null,
+    baked_at: null,
+    bake_kind: null,
+    bake_value: null,
+    past: false,
+    lines: [
+      { line_no: 1, item_id: 'fish-bun', planned_quantity: 60 },
+      { line_no: 2, item_id: 'sandwich-bread', planned_quantity: '24.000000' },
+    ] as never,
+  },
+});
+
 describe('bake plan editing', () => {
   it('starts from the suggestions, or from the confirmed plan once there is one', () => {
     expect(startingQuantities(view())).toEqual({ 'fish-bun': '50', 'sandwich-bread': '24' });
-    const confirmed = view({
-      plan: {
-        id: 'plan-1',
-        number: 'BKP-1',
-        plan_date: '2026-12-29',
-        warehouse_id: 'shop',
-        warehouse_name: 'Main shop',
-        status: 'CONFIRMED',
-        version: 2,
-        notes: '',
-        confirmed_by_name: 'Planner',
-        confirmed_at: '2026-12-25T10:00:00Z',
-        baked_by_name: null,
-        baked_at: null,
-        bake_kind: null,
-        bake_value: null,
-        past: false,
-        lines: [
-          { line_no: 1, item_id: 'fish-bun', planned_quantity: 60 },
-          { line_no: 2, item_id: 'sandwich-bread', planned_quantity: '24.000000' },
-        ] as never,
-      },
-    });
     expect(startingQuantities(confirmed)).toEqual({ 'fish-bun': '60', 'sandwich-bread': '24' });
     expect(edited(confirmed, { 'fish-bun': '60' }, 'fish-bun')).toBe(true);
     expect(
@@ -251,25 +254,27 @@ describe('bake plan editing', () => {
   });
 });
 
+const sheet = {
+  business: 'Choice Of Collection <Main>',
+  date: '2026-12-29',
+  label: 'Unduvap Poya · busier day ×1.30',
+  number: 'BKP-1',
+  lines: [
+    {
+      section: 'Short eats',
+      name: 'Fish bun',
+      uom: 'pcs',
+      quantity: 50,
+      note: 'includes 4 pcs for cake orders',
+    },
+    { section: 'Bread', name: 'Sandwich bread', uom: 'pcs', quantity: 24 },
+    { section: 'Short eats', name: 'Egg & <onion> roll', uom: 'pcs', quantity: 30 },
+    { section: 'Cakes', name: 'Butter cake', uom: 'pcs', quantity: 0 },
+  ],
+};
+
 describe("baker's sheet", () => {
-  const html = bakerSheetHtml({
-    business: 'Choice Of Collection <Main>',
-    date: '2026-12-29',
-    label: 'Unduvap Poya · busier day ×1.30',
-    number: 'BKP-1',
-    lines: [
-      {
-        section: 'Short eats',
-        name: 'Fish bun',
-        uom: 'pcs',
-        quantity: 50,
-        note: 'includes 4 pcs for cake orders',
-      },
-      { section: 'Bread', name: 'Sandwich bread', uom: 'pcs', quantity: 24 },
-      { section: 'Short eats', name: 'Egg & <onion> roll', uom: 'pcs', quantity: 30 },
-      { section: 'Cakes', name: 'Butter cake', uom: 'pcs', quantity: 0 },
-    ],
-  });
+  const html = bakerSheetHtml(sheet);
 
   it('prints on A4 in large type, one block per section in plan order', () => {
     expect(html).toContain('size:A4');
@@ -451,4 +456,42 @@ describe('bakery on the overview and in attention', () => {
       ).map((l) => l.title),
     ).toEqual(["Tomorrow's bake: 1 product · all ingredients in stock"]);
   });
+});
+
+describe('the bake plan in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  it.each(SHOP_LOCALES)('%s: the suggested and the confirmed plan have no English left', async (locale) => {
+    const plan = <PlanTab date="2026-12-29" today="2026-12-25" setDate={() => undefined} />;
+    workspace.role = 'PLANNER';
+    const html = await expectTranslated(
+      locale,
+      plan,
+      (node) => render(node, (c) => c.setQueryData([BAKERY, 'plan', '2026-12-29', ''], view())),
+      { ...view(), suggestions: view().suggestions.map((s) => ({ ...s, reason: '' })) },
+    );
+    expect(html).not.toContain('Avg Tue');
+    workspace.role = 'FINANCE';
+    await expectTranslated(
+      locale,
+      plan,
+      (node) => render(node, (c) => c.setQueryData([BAKERY, 'plan', '2026-12-29', ''], confirmed)),
+      {
+        ...confirmed,
+        suggestions: confirmed.suggestions.map((s) => ({ ...s, reason: '' })),
+        plan: { ...confirmed.plan, lines: confirmed.plan!.lines.map((l) => ({ ...l, reason: '' })) },
+      },
+    );
+  });
+
+  it.each(SHOP_LOCALES)(
+    "%s: the baker's sheet prints in the language, with the day in its words",
+    (locale) => {
+      const html = bakerSheetHtml(sheet, (key, values) => translate(locale, key, values), locale);
+      expect(html).toContain(`<html lang="${locale.slice(0, 2)}">`);
+      expect(englishLeft(html, sheet)).toEqual([]);
+      expect(html).not.toMatch(/Tuesday|December/);
+      expect(html).toContain("'Noto Sans Sinhala'");
+    },
+  );
 });

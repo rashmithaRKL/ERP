@@ -1,10 +1,12 @@
 import { Overlay } from '../../components';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 /**
  * The till's keyboard shortcuts (Bakery POS Phase 2), in the order the help lists them. Function keys work anywhere on
  * the sale screen while no dialog is open; the documented list is in `docs/workflows/RETAIL_POS.md`.
  */
-export const TILL_SHORTCUTS: { keys: string[]; action: string }[] = [
+export const TILL_SHORTCUTS: { keys: string[]; action: ShopText }[] = [
   { keys: ['F2'], action: 'Search or scan: puts the cursor in the search field' },
   {
     keys: ['↑', '↓', 'Enter'],
@@ -21,10 +23,11 @@ export const TILL_SHORTCUTS: { keys: string[]; action: string }[] = [
 ];
 
 export function ShortcutHelp({ onClose }: { onClose: () => void }) {
+  const { t } = useLocale();
   return (
     <Overlay
-      title="Keyboard shortcuts"
-      subtitle="A barcode scanner works anywhere on the sale screen"
+      title={t('Keyboard shortcuts')}
+      subtitle={t('A barcode scanner works anywhere on the sale screen')}
       onClose={onClose}
       focusFirstField={false}
     >
@@ -39,13 +42,13 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
                 </span>
               ))}
             </dt>
-            <dd>{shortcut.action}</dd>
+            <dd>{t(shortcut.action)}</dd>
           </div>
         ))}
       </dl>
       <div className="dialog-footer">
         <button type="button" className="button primary" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
     </Overlay>

@@ -1,11 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { MotionProvider } from '../../motion/motion';
 import { emptyCart } from './cart';
 import { completionFailure, loadTill, savePending, shiftRecoveryRequired } from './offline';
 import { panelDialog } from './sale';
 import { recoveryLink, recoveryReasonProblem, reportActions, shiftBlock } from './shiftRecovery';
 import { CloseSession } from './TillActions';
+import { SessionReportView } from './PosHistory';
+import type { SessionReport } from './api';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
 const stale = {
   session: { id: 's1', number: 'FC-S00007', business_date: '2026-12-17', cashier: 'Nimali' },
@@ -165,5 +168,89 @@ describe('midnight cut-over (offline completion)', () => {
     expect(shiftRecoveryRequired(new TypeError('Failed to fetch'))).toBe(false);
     expect(completionFailure(new TypeError('Failed to fetch'))).toBe('uncertain');
     expect(completionFailure(Object.assign(new Error('Prices changed'), { status: 409 }))).toBe('refused');
+  });
+});
+
+describe('closing a shift in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const methods = [
+    { id: 'cash', type: 'CASH', name: 'Cash' },
+    { id: 'card', type: 'CARD', name: 'Card' },
+  ];
+
+  const report = (kind: 'X' | 'Z'): SessionReport => ({
+    kind,
+    blind: kind === 'X',
+    can_review: true,
+    session: {
+      business_date: '2026-12-26',
+      status: kind === 'X' ? 'OPEN' : 'REVIEW',
+      cashier: 'Nadeesha',
+      opening_float: 5000,
+      expected_cash: 25000,
+      counted_cash: 24900,
+      variance: -100,
+      close_note: 'Counted twice',
+      review_note: null,
+      recovery_reason: null,
+      close_posting_date: '2026-12-26',
+      handover_from_number: 'FC-S0006',
+      counted_by_name: 'Nadeesha',
+      reviewed_by_name: null,
+    },
+    sales: {
+      completed: 42,
+      total_amount: 52000,
+      discount_total: 800,
+      tax_amount: 0,
+      voided: 1,
+      voided_amount: 450,
+      cost_amount: 30000,
+    },
+    returns: { returns: 1, returned_amount: 118 },
+    cash: { cash_in: 0, cash_out: 1000, no_sales: 1 },
+    voids: { events: 2, amount: 300 },
+    parked: 1,
+    offline: { sales: 3, amount: 1800, settled_after_count: 1, waiting: 0, held: 0, to_review: 1 },
+    methods: [
+      {
+        name: 'Cash',
+        taken: 40000,
+        refunded: 118,
+        net: 39882,
+        expected: 25000,
+        counted: 24900,
+        variance: -100,
+      },
+    ],
+    tax: [{ code: 'VAT-STD', net_amount: 1000, tax_amount: 180 }],
+    overrides: [{ action: 'NO_SALE', used: 1 }],
+  });
+
+  it.each(SHOP_LOCALES)('%s: the X and Z reports have no English left', async (locale) => {
+    for (const kind of ['X', 'Z'] as const)
+      await expectTranslated(
+        locale,
+        <SessionReportView report={report(kind)} />,
+        (node) => renderToStaticMarkup(<MotionProvider>{node}</MotionProvider>),
+        report(kind),
+      );
+  });
+
+  it.each(SHOP_LOCALES)('%s: the close and the recovery count have no English left', async (locale) => {
+    for (const recovery of [false, true])
+      await expectTranslated(
+        locale,
+        <CloseSession
+          recovery={recovery}
+          sessionId="s1"
+          methods={methods}
+          onClose={() => {}}
+          onDone={() => {}}
+        />,
+        (node) => renderToStaticMarkup(<MotionProvider>{node}</MotionProvider>),
+        methods,
+      );
   });
 });

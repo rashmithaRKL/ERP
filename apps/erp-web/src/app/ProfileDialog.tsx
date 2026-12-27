@@ -11,10 +11,12 @@ import { request } from '../lib/api';
 import type { User } from '../lib/api';
 import { endBrowserSession } from '../lib/browserStorage';
 import { AccountSecurity } from '../features/account/AccountSecurity';
+import { LanguageSwitcher } from '../features/i18n/LanguageSwitcher';
 import { BuildVersion } from './BuildVersion';
 import type { AuthConfig } from './DemoAccounts';
 import { OPERATOR_PATH } from './session';
 import { signOut } from './signOut';
+import { useLocale } from '../features/i18n/LocaleProvider';
 
 /** Where a demo persona starts: the scoped inventory (V37), the operator console (V42) or the overview. */
 function personaHome(role: string) {
@@ -38,6 +40,7 @@ export function ProfileDialog({
   onTwoStep: () => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [pending, setPending] = useState<'' | 'switch' | 'restart' | 'sign-out'>('');
   const [error, setError] = useState('');
   const scopedPersona = user.email === 'demo.scoped@dexlanka.test';
@@ -82,7 +85,7 @@ export function ProfileDialog({
   }
   return (
     <Overlay
-      title="Your workspace profile"
+      title={t('Your workspace profile')}
       subtitle={user.email}
       onClose={() => {
         if (!pending) onClose();
@@ -104,26 +107,28 @@ export function ProfileDialog({
         </div>
         {demo && (
           <>
-            <h3>Explore the demo</h3>
+            <h3>{t('Explore the demo')}</h3>
             <p className="muted">
               {user.publicDemo
-                ? 'Choose a role to explore its workspace.'
-                : 'Demo-only role switching. Use a different planner or administrator to approve an order you created.'}
+                ? t('Choose a role to explore its workspace.')
+                : t(
+                    'Demo-only role switching. Use a different planner or administrator to approve an order you created.',
+                  )}
             </p>
             <div className="role-options">
               {[
-                { role: 'admin', name: 'Nimal Perera', title: 'Company administrator' },
-                { role: 'planner', name: 'Dilini Fernando', title: 'Production planner' },
-                { role: 'warehouse', name: 'Amal Jayasinghe', title: 'Warehouse manager' },
-                { role: 'scoped', name: 'Nimashi Wijesinghe', title: 'Warehouse access by assignment' },
-                { role: 'operator', name: 'Kasun Silva', title: 'Machine operator' },
-                { role: 'quality', name: 'Tharushi Senanayake', title: 'Quality officer' },
-                { role: 'maintenance', name: 'Ruwan Wickramasinghe', title: 'Maintenance technician' },
-                { role: 'finance', name: 'Sanduni Rajapaksa', title: 'Accountant' },
-                { role: 'hr', name: 'Anjali Gunawardena', title: 'HR officer' },
-                { role: 'cashier', name: 'Ishara Gunawardena', title: 'Cashier' },
-                { role: 'platform', name: 'Super admin', title: 'Platform operator console' },
-                { role: 'trial', name: 'Trial workspace', title: 'Trial workspace administrator' },
+                { role: 'admin', name: 'Nimal Perera', title: t('Company administrator') },
+                { role: 'planner', name: 'Dilini Fernando', title: t('Production planner') },
+                { role: 'warehouse', name: 'Amal Jayasinghe', title: t('Warehouse manager') },
+                { role: 'scoped', name: 'Nimashi Wijesinghe', title: t('Warehouse access by assignment') },
+                { role: 'operator', name: 'Kasun Silva', title: t('Machine operator') },
+                { role: 'quality', name: 'Tharushi Senanayake', title: t('Quality officer') },
+                { role: 'maintenance', name: 'Ruwan Wickramasinghe', title: t('Maintenance technician') },
+                { role: 'finance', name: 'Sanduni Rajapaksa', title: t('Accountant') },
+                { role: 'hr', name: 'Anjali Gunawardena', title: t('HR officer') },
+                { role: 'cashier', name: 'Ishara Gunawardena', title: t('Cashier') },
+                { role: 'platform', name: 'Super admin', title: t('Platform operator console') },
+                { role: 'trial', name: 'Trial workspace', title: t('Trial workspace administrator') },
               ]
                 .filter(
                   (r) => !user.publicDemo || !['admin', 'platform', 'trial', 'hr', 'scoped'].includes(r.role),
@@ -146,29 +151,31 @@ export function ProfileDialog({
             {error}
           </div>
         )}
+        <h3>{t('settings.language')}</h3>
+        <LanguageSwitcher />
         {!user.publicDemo && <AccountSecurity user={user} />}
         <div className="profile-actions">
           {!user.publicDemo && (
             <>
               <button className="button secondary" disabled={!!pending} onClick={onChangePassword}>
                 <KeyRound size={15} />
-                Change password
+                {t('Change password')}
               </button>
               <button className="button secondary" disabled={!!pending} onClick={onTwoStep}>
                 <ShieldCheck size={15} />
-                Two-step sign-in{user.mfaEnabled ? ' · on' : ''}
+                {user.mfaEnabled ? t('Two-step sign-in · on') : t('Two-step sign-in')}
               </button>
             </>
           )}
           {demo && (
             <button className="button secondary" disabled={!!pending} onClick={() => void openSession()}>
               {pending === 'restart' ? <LoaderCircle className="spin" size={15} /> : <RotateCcw size={15} />}
-              Restart demo session
+              {t('Restart demo session')}
             </button>
           )}
           <button className="button primary" disabled={!!pending} onClick={() => void leave()}>
             {pending === 'sign-out' ? <LoaderCircle className="spin" size={15} /> : <LogOut size={15} />}
-            Sign out
+            {t('Sign out')}
           </button>
         </div>
         <BuildVersion />

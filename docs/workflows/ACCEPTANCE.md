@@ -1520,6 +1520,36 @@ reads unnaturally rather than failing the step.
    the figures, and the Open links stay visible. Check the dark theme and that Sinhala text renders (no boxes).
 9. A new workspace without a bake recipe: its owner's examples have no bake, cake or margin questions.
 
+## Sinhala and Tamil at the shop browser acceptance (V135, B6a)
+
+After the API restart that applies V135, the Choice Of Collection **Front counter** register prints English with Sinhala
+and the **Cake counter** register prints Sinhala. **The Sinhala and Tamil wording is a first draft for a native speaker
+to review**: note any phrase that reads unnaturally rather than failing the step. Print to the XP-80A (or the system's
+PDF printer) through the browser.
+
+1. On the sign-in screen choose **සිංහල**: the form, the buttons and the sample sign-ins are in Sinhala. Sign in as
+   `cashier@choiceofcollection.demo`. The navigation, top bar and profile (name → language, devices, password,
+   two-step sign-in) are in Sinhala; the profile's language buttons show the current choice. Reload: Sinhala stays (the
+   choice is kept on this device).
+2. **Point of sale → New sale**: open a shift (Sinhala dialog), add three products by tile and by search, change a
+   quantity (the void dialog shows Sinhala reasons), hold the sale and recall it from **Parked bills**, then pay in
+   cash with change. The offline banner (turn the network off for a moment) and the unlock screen are in Sinhala.
+3. The receipt of the Front counter prints English with Sinhala beside it; switch the register to **Sinhala**
+   (Registers → Receipt language) and reprint: every word on the paper is Sinhala, the letters print (no boxes) on
+   80 mm, and on 58 mm after changing the paper width. Print the **printer test**: the Sinhala and Tamil line prints.
+4. **My shift** → X report, then close the shift and count: the count, the Z report and the variance are in Sinhala.
+5. Choose **தமிழ்** in the profile and repeat steps 2 and 4 in Tamil; set the register's receipt language to **Tamil**
+   and reprint the receipt and a return: every word is Tamil.
+6. Sign in as `owner@choiceofcollection.demo` in Sinhala: the business overview cards, **Cake orders** (a booking with
+   a deposit), **Cake calendar**, **Online cakes** (a request and its drawer), **Bake plan** (confirm, then print the
+   baker's sheet: Sinhala words and date), **Waste & expiry** (leftovers, markdowns, expiring, report), **Settings →
+   Notifications** (setup, delivery log, test inbox), **Branches** (orders, transfers with a dispatch note, stock and
+   performance) and **Wholesale** (the day's orders and a delivery note) are in Sinhala. Repeat a few in Tamil.
+7. At 390 px wide (a phone or a narrow window) and at the till's tablet width in Sinhala and in Tamil: no button or
+   table pushes the page wider than the screen, and long words wrap inside their button.
+8. Back-office pages outside B6a (Products, Inventory, Accounting, POS setup, Recipes, Margins, COD deliveries, the
+   attention list) stay English; switching back to **English** restores every screen exactly as before V135.
+
 ## Notifications browser acceptance (V124)
 
 The demo sends nothing outside the computer: every channel uses the development provider, and what it "delivers"

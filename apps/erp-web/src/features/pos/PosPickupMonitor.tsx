@@ -10,8 +10,10 @@ import { serverCents } from '../receivables/money';
 import { POS, qs, useRegisters } from './api';
 import { posCents } from './money';
 import { Money } from './shared';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
-const filters = [
+const filters: { value: string; label: ShopText }[] = [
   { value: 'OPEN', label: 'Open' },
   { value: 'TODAY', label: 'Due today' },
   { value: 'OVERDUE', label: 'Overdue' },
@@ -22,19 +24,21 @@ const filters = [
 const pageSize = 30;
 type MonitorResult = { items: Row[]; next: string; counts: { open: number; today: number; overdue: number } };
 const pickupTime = (row: Row) => text(row.pickup_at).replace('T', ' ');
-const orderType = (row: Row) => (row.kind === 'CAKE' ? 'Cake order' : 'Reservation');
+const orderType = (row: Row): ShopText => (row.kind === 'CAKE' ? 'Cake order' : 'Reservation');
 
 function PickupStatus({ row }: { row: Row }) {
+  const { t } = useLocale();
   if (row.overdue)
     return (
       <span className="badge amber">
-        <i /> Overdue
+        <i /> {t('Overdue')}
       </span>
     );
   return <Badge value={row.status} />;
 }
 
 export function PosPickupMonitor() {
+  const { t } = useLocale();
   const [status, setStatus] = useState('OPEN');
   const [registerId, setRegisterId] = useState('');
   const [kind, setKind] = useState('');
@@ -65,22 +69,22 @@ export function PosPickupMonitor() {
   return (
     <>
       <Tabs
-        label="Pickup status"
-        items={filters.map((filter) => ({ ...filter, count: totals[filter.value] }))}
+        label={t('Pickup status')}
+        items={filters.map((filter) => ({ ...filter, label: t(filter.label), count: totals[filter.value] }))}
         value={status}
         onChange={(value) => {
           setStatus(value);
           setCursors(['']);
         }}
       />
-      <section className="pos-pane-body" aria-label="Pickup monitor">
+      <section className="pos-pane-body" aria-label={t('Pickup monitor')}>
         <div className="pos-toolbar">
           <label className="search-input pos-receipt-search">
             <Search size={16} aria-hidden="true" />
             <input
               type="search"
-              aria-label="Search pickup number or customer"
-              placeholder="Search pickup number or customer"
+              aria-label={t('Search pickup number or customer')}
+              placeholder={t('Search pickup number or customer')}
               maxLength={100}
               value={query}
               onChange={(event) => {
@@ -90,7 +94,7 @@ export function PosPickupMonitor() {
             />
           </label>
           <label className="pos-register-filter">
-            Register
+            {t('Register')}
             <select
               value={registerId}
               onChange={(event) => {
@@ -98,7 +102,7 @@ export function PosPickupMonitor() {
                 setCursors(['']);
               }}
             >
-              <option value="">All registers</option>
+              <option value="">{t('All registers')}</option>
               {registers.data?.items.map((register) => (
                 <option key={register.id} value={register.id}>
                   {text(register.name)}
@@ -107,7 +111,7 @@ export function PosPickupMonitor() {
             </select>
           </label>
           <label className="pos-register-filter">
-            Type
+            {t('Type')}
             <select
               value={kind}
               onChange={(event) => {
@@ -115,9 +119,9 @@ export function PosPickupMonitor() {
                 setCursors(['']);
               }}
             >
-              <option value="">All pickup types</option>
-              <option value="CAKE">Cake order</option>
-              <option value="RESERVATION">Reservation</option>
+              <option value="">{t('All pickup types')}</option>
+              <option value="CAKE">{t('Cake order')}</option>
+              <option value="RESERVATION">{t('Reservation')}</option>
             </select>
           </label>
           <span className="pos-spacer" />
@@ -127,15 +131,15 @@ export function PosPickupMonitor() {
             disabled={monitor.isFetching}
             onClick={() => void monitor.refetch()}
           >
-            Refresh pickups
+            {t('Refresh pickups')}
           </button>
         </div>
         {registers.isError && (
           <p role="alert" className="form-error">
-            Register choices could not be loaded.
+            {t('Register choices could not be loaded.')}
           </p>
         )}
-        {monitor.isPending && <p role="status">Loading pickups…</p>}
+        {monitor.isPending && <p role="status">{t('Loading pickups…')}</p>}
         {monitor.isError && (
           <p role="alert" className="form-error">
             {monitor.error.message}
@@ -145,13 +149,13 @@ export function PosPickupMonitor() {
           (monitor.data.items.length ? (
             <Table
               compact
-              label="Pickup schedule"
+              label={t('Pickup schedule')}
               pageSize={pageSize}
               rows={monitor.data.items}
               onRow={setSelected}
               columns={[
                 {
-                  label: 'Pickup',
+                  label: t('Pickup'),
                   render: (row) => (
                     <button
                       type="button"
@@ -165,16 +169,19 @@ export function PosPickupMonitor() {
                     </button>
                   ),
                 },
-                { label: 'Scheduled', render: pickupTime },
-                { label: 'Register', render: (row) => text(row.register_name) },
-                { label: 'Customer', render: (row) => text(row.customer) },
-                { label: 'Type', render: orderType },
-                { label: 'Status', render: (row) => <PickupStatus row={row} /> },
-                { label: 'Advance', render: (row) => <Money value={row.advance_amount} /> },
+                { label: t('Scheduled'), render: pickupTime },
+                { label: t('Register'), render: (row) => text(row.register_name) },
+                { label: t('Customer'), render: (row) => text(row.customer) },
+                { label: t('Type'), render: (row) => t(orderType(row)) },
+                { label: t('Status'), render: (row) => <PickupStatus row={row} /> },
+                { label: t('Advance'), render: (row) => <Money value={row.advance_amount} /> },
               ]}
             />
           ) : (
-            <Empty title="No matching pickups" body="Choose a different register, order type or status." />
+            <Empty
+              title={t('No matching pickups')}
+              body={t('Choose a different register, order type or status.')}
+            />
           ))}
         {(cursors.length > 1 || monitor.data?.next) && (
           <div className="pos-toolbar">
@@ -184,7 +191,7 @@ export function PosPickupMonitor() {
               disabled={cursors.length === 1 || monitor.isFetching}
               onClick={() => setCursors(cursors.slice(0, -1))}
             >
-              Previous page
+              {t('Previous page')}
             </button>
             <button
               type="button"
@@ -194,7 +201,7 @@ export function PosPickupMonitor() {
                 if (monitor.data?.next) setCursors([...cursors, monitor.data.next]);
               }}
             >
-              Next page
+              {t('Next page')}
             </button>
           </div>
         )}
@@ -205,50 +212,53 @@ export function PosPickupMonitor() {
 }
 
 function PickupSummary({ row, onClose }: { row: Row; onClose: () => void }) {
+  const { t } = useLocale();
   return (
-    <Overlay title={text(row.number)} subtitle={orderType(row)} onClose={onClose}>
+    <Overlay title={text(row.number)} subtitle={t(orderType(row))} onClose={onClose}>
       <div className="pos-form">
         <PickupStatus row={row} />
         <dl className="pos-shift-facts">
           <div>
-            <dt>Scheduled pickup</dt>
+            <dt>{t('Scheduled pickup')}</dt>
             <dd>{pickupTime(row)}</dd>
           </div>
           <div>
-            <dt>Register</dt>
+            <dt>{t('Register')}</dt>
             <dd>{text(row.register_name)}</dd>
           </div>
           <div>
-            <dt>Customer</dt>
+            <dt>{t('Customer')}</dt>
             <dd>{text(row.customer)}</dd>
           </div>
           <div>
-            <dt>Booked total</dt>
+            <dt>{t('Booked total')}</dt>
             <dd>
               <Money value={row.quoted_total} />
             </dd>
           </div>
           <div>
-            <dt>Advance</dt>
+            <dt>{t('Advance')}</dt>
             <dd>
               <Money value={row.advance_amount} />
             </dd>
           </div>
           {row.status === 'OPEN' && (
             <div>
-              <dt>Booked balance</dt>
+              <dt>{t('Booked balance')}</dt>
               <dd>{posCents(serverCents(row.quoted_total) - serverCents(row.advance_amount))}</dd>
             </div>
           )}
         </dl>
         {row.instructions && <p className="pos-order-note">{text(row.instructions)}</p>}
         {row.cancellation_reason && (
-          <p className="pos-order-note">Cancellation reason — {text(row.cancellation_reason)}</p>
+          <p className="pos-order-note">
+            {t('Cancellation reason')} — {text(row.cancellation_reason)}
+          </p>
         )}
       </div>
       <div className="dialog-footer">
         <button type="button" className="button secondary" onClick={onClose}>
-          Done
+          {t('Done')}
         </button>
       </div>
     </Overlay>

@@ -11,8 +11,10 @@ import { TransfersTab } from '../features/branches/TransfersTab';
 import '../features/bakery/bakery.css';
 import '../features/waste/waste.css';
 import '../features/branches/branches.css';
+import { useLocale } from '../features/i18n/LocaleProvider';
+import type { ShopText } from '../features/i18n/shop/keys';
 
-const TABS = [
+const TABS: { value: string; label: ShopText }[] = [
   { value: 'branches', label: 'Branches' },
   { value: 'orders', label: 'Branch orders' },
   { value: 'transfers', label: 'Transfers' },
@@ -26,9 +28,10 @@ const TABS = [
  * dispatch note), stock by branch and the owner's sales, margin and waste by branch.
  */
 export default function BranchesPage() {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const [tab, setTab] = useTabParam(
-    TABS.map((t) => t.value),
+    TABS.map((item) => item.value),
     'branches',
   );
   const [focus, setFocus] = useState<string | null>(null);
@@ -36,14 +39,19 @@ export default function BranchesPage() {
     return (
       <Panel>
         <Empty
-          title="Branches are for the shops, planners, stores and finance"
-          body="Ask your administrator for access."
+          title={t('Branches are for the shops, planners, stores and finance')}
+          body={t('Ask your administrator for access.')}
         />
       </Panel>
     );
   return (
     <Panel className="inventory-panel bake-panel">
-      <Tabs label="Branch views" items={TABS} value={tab} onChange={setTab} />
+      <Tabs
+        label={t('Branch views')}
+        items={TABS.map((item) => ({ ...item, label: t(item.label) }))}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === 'branches' && <BranchesTab />}
       {tab === 'orders' && (
         <OrdersTab

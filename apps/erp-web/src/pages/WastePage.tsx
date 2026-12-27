@@ -11,8 +11,10 @@ import { ReportTab } from '../features/waste/ReportTab';
 import { SettingsTab } from '../features/waste/SettingsTab';
 import '../features/bakery/bakery.css';
 import '../features/waste/waste.css';
+import { useLocale } from '../features/i18n/LocaleProvider';
+import type { ShopText } from '../features/i18n/shop/keys';
 
-const TABS = [
+const TABS: { value: string; label: ShopText }[] = [
   { value: 'leftovers', label: 'Leftovers' },
   { value: 'markdowns', label: 'Markdowns' },
   { value: 'expiring', label: 'Expiring' },
@@ -25,25 +27,31 @@ const TABS = [
  * rules the till applies with the evening hints, stock near its expiry date, the waste report and the settings.
  */
 export default function WastePage() {
+  const { t } = useLocale();
   const { can } = useWorkspace();
   const shop = can(...SHOP);
-  const items = shop ? TABS : TABS.filter((t) => t.value !== 'leftovers');
+  const items = shop ? TABS : TABS.filter((item) => item.value !== 'leftovers');
   const [tab, setTab] = useTabParam(
-    items.map((t) => t.value),
+    items.map((item) => item.value),
     shop ? 'leftovers' : 'report',
   );
   if (!can(...WASTE_READERS))
     return (
       <Panel>
         <Empty
-          title="Waste and expiry are for the shop, planners and finance"
-          body="Ask your administrator for access."
+          title={t('Waste and expiry are for the shop, planners and finance')}
+          body={t('Ask your administrator for access.')}
         />
       </Panel>
     );
   return (
     <Panel className="inventory-panel bake-panel">
-      <Tabs label="Waste and expiry views" items={items} value={tab} onChange={setTab} />
+      <Tabs
+        label={t('Waste and expiry views')}
+        items={items.map((item) => ({ ...item, label: t(item.label) }))}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === 'leftovers' && <LeftoversTab today={today()} />}
       {tab === 'markdowns' && <MarkdownsTab />}
       {tab === 'expiring' && <ExpiringTab />}

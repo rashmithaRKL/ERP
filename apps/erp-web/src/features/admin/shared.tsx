@@ -3,6 +3,7 @@ import { LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import type { Row } from '../../lib/api';
 import { fmt } from '../../lib/format';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /** Loading / error / content for a query-backed administration section. */
 export function QueryState({
@@ -16,11 +17,12 @@ export function QueryState({
   retry: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLocale();
   if (pending)
     return (
       <div className="adm-state" role="status">
         <LoaderCircle className="spin" size={20} />
-        <span>Loading…</span>
+        <span>{t('Loading…')}</span>
       </div>
     );
   if (error)
@@ -31,7 +33,7 @@ export function QueryState({
         </div>
         <button className="button secondary small" onClick={retry}>
           <RefreshCw size={13} />
-          Try again
+          {t('Try again')}
         </button>
       </div>
     );
@@ -40,10 +42,13 @@ export function QueryState({
 
 /** Footer of a server-paged table: loaded count and a "Load more" button. */
 export function LoadMore({ query, count }: { query: UseInfiniteQueryResult<unknown, Error>; count: number }) {
+  const { t } = useLocale();
   return (
     <div className="adm-load-more">
       <span>
-        {fmt(count)} loaded{query.hasNextPage ? '' : count ? ' · end of list' : ''}
+        {query.hasNextPage || !count
+          ? t('{count} loaded', { count: fmt(count) })
+          : t('{count} loaded · end of list', { count: fmt(count) })}
       </span>
       {query.hasNextPage && (
         <button
@@ -52,7 +57,7 @@ export function LoadMore({ query, count }: { query: UseInfiniteQueryResult<unkno
           onClick={() => query.fetchNextPage()}
         >
           {query.isFetchingNextPage && <LoaderCircle className="spin" size={13} />}
-          Load more
+          {t('Load more')}
         </button>
       )}
     </div>

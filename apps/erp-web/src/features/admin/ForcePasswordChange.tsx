@@ -8,12 +8,14 @@ import { SignInBrand, SignInFoot } from '../branding/WorkspaceBrand';
 import { PASSWORD_MIN } from './api';
 import { PasswordFields, usePasswordChange } from './PasswordFields';
 import './admin.css';
+import { useLocale } from '../i18n/LocaleProvider';
 
 /**
  * Shown instead of the workspace while `user.mustChangePassword` is set (after an administrator reset or for a new
  * account): the API refuses everything else until the temporary password is replaced.
  */
 export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: () => void }) {
+  const { t } = useLocale();
   const qc = useQueryClient();
   const { pending, error, submit } = usePasswordChange(user.email, onDone);
   const brand = brandOf(user);
@@ -22,29 +24,30 @@ export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: (
       <div className="login-story">
         <SignInBrand brand={brand} />
         <div>
-          <span className="eyebrow">ONE MORE STEP</span>
-          <h1>
-            Choose your own
-            <br />
-            password.
-          </h1>
+          <span className="eyebrow">{t('ONE MORE STEP')}</span>
+          <h1>{t('Choose your own password.')}</h1>
           <p>
-            Your administrator issued a temporary password.
+            {t('Your administrator issued a temporary password.')}
             <br />
-            Replace it to open {String(user.tenant.name ?? 'your workspace')}.
+            {user.tenant.name
+              ? t('Replace it to open {workspace}.', { workspace: String(user.tenant.name) })
+              : t('Replace it to open your workspace.')}
           </p>
         </div>
         <SignInFoot brand={brand} />
       </div>
       <div className="login-form">
         <KeyRound size={30} />
-        <h2>Set a new password</h2>
+        <h2>{t('Set a new password')}</h2>
         <p>
-          Signed in as {user.email}. Use {PASSWORD_MIN} or more characters; a short sentence works well.
+          {t('Signed in as {email}. Use {count} or more characters; a short sentence works well.', {
+            email: user.email,
+            count: PASSWORD_MIN,
+          })}
         </p>
         <form onSubmit={submit}>
           <input type="hidden" name="username" autoComplete="username" value={user.email} readOnly />
-          <PasswordFields currentLabel="Temporary password">
+          <PasswordFields currentLabel={t('Temporary password')}>
             {error && (
               <div className="form-error" role="alert">
                 {error}
@@ -53,7 +56,7 @@ export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: (
           </PasswordFields>
           <button className="button primary" disabled={pending}>
             {pending && <LoaderCircle className="spin" size={16} />}
-            Save and continue
+            {t('Save and continue')}
             <ArrowRight size={16} />
           </button>
         </form>
@@ -68,7 +71,7 @@ export function ForcePasswordChange({ user, onDone }: { user: Session; onDone: (
           }}
         >
           <LogOut size={13} />
-          {user.tenant.demo ? 'Restart demo session' : 'Sign out'}
+          {user.tenant.demo ? t('Restart demo session') : t('Sign out')}
         </button>
       </div>
     </div>

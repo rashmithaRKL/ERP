@@ -1,6 +1,8 @@
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { toMicros } from './cart';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
 
 /**
  * Retail browsing on the till (Bakery POS Phase 2): instant search ranking, categories with subcategories, variant
@@ -299,23 +301,23 @@ export function stockOf(row: Row, details: Details): Stock {
 }
 
 /** The tile and cart wording of a stock state. */
-export function stockText(stock: Stock, unit: string): string {
+export function stockText(stock: Stock, unit: string, t: Translate = englishText): string {
   const amount =
     stock.quantity === null
       ? ''
       : Number.isInteger(stock.quantity)
         ? stock.quantity.toLocaleString('en-LK')
         : stock.quantity.toLocaleString('en-LK', { maximumFractionDigits: 3 });
-  const count = amount ? ` (${amount}${unit ? ` ${unit}` : ''})` : '';
+  const shown = amount ? `${amount}${unit ? ` ${unit}` : ''}` : '';
   switch (stock.state) {
     case 'ok':
-      return `In stock${count}`;
+      return shown ? t('In stock ({amount})', { amount: shown }) : t('In stock');
     case 'low':
-      return `Low stock${count}`;
+      return shown ? t('Low stock ({amount})', { amount: shown }) : t('Low stock');
     case 'expired':
-      return 'Expired stock only';
+      return t('Expired stock only');
     case 'out':
-      return 'Out of stock';
+      return t('Out of stock');
     default:
       return '';
   }

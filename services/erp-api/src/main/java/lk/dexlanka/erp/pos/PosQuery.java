@@ -127,7 +127,7 @@ public class PosQuery {
         var registers = s.list(
                 "SELECT r.id,r.code,r.name,r.warehouse_id,w.name AS warehouse_name,r.receipt_width,r.prices_include_tax,r.max_discount_pct,"
                         + "r.second_person_override,r.cash_out_limit,r.void_approval_amount,r.no_sale_requires_approval,"
-                        + "r.header_text,r.footer_text,r.receipt_prefix FROM pos_registers r "
+                        + "r.header_text,r.footer_text,r.receipt_prefix,r.receipt_language FROM pos_registers r "
                         + "JOIN warehouses w ON w.tenant_id=r.tenant_id AND w.id=r.warehouse_id WHERE r.tenant_id=? AND r.active"
                         + w.sql + " ORDER BY r.code",
                 prepend(a.tenant(), w.args));
@@ -549,7 +549,8 @@ public class PosQuery {
         String t = a.tenant();
         var sale = s.one("""
                 SELECT p.*,p.business_date::text AS business_date,r.code AS register_code,r.name AS register_name,
-                       r.receipt_width,r.header_text,r.footer_text,x.number AS session_number,u.name AS cashier,
+                       r.receipt_width,r.receipt_language,r.header_text,r.footer_text,x.number AS session_number,
+                       u.name AS cashier,
                        tn.name AS company,i.number AS invoice_number,vb.name AS voided_by_name,
                        pickup.number AS pickup_number
                 FROM pos_sales p JOIN pos_registers r ON r.tenant_id=p.tenant_id AND r.id=p.register_id
@@ -645,7 +646,8 @@ public class PosQuery {
         String t = a.tenant();
         var ret = s.one("""
                 SELECT r.*,r.business_date::text AS business_date,g.code AS register_code,g.name AS register_name,
-                       g.receipt_width,g.header_text,g.footer_text,p.number AS sale_number,u.name AS created_by_name,
+                       g.receipt_width,g.receipt_language,g.header_text,g.footer_text,p.number AS sale_number,
+                       u.name AS created_by_name,
                        tn.name AS company,c.name AS customer_name
                 FROM pos_returns r JOIN pos_registers g ON g.tenant_id=r.tenant_id AND g.id=r.register_id
                 LEFT JOIN pos_sales p ON p.tenant_id=r.tenant_id AND p.id=r.sale_id JOIN users u ON u.id=r.created_by
@@ -680,7 +682,8 @@ public class PosQuery {
         a.allow(PosAccess.BACK_OFFICE);
         var w = registerScope(a, "r");
         var rows = s.list("""
-                SELECT r.id,r.code,r.name,r.warehouse_id,w.name AS warehouse_name,r.receipt_prefix,r.receipt_width,r.header_text,
+                SELECT r.id,r.code,r.name,r.warehouse_id,w.name AS warehouse_name,r.receipt_prefix,r.receipt_width,
+                       r.receipt_language,r.header_text,
                        r.footer_text,r.prices_include_tax,r.max_discount_pct,r.second_person_override,r.variance_threshold,
                        r.cash_out_limit,r.void_approval_amount,r.no_sale_requires_approval,r.active,r.last_receipt_no,
                        (SELECT x.number FROM pos_sessions x WHERE x.tenant_id=r.tenant_id AND x.register_id=r.id AND x.status='OPEN') AS open_session

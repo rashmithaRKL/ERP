@@ -15,10 +15,12 @@ import { channelLabel, LANGUAGES, settingsBody, settingsProblem } from './api';
 import { DeliveryLog, OptOuts, TestInbox } from './DeliveryLog';
 import { TemplateEditor } from './TemplateEditor';
 import './notifications.css';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
 export const NOTIFICATIONS = [ADMIN, 'notifications'] as const;
 
-const PROVIDERS: Record<string, string> = {
+const PROVIDERS: Record<string, ShopText> = {
   dev: 'Development inbox',
   smtp: 'SMTP mail server',
   http: 'SMS gateway (HTTP)',
@@ -34,6 +36,7 @@ const ICONS: Record<string, typeof Mail> = { SMS: MessageSquare, WHATSAPP: Messa
  * test inbox that stands in for a real SMS, WhatsApp or e-mail provider.
  */
 export function NotificationsTab() {
+  const { t } = useLocale();
   const overview = useQuery({
     queryKey: NOTIFICATIONS,
     queryFn: () => request<Overview>('/admin/notifications'),
@@ -41,11 +44,11 @@ export function NotificationsTab() {
   const [section, setSection] = useState('setup');
   const data = overview.data;
   const sections = [
-    { value: 'setup', label: 'Setup' },
-    { value: 'templates', label: 'Templates' },
-    { value: 'log', label: 'Delivery log' },
-    ...(data?.devInbox ? [{ value: 'inbox', label: 'Test inbox' }] : []),
-    { value: 'opt-outs', label: 'Opt-outs' },
+    { value: 'setup', label: t('Setup') },
+    { value: 'templates', label: t('Templates') },
+    { value: 'log', label: t('Delivery log') },
+    ...(data?.devInbox ? [{ value: 'inbox', label: t('Test inbox') }] : []),
+    { value: 'opt-outs', label: t('Opt-outs') },
   ];
   return (
     <div className="admin-section notify">
@@ -55,23 +58,23 @@ export function NotificationsTab() {
             <div className="notify-head">
               <Tabs
                 compact
-                label="Notification sections"
+                label={t('Notification sections')}
                 items={sections}
                 value={section}
                 onChange={setSection}
               />
-              <div className="adm-actions" aria-label="Last 24 hours">
+              <div className="adm-actions" aria-label={t('Last 24 hours')}>
                 <span className="adm-chip">
-                  <strong>{fmt(data.last24h.sent)}</strong> sent (24 h)
+                  <strong>{fmt(data.last24h.sent)}</strong> {t('sent (24 h)')}
                 </span>
                 {Number(data.last24h.waiting) > 0 && (
                   <span className="adm-chip">
-                    <strong>{fmt(data.last24h.waiting)}</strong> waiting
+                    <strong>{fmt(data.last24h.waiting)}</strong> {t('waiting')}
                   </span>
                 )}
                 {Number(data.last24h.failed) > 0 && (
                   <span className="adm-chip">
-                    <strong>{fmt(data.last24h.failed)}</strong> failed
+                    <strong>{fmt(data.last24h.failed)}</strong> {t('failed')}
                   </span>
                 )}
               </div>
@@ -89,18 +92,21 @@ export function NotificationsTab() {
 }
 
 function Setup({ overview }: { overview: Overview }) {
+  const { t } = useLocale();
   return (
     <>
       <Panel
-        title="Channels"
-        subtitle="Providers are set up in the server's configuration, so passwords and keys never reach the database or this page."
+        title={t('Channels')}
+        subtitle={t(
+          "Providers are set up in the server's configuration, so passwords and keys never reach the database or this page.",
+        )}
       >
         <ChannelStatusList channels={overview.channels} />
       </Panel>
       <SettingsForm key={overview.settings.version} settings={overview.settings} />
       <Panel
-        title="Messages to send"
-        subtitle="Choose the channels for each event. Customers who opted out are never messaged."
+        title={t('Messages to send')}
+        subtitle={t('Choose the channels for each event. Customers who opted out are never messaged.')}
       >
         <EventToggles events={overview.events} channels={overview.channels} />
       </Panel>
@@ -111,23 +117,27 @@ function Setup({ overview }: { overview: Overview }) {
 
 /** One card per channel: provider, whether it can send, and the non-secret detail (host, gateway). */
 export function ChannelStatusList({ channels }: { channels: ChannelStatus[] }) {
+  const { t } = useLocale();
   return (
     <ul className="notify-channels">
       {channels.map((c) => {
         const Icon = ICONS[c.channel] ?? MessageSquare;
         const provider = PROVIDERS[c.provider] ?? c.provider;
+        const shown = PROVIDERS[c.provider] ? t(PROVIDERS[c.provider]) : c.provider;
         return (
           <li key={c.channel}>
             <Icon size={18} aria-hidden />
             <div>
-              <strong>{channelLabel(c.channel)}</strong>
-              <span>{provider}</span>
+              <strong>{channelLabel(c.channel, t)}</strong>
+              <span>{shown}</span>
               {c.detail && c.detail !== provider && <small>{c.detail}</small>}
             </div>
             {c.ready ? (
-              <Tone tone={c.development ? 'blue' : 'green'}>{c.development ? 'Test inbox' : 'Ready'}</Tone>
+              <Tone tone={c.development ? 'blue' : 'green'}>
+                {c.development ? t('Test inbox') : t('Ready')}
+              </Tone>
             ) : (
-              <Tone tone="gray">Off</Tone>
+              <Tone tone="gray">{t('Off')}</Tone>
             )}
           </li>
         );
@@ -137,6 +147,7 @@ export function ChannelStatusList({ channels }: { channels: ChannelStatus[] }) {
 }
 
 function SettingsForm({ settings }: { settings: NotificationSettings }) {
+  const { t } = useLocale();
   const { notify } = useWorkspace();
   const invalidate = useInvalidateAdmin();
   const [form, setForm] = useState<Record<string, string>>(() => ({
@@ -167,7 +178,7 @@ function SettingsForm({ settings }: { settings: NotificationSettings }) {
     try {
       await request('/admin/notifications/settings', settingsBody(form, settings.version), key);
       setKey(newRequestKey());
-      notify('Notification settings saved.');
+      notify(t('Notification settings saved.'));
       await invalidate();
     } catch (err) {
       setError((err as Error).message);
@@ -178,13 +189,13 @@ function SettingsForm({ settings }: { settings: NotificationSettings }) {
 
   return (
     <Panel
-      title="Shop details and schedule"
-      subtitle="How messages are signed, and when the daily messages go out."
+      title={t('Shop details and schedule')}
+      subtitle={t('How messages are signed, and when the daily messages go out.')}
     >
       <form className="notify-form" onSubmit={save}>
         <div className="adm-form-grid">
           <label className="field">
-            <span>Shop name in messages</span>
+            <span>{t('Shop name in messages')}</span>
             <input
               value={form.senderName}
               maxLength={80}
@@ -194,17 +205,17 @@ function SettingsForm({ settings }: { settings: NotificationSettings }) {
           </label>
           <label className="field">
             <span>
-              SMS sender ID <small>Optional</small>
+              {t('SMS sender ID')} <small>{t('Optional')}</small>
             </span>
             <input
               value={form.smsSenderId}
               maxLength={11}
-              placeholder={settings.defaultSmsSenderId ?? 'Registered with the SMS provider'}
+              placeholder={settings.defaultSmsSenderId ?? t('Registered with the SMS provider')}
               onChange={set('smsSenderId')}
             />
           </label>
           <label className="field">
-            <span>Owner’s mobile (daily summary)</span>
+            <span>{t('Owner’s mobile (daily summary)')}</span>
             <input
               type="tel"
               inputMode="tel"
@@ -214,36 +225,36 @@ function SettingsForm({ settings }: { settings: NotificationSettings }) {
             />
           </label>
           <label className="field">
-            <span>Owner’s e-mail (daily summary)</span>
+            <span>{t('Owner’s e-mail (daily summary)')}</span>
             <input type="email" value={form.ownerEmail} onChange={set('ownerEmail')} />
           </label>
           <label className="field">
             <span>
-              Reply-to e-mail <small>Optional</small>
+              {t('Reply-to e-mail')} <small>{t('Optional')}</small>
             </span>
             <input type="email" value={form.replyTo} onChange={set('replyTo')} />
           </label>
           <label className="field">
-            <span>Default language</span>
+            <span>{t('Default language')}</span>
             <select value={form.defaultLanguage} onChange={set('defaultLanguage')}>
               {LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
-                  {l.label}
+                  {t(l.label)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span>End-of-day summary at</span>
+            <span>{t('End-of-day summary at')}</span>
             <input type="time" value={form.summaryTime} onChange={set('summaryTime')} />
           </label>
           <label className="field">
-            <span>Pickup reminders (day before) at</span>
+            <span>{t('Pickup reminders (day before) at')}</span>
             <input type="time" value={form.reminderTime} onChange={set('reminderTime')} />
           </label>
         </div>
         <fieldset className="notify-limits">
-          <legend>Most messages per hour</legend>
+          <legend>{t('Most messages per hour')}</legend>
           {(
             [
               ['smsHourlyLimit', 'SMS'],
@@ -272,11 +283,11 @@ function SettingsForm({ settings }: { settings: NotificationSettings }) {
         )}
         <div className="adm-policy-foot">
           <span className="adm-muted">
-            Times are Sri Lanka time. Messages over the hourly limit wait for the next hour.
+            {t('Times are Sri Lanka time. Messages over the hourly limit wait for the next hour.')}
           </span>
           <button className="button primary small" disabled={busy}>
             {busy && <LoaderCircle className="spin" size={13} />}
-            Save settings
+            {t('Save settings')}
           </button>
         </div>
       </form>
@@ -294,6 +305,7 @@ export function EventToggles({
   channels: ChannelStatus[];
   onChange?: (event: NotificationEvent, channels: string[]) => Promise<void>;
 }) {
+  const { known, t } = useLocale();
   const ready = new Set(channels.filter((c) => c.ready).map((c) => c.channel));
   const save = useEventSave();
   const [busy, setBusy] = useState('');
@@ -307,7 +319,7 @@ export function EventToggles({
     try {
       await (onChange ?? save)(event, next);
     } catch (err) {
-      setError(`${event.label}: ${(err as Error).message}`);
+      setError(`${known(event.label) ?? event.label}: ${(err as Error).message}`);
     } finally {
       setBusy('');
     }
@@ -325,10 +337,14 @@ export function EventToggles({
           .map((event) => (
             <li key={event.key}>
               <div>
-                <strong>{event.label}</strong>
-                <span>{event.description}</span>
+                <strong>{known(event.label) ?? event.label}</strong>
+                <span>{known(event.description) ?? event.description}</span>
               </div>
-              <div className="adm-roles" role="group" aria-label={`Channels for ${event.label}`}>
+              <div
+                className="adm-roles"
+                role="group"
+                aria-label={t('Channels for {event}', { event: known(event.label) ?? event.label })}
+              >
                 {event.channels.map((channel) => {
                   const on = event.enabled.includes(channel);
                   return (
@@ -338,7 +354,9 @@ export function EventToggles({
                       title={
                         ready.has(channel)
                           ? undefined
-                          : `${channelLabel(channel)} is not set up: nothing is sent yet`
+                          : t('{channel} is not set up: nothing is sent yet', {
+                              channel: channelLabel(channel, t),
+                            })
                       }
                     >
                       <input
@@ -347,8 +365,8 @@ export function EventToggles({
                         disabled={busy === event.key}
                         onChange={() => void toggle(event, channel)}
                       />
-                      {channelLabel(channel)}
-                      {on && !ready.has(channel) ? ' (off)' : ''}
+                      {channelLabel(channel, t)}
+                      {on && !ready.has(channel) ? ` (${t('off')})` : ''}
                     </label>
                   );
                 })}
@@ -369,6 +387,7 @@ function useEventSave() {
 }
 
 function TrySending({ overview }: { overview: Overview }) {
+  const { t } = useLocale();
   const { notify } = useWorkspace();
   const invalidate = useInvalidateAdmin();
   const [channel, setChannel] = useState('SMS');
@@ -393,8 +412,11 @@ function TrySending({ overview }: { overview: Overview }) {
         setTestKey(newRequestKey());
         notify(
           result.status === 'SKIPPED'
-            ? 'The test message was not sent. See the delivery log for the reason.'
-            : `Test ${channelLabel(channel)} queued for ${result.recipient}.`,
+            ? t('The test message was not sent. See the delivery log for the reason.')
+            : t('Test {channel} queued for {recipient}.', {
+                channel: channelLabel(channel, t),
+                recipient: result.recipient,
+              }),
         );
       } else {
         const result = await request<{ messages: unknown[] }>(
@@ -403,7 +425,9 @@ function TrySending({ overview }: { overview: Overview }) {
           newRequestKey(),
         );
         notify(
-          `End-of-day summary queued (${result.messages.length} message${result.messages.length === 1 ? '' : 's'}).`,
+          result.messages.length === 1
+            ? t('End-of-day summary queued (1 message).')
+            : t('End-of-day summary queued ({count} messages).', { count: result.messages.length }),
         );
       }
       await invalidate();
@@ -416,21 +440,21 @@ function TrySending({ overview }: { overview: Overview }) {
 
   const email = channel === 'EMAIL';
   return (
-    <Panel title="Try it" subtitle="Send a test message, or today's end-of-day summary now.">
+    <Panel title={t('Try it')} subtitle={t("Send a test message, or today's end-of-day summary now.")}>
       <form className="notify-form" onSubmit={(e) => void run('test', e)}>
         <div className="notify-try">
           <label className="field">
-            <span>Channel</span>
+            <span>{t('Channel')}</span>
             <select value={channel} onChange={(e) => setChannel(e.target.value)}>
               {overview.channels.map((c) => (
                 <option key={c.channel} value={c.channel}>
-                  {channelLabel(c.channel)}
+                  {channelLabel(c.channel, t)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span>{email ? 'E-mail address' : 'Mobile number'}</span>
+            <span>{email ? t('E-mail address') : t('Mobile number')}</span>
             <input
               type={email ? 'email' : 'tel'}
               inputMode={email ? 'email' : 'tel'}
@@ -441,18 +465,18 @@ function TrySending({ overview }: { overview: Overview }) {
             />
           </label>
           <label className="field">
-            <span>Language</span>
+            <span>{t('Language')}</span>
             <select value={language} onChange={(e) => setLanguage(e.target.value)}>
               {LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
-                  {l.label}
+                  {t(l.label)}
                 </option>
               ))}
             </select>
           </label>
           <button className="button secondary small" disabled={!!busy || !address.trim()}>
             {busy === 'test' ? <LoaderCircle className="spin" size={13} /> : <Send size={13} />}
-            Send test
+            {t('Send test')}
           </button>
         </div>
         {error && (
@@ -465,8 +489,8 @@ function TrySending({ overview }: { overview: Overview }) {
             <Info size={14} />
             <span>
               {summaryOn
-                ? 'The summary goes to the owner’s mobile and e-mail above, with today’s sales so far.'
-                : 'Switch on “End-of-day summary” above to send it.'}
+                ? t('The summary goes to the owner’s mobile and e-mail above, with today’s sales so far.')
+                : t('Switch on “End-of-day summary” above to send it.')}
             </span>
           </span>
           <button
@@ -476,7 +500,7 @@ function TrySending({ overview }: { overview: Overview }) {
             onClick={() => void run('summary')}
           >
             {busy === 'summary' && <LoaderCircle className="spin" size={13} />}
-            Send summary now
+            {t('Send summary now')}
           </button>
         </div>
       </form>

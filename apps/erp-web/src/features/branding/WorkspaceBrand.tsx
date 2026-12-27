@@ -2,6 +2,7 @@ import type { User } from '../../lib/api';
 import { brandCaption, brandOf, POWERED_BY } from './brand';
 import type { Brand } from './brand';
 import './branding.css';
+import { useLocale } from '../i18n/LocaleProvider';
 
 export function WorkspaceBrand({ user, caption }: { user: User; caption?: boolean }) {
   const brand = brandOf(user);
@@ -45,5 +46,8 @@ export function SignInBrand({ brand }: { brand: Brand }) {
 }
 
 export function SignInFoot({ brand }: { brand: Brand }) {
-  return <span className="login-foot">{brand.workspace ? POWERED_BY : 'Precision in every process.'}</span>;
+  const { t } = useLocale();
+  return (
+    <span className="login-foot">{brand.workspace ? POWERED_BY : t('Precision in every process.')}</span>
+  );
 }

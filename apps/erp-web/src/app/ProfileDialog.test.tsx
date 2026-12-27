@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToReadableStream } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { User } from '../lib/api';
 import { MotionProvider } from '../motion/motion';
 import type { AuthConfig } from './DemoAccounts';
 import { ProfileDialog } from './ProfileDialog';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../features/i18n/shopTesting';
 
 const clientOwner: User = {
   id: 'owner',
@@ -49,4 +51,54 @@ describe('profile dialog of a sample client workspace', () => {
     expect(html).toContain('Explore the demo');
     expect(html).toContain('Restart demo session');
   });
+});
+
+const PERSONAS = [
+  'Nimal Perera',
+  'Dilini Fernando',
+  'Amal Jayasinghe',
+  'Nimashi Wijesinghe',
+  'Kasun Silva',
+  'Tharushi Senanayake',
+  'Ruwan Wickramasinghe',
+  'Sanduni Rajapaksa',
+  'Anjali Gunawardena',
+  'Ishara Gunawardena',
+  'Super admin',
+  'Trial workspace',
+];
+
+describe('profile dialog in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const render = async (node: ReactNode) => {
+    const client = new QueryClient();
+    client.setQueryData(['auth-config'], { demo: true, publicDemo: false, demoPersonas: true });
+    client.setQueryData(['build-version'], null);
+    const stream = await renderToReadableStream(
+      <QueryClientProvider client={client}>
+        <MotionProvider>{node}</MotionProvider>
+      </QueryClientProvider>,
+    );
+    await stream.allReady;
+    return new Response(stream).text();
+  };
+
+  it.each(SHOP_LOCALES)(
+    '%s: the profile, language, devices and sign-in options have no English left',
+    async (locale) => {
+      await expectTranslated(
+        locale,
+        <ProfileDialog
+          user={clientOwner}
+          onChangePassword={() => undefined}
+          onTwoStep={() => undefined}
+          onClose={() => undefined}
+        />,
+        render,
+        // The demo personas are people and accounts, named as the top bar shows them once signed in.
+        [clientOwner, PERSONAS],
+      );
+    },
+  );
 });

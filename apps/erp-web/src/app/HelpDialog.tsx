@@ -355,6 +355,23 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           verifies against the bank statement. Only then does the request become a cake order in Pickups and
           the Cake calendar, with the deposit held as a customer advance.
         </p>
+        <h3>Sinhala and Tamil at the shop</h3>
+        <p>
+          Choose English, සිංහල or தமிழ் on the sign-in screen or under your name in the top bar. The choice
+          stays on this device. The shop screens change language: the till with its payments, holds, shifts
+          and X and Z reports, receipts, cake orders and online cakes, the bake plan and the baker&apos;s
+          sheet, waste and expiry, the business overview, notifications and the test inbox, and branch orders,
+          transfers and wholesale orders. Other back-office pages stay in English for now. Names, products and
+          notes typed by the shop are shown as they were typed.
+        </p>
+        <p>
+          Each till prints its receipts in its own language: Point of sale → Registers → Receipt language
+          (English, Sinhala, Tamil, or English with Sinhala). Receipts print through the browser and the
+          computer&apos;s printer driver on 80 mm and 58 mm paper, so the letters come from the
+          computer&apos;s fonts. If the printer test shows boxes instead of Sinhala or Tamil letters, install
+          the free Noto Sans Sinhala and Noto Sans Tamil fonts. The Sinhala and Tamil wording is awaiting a
+          native speaker&apos;s review.
+        </p>
         <h3>What remains on the roadmap</h3>
         <p>
           Financial statements, advanced personnel workflows (payroll calculation), machine telemetry,

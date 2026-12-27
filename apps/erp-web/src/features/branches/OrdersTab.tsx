@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Plus, Send, Truck, X } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
 import { Badge, Empty, Overlay, Table } from '../../components';
-import { date, fmt, text, today } from '../../lib/format';
+import { dateIn, fmt, text, today } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
 import { QueryState } from '../inventory/shared';
 import {
@@ -18,6 +18,7 @@ import {
 import type { Branch } from './api';
 import { LinesEditor, newLine } from './LinesEditor';
 import type { EditorLine } from './LinesEditor';
+import { useLocale } from '../i18n/LocaleProvider';
 
 const tomorrow = () => {
   const d = new Date(`${today()}T12:00:00Z`);
@@ -31,6 +32,7 @@ const tomorrow = () => {
  * order.
  */
 export function OrdersTab({ onTransfer }: { onTransfer: (id: string) => void }) {
+  const { locale, t } = useLocale();
   const { can } = useWorkspace();
   const [status, setStatus] = useState('open');
   const [branchId, setBranchId] = useState('');
@@ -45,19 +47,19 @@ export function OrdersTab({ onTransfer }: { onTransfer: (id: string) => void }) 
     <div className="branch-tab">
       <div className="bake-toolbar">
         <label className="field">
-          <span>Show</span>
+          <span>{t('Show')}</span>
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="open">Open</option>
-            <option value="all">All</option>
-            <option value="received">Received</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="open">{t('Open')}</option>
+            <option value="all">{t('All')}</option>
+            <option value="received">{t('Received')}</option>
+            <option value="cancelled">{t('Cancelled')}</option>
           </select>
         </label>
         {(branches.data?.branches.length ?? 0) > 1 && (
           <label className="field">
-            <span>Branch</span>
+            <span>{t('Branch')}</span>
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="">All branches</option>
+              <option value="">{t('All branches')}</option>
               {branches.data?.branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -70,18 +72,21 @@ export function OrdersTab({ onTransfer }: { onTransfer: (id: string) => void }) 
         {can(...ORDERERS) && shops.length > 0 && (
           <button type="button" className="button primary" onClick={() => setCreating(true)}>
             <Plus size={14} />
-            New branch order
+            {t('New branch order')}
           </button>
         )}
       </div>
       {demand.data && demand.data.centrals.some((c) => c.lines.length) && (
-        <div className="branch-demand" aria-label="Central demand">
+        <div className="branch-demand" aria-label={t('Central demand')}>
           {demand.data.centrals
             .filter((c) => c.lines.length)
             .map((c) => (
               <div key={c.branch_id}>
                 <strong>
-                  {c.branch_name} bakes for {date(demand.data.date)}
+                  {t('{branch} bakes for {date}', {
+                    branch: c.branch_name,
+                    date: dateIn(demand.data.date, locale),
+                  })}
                 </strong>
                 <small>
                   {c.lines
@@ -95,20 +100,22 @@ export function OrdersTab({ onTransfer }: { onTransfer: (id: string) => void }) 
       <QueryState pending={orders.isPending} error={orders.error} retry={() => void orders.refetch()}>
         {(orders.data?.orders.length ?? 0) === 0 ? (
           <Empty
-            title="No branch orders"
-            body="A shop supplied by a central bakery orders tomorrow's products here; a submitted order counts on the central's bake plan."
+            title={t('No branch orders')}
+            body={t(
+              "A shop supplied by a central bakery orders tomorrow's products here; a submitted order counts on the central's bake plan.",
+            )}
           />
         ) : (
           <Table
             rows={tableRows(orders.data?.orders ?? [], (r) => r.id)}
             onRow={(r) => setOpen(String(r.id))}
             columns={[
-              { label: 'Order', render: (r) => text(r.number) },
-              { label: 'Branch', render: (r) => text(r.branch_name) },
-              { label: 'From', render: (r) => text(r.supplier_name) },
-              { label: 'For', render: (r) => date(r.delivery_date) },
-              { label: 'Lines', render: (r) => fmt(r.lines) },
-              { label: 'Status', render: (r) => <Badge value={r.status} /> },
+              { label: t('Order'), render: (r) => text(r.number) },
+              { label: t('Branch'), render: (r) => text(r.branch_name) },
+              { label: t('From'), render: (r) => text(r.supplier_name) },
+              { label: t('For'), render: (r) => dateIn(r.delivery_date, locale) },
+              { label: t('Lines'), render: (r) => fmt(r.lines) },
+              { label: t('Status'), render: (r) => <Badge value={r.status} /> },
             ]}
           />
         )}
@@ -120,6 +127,7 @@ export function OrdersTab({ onTransfer }: { onTransfer: (id: string) => void }) 
 }
 
 function NewOrder({ shops, day, onClose }: { shops: Branch[]; day: string; onClose: () => void }) {
+  const { t } = useLocale();
   const { run, busy } = useBranchCommand();
   const key = useRef(newRequestKey());
   const [branch, setBranch] = useState(shops[0]?.id ?? '');
@@ -131,11 +139,16 @@ function NewOrder({ shops, day, onClose }: { shops: Branch[]; day: string; onClo
     try {
       const order = await run<{ id: string }>(
         '/branches/orders',
-        { branchId: branch, deliveryDate: delivery, notes: notes.trim() || null, lines: commandLines(lines) },
-        submit ? undefined : 'Branch order saved as a draft.',
+        {
+          branchId: branch,
+          deliveryDate: delivery,
+          notes: notes.trim() || null,
+          lines: commandLines(lines, t),
+        },
+        submit ? undefined : t('Branch order saved as a draft.'),
         key.current,
       );
-      if (submit) await run(`/branches/orders/${order.id}/submit`, {}, 'Branch order submitted.');
+      if (submit) await run(`/branches/orders/${order.id}/submit`, {}, t('Branch order submitted.'));
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -143,24 +156,24 @@ function NewOrder({ shops, day, onClose }: { shops: Branch[]; day: string; onClo
   }
   return (
     <Overlay
-      title="New branch order"
-      subtitle="What the shop needs from its central bakery"
+      title={t('New branch order')}
+      subtitle={t('What the shop needs from its central bakery')}
       onClose={onClose}
       wide
     >
       <div className="branch-form">
         <label className="field">
-          <span>Branch</span>
+          <span>{t('Branch')}</span>
           <select value={branch} onChange={(e) => setBranch(e.target.value)}>
             {shops.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name} (from {text(s.supplied_by_name)})
+                {t('{branch} (from {supplier})', { branch: s.name, supplier: text(s.supplied_by_name) })}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          <span>Delivery day</span>
+          <span>{t('Delivery day')}</span>
           <input
             type="date"
             value={delivery}
@@ -170,7 +183,7 @@ function NewOrder({ shops, day, onClose }: { shops: Branch[]; day: string; onClo
         </label>
         <LinesEditor lines={lines} onChange={setLines} disabled={busy} />
         <label className="field">
-          <span>Notes</span>
+          <span>{t('Notes')}</span>
           <input value={notes} maxLength={400} onChange={(e) => setNotes(e.target.value)} />
         </label>
         {error && (
@@ -180,11 +193,11 @@ function NewOrder({ shops, day, onClose }: { shops: Branch[]; day: string; onClo
         )}
         <div className="branch-actions">
           <button type="button" className="button secondary" disabled={busy} onClick={() => void save(false)}>
-            Save draft
+            {t('Save draft')}
           </button>
           <button type="button" className="button primary" disabled={busy} onClick={() => void save(true)}>
             <Send size={14} />
-            Submit order
+            {t('Submit order')}
           </button>
         </div>
       </div>
@@ -201,6 +214,7 @@ function OrderDetail({
   onClose: () => void;
   onTransfer: (id: string) => void;
 }) {
+  const { locale, status, t } = useLocale();
   const order = useBranchOrder(id);
   const { run, busy } = useBranchCommand();
   const [error, setError] = useState('');
@@ -215,7 +229,7 @@ function OrderDetail({
   }
   return (
     <Overlay
-      title={o ? `Branch order ${o.number}` : 'Branch order'}
+      title={o ? t('Branch order {number}', { number: o.number }) : t('Branch order')}
       subtitle={o?.branch_name}
       onClose={onClose}
       wide
@@ -224,22 +238,30 @@ function OrderDetail({
         {o && (
           <div className="branch-form">
             <p>
-              <Badge value={o.status} /> {o.branch_name} from {o.supplier_name} for {date(o.delivery_date)}
+              <Badge value={o.status} />{' '}
+              {t('{branch} from {supplier} for {date}', {
+                branch: o.branch_name,
+                supplier: o.supplier_name,
+                date: dateIn(o.delivery_date, locale),
+              })}
               {o.notes ? ` · ${o.notes}` : ''}
             </p>
             <Table
               rows={tableRows(o.lines, (r) => String(r.id ?? r.item_id))}
               compact
               columns={[
-                { label: 'Product', render: (r) => text(r.name) },
-                { label: 'SKU', render: (r) => text(r.sku) },
-                { label: 'Quantity', render: (r) => `${fmt(r.quantity, 3)} ${text(r.uom)}` },
+                { label: t('Product'), render: (r) => text(r.name) },
+                { label: t('SKU'), render: (r) => text(r.sku) },
+                { label: t('Quantity'), render: (r) => `${fmt(r.quantity, 3)} ${text(r.uom)}` },
               ]}
             />
             {o.transfer && (
               <button type="button" className="text-button" onClick={() => onTransfer(o.transfer!.id)}>
                 <Truck size={13} />
-                Transfer {o.transfer.number} ({o.transfer.status.toLowerCase()})
+                {t('Transfer {number} ({status})', {
+                  number: o.transfer.number,
+                  status: status(o.transfer.status === 'DISPATCHED' ? 'IN_TRANSIT' : o.transfer.status),
+                })}
               </button>
             )}
             {error && (
@@ -258,13 +280,13 @@ function OrderDetail({
                       run(
                         `/branches/orders/${id}/cancel`,
                         { reason: 'Cancelled by the branch' },
-                        'Order cancelled.',
+                        t('Order cancelled.'),
                       ),
                     )
                   }
                 >
                   <X size={14} />
-                  Cancel order
+                  {t('Cancel order')}
                 </button>
               )}
               {o.can.submit && (
@@ -273,11 +295,11 @@ function OrderDetail({
                   className="button primary"
                   disabled={busy}
                   onClick={() =>
-                    void act(() => run(`/branches/orders/${id}/submit`, {}, 'Branch order submitted.'))
+                    void act(() => run(`/branches/orders/${id}/submit`, {}, t('Branch order submitted.')))
                   }
                 >
                   <Send size={14} />
-                  Submit
+                  {t('Submit')}
                 </button>
               )}
               {o.can.fill && (
@@ -287,17 +309,17 @@ function OrderDetail({
                   disabled={busy}
                   onClick={() =>
                     void act(async () => {
-                      const t = await run<{ id: string }>(
+                      const made = await run<{ id: string }>(
                         '/branches/transfers',
                         { branchOrderId: id, notes: null, lines: [] },
-                        'Transfer made from the order.',
+                        t('Transfer made from the order.'),
                       );
-                      onTransfer(t.id);
+                      onTransfer(made.id);
                     })
                   }
                 >
                   <Truck size={14} />
-                  Make the transfer
+                  {t('Make the transfer')}
                 </button>
               )}
             </div>

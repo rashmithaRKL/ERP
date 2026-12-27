@@ -41,7 +41,8 @@ public final class PosCommands {
      * voidApprovalAmount} tells a left-out field (Java {@code null}: none on create, unchanged on an edit) from an
      * explicit JSON {@code null} ({@link Optional#empty()}: voids never need an approval, which clears the threshold
      * on an edit); {@code noSaleRequiresApproval} null = true on create, unchanged on an edit. Both are left out of the
-     * idempotency hash when left out.
+     * idempotency hash when left out. V135: {@code receiptLanguage} (EN, SI, TA or EN_SI for English and Sinhala) is
+     * the language of the printed receipts; null = EN on create, unchanged on an edit, left out of the hash.
      */
     public record Register(
             @NotBlank @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]{0,19}$")
@@ -71,7 +72,46 @@ public final class PosCommands {
             @JsonInclude(JsonInclude.Include.NON_NULL) @JsonDeserialize(using = PresentAmount.class)
             Optional<@DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal> voidApprovalAmount,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean noSaleRequiresApproval) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean noSaleRequiresApproval,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = "^(EN|SI|TA|EN_SI)$")
+            String receiptLanguage) {
+        /** The V99 shape: the receipt language left out (English on create, unchanged on an edit). */
+        public Register(
+                String code,
+                String name,
+                String warehouseId,
+                String receiptPrefix,
+                String receiptWidth,
+                String headerText,
+                String footerText,
+                Boolean pricesIncludeTax,
+                BigDecimal maxDiscountPct,
+                Boolean secondPersonOverride,
+                BigDecimal varianceThreshold,
+                BigDecimal cashOutLimit,
+                Boolean active,
+                Optional<BigDecimal> voidApprovalAmount,
+                Boolean noSaleRequiresApproval) {
+            this(
+                    code,
+                    name,
+                    warehouseId,
+                    receiptPrefix,
+                    receiptWidth,
+                    headerText,
+                    footerText,
+                    pricesIncludeTax,
+                    maxDiscountPct,
+                    secondPersonOverride,
+                    varianceThreshold,
+                    cashOutLimit,
+                    active,
+                    voidApprovalAmount,
+                    noSaleRequiresApproval,
+                    null);
+        }
+
         /** The V84 shape: no void approvals ({@code voidApprovalAmount} null) and the default no-sale rule. */
         public Register(
                 String code,
@@ -101,6 +141,7 @@ public final class PosCommands {
                     varianceThreshold,
                     cashOutLimit,
                     active,
+                    null,
                     null,
                     null);
         }

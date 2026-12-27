@@ -5,6 +5,8 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { num } from '../../lib/format';
 import { newRequestKey } from '../../lib/idempotency';
+import { englishText } from '../i18n/catalog';
+import type { Translate } from '../i18n/LocaleProvider';
 
 /** Query-key prefix of every branch read (V132). */
 export const BRANCHES = 'branches';
@@ -208,7 +210,11 @@ export const fullReceipt = (line: TransferLine): Receipt => ({
  * received in full). Throws with the product named when the quantities do not add up to what was sent, or a short or
  * damaged quantity has no reason.
  */
-export function receiptLines(lines: TransferLine[], receipts: Record<string, Receipt>) {
+export function receiptLines(
+  lines: TransferLine[],
+  receipts: Record<string, Receipt>,
+  t: Translate = englishText,
+) {
   const out: {
     lineId: string;
     received: string;
@@ -224,11 +230,17 @@ export function receiptLines(lines: TransferLine[], receipts: Record<string, Rec
       v.trim() === '' ? 0 : Number(v),
     );
     if (![received, short, damaged].every((v) => Number.isFinite(v) && v >= 0))
-      throw new Error(`${line.name}: quantities are numbers of zero or more.`);
+      throw new Error(t('{item}: quantities are numbers of zero or more.', { item: line.name }));
     if (Math.abs(received + short + damaged - sent) > 0.000001)
-      throw new Error(`${line.name}: received, short and damaged must add up to the ${sent} sent.`);
+      throw new Error(
+        t('{item}: received, short and damaged must add up to the {quantity} sent.', {
+          item: line.name,
+          quantity: sent,
+        }),
+      );
     if (short + damaged === 0) continue;
-    if (!r.reason.trim()) throw new Error(`${line.name}: say why some did not arrive in good order.`);
+    if (!r.reason.trim())
+      throw new Error(t('{item}: say why some did not arrive in good order.', { item: line.name }));
     out.push({
       lineId: line.id,
       received: String(received),
@@ -241,16 +253,19 @@ export function receiptLines(lines: TransferLine[], receipts: Record<string, Rec
 }
 
 /** The order-line editor's rows to command lines; empty rows are skipped, a bad quantity names the product. */
-export function commandLines(rows: { item_id: string; name?: string; quantity: string }[]) {
+export function commandLines(
+  rows: { item_id: string; name?: string; quantity: string }[],
+  t: Translate = englishText,
+) {
   const out: { itemId: string; quantity: string }[] = [];
   for (const row of rows) {
     if (!row.item_id) continue;
     const q = Number(row.quantity);
     if (!Number.isFinite(q) || q <= 0)
-      throw new Error(`${row.name || 'A product'}: enter a quantity greater than zero.`);
+      throw new Error(t('{item}: enter a quantity greater than zero.', { item: row.name || t('A product') }));
     out.push({ itemId: row.item_id, quantity: String(q) });
   }
-  if (!out.length) throw new Error('Add at least one product.');
+  if (!out.length) throw new Error(t('Add at least one product.'));
   return out;
 }
 

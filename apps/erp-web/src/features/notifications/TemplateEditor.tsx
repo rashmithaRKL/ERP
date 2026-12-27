@@ -9,14 +9,17 @@ import { ADMIN, useDebounced, useInvalidateAdmin } from '../admin/api';
 import { QueryState, Tone } from '../admin/shared';
 import type { NotificationEvent, Overview, Preview, TemplateRow } from './api';
 import { LANGUAGES, smsInfo } from './api';
+import { useLocale } from '../i18n/LocaleProvider';
+import type { ShopText } from '../i18n/shop/keys';
 
-const FORMATS: Record<string, string> = { TEXT: 'SMS and WhatsApp', EMAIL: 'E-mail' };
+const FORMATS: Record<string, ShopText> = { TEXT: 'SMS and WhatsApp', EMAIL: 'E-mail' };
 
 /**
  * Templates per event, format (SMS/WhatsApp text or e-mail) and language. The preview fills the variables with sample
  * values through `POST /admin/notifications/preview`, which also checks them; saving and resetting are ADMIN commands.
  */
 export function TemplateEditor({ overview }: { overview: Overview }) {
+  const { known, t } = useLocale();
   const templates = useQuery({
     queryKey: [ADMIN, 'notification-templates'],
     queryFn: () => request<{ items: TemplateRow[] }>('/admin/notifications/templates'),
@@ -31,35 +34,37 @@ export function TemplateEditor({ overview }: { overview: Overview }) {
   );
   return (
     <Panel
-      title="Templates"
-      subtitle="Write each message in English, Sinhala and Tamil. Variables in {{braces}} are filled in when it is sent."
+      title={t('Templates')}
+      subtitle={t(
+        'Write each message in English, Sinhala and Tamil. Variables in {{braces}} are filled in when it is sent.',
+      )}
     >
       <div className="notify-template-pick">
         <label className="field">
-          <span>Message</span>
+          <span>{t('Message')}</span>
           <select value={event?.key} onChange={(e) => setEventKey(e.target.value)}>
             {overview.events.map((e) => (
               <option key={e.key} value={e.key}>
-                {e.label}
+                {known(e.label) ?? e.label}
               </option>
             ))}
           </select>
         </label>
         {event && event.formats.length > 1 && (
           <label className="field">
-            <span>Format</span>
+            <span>{t('Format')}</span>
             <select value={chosenFormat} onChange={(e) => setFormat(e.target.value)}>
               {event.formats.map((f) => (
                 <option key={f} value={f}>
-                  {FORMATS[f] ?? f}
+                  {FORMATS[f] ? t(FORMATS[f]) : f}
                 </option>
               ))}
             </select>
           </label>
         )}
         <div className="field">
-          <span>Language</span>
-          <div className="adm-kinds" role="radiogroup" aria-label="Template language">
+          <span>{t('Language')}</span>
+          <div className="adm-kinds" role="radiogroup" aria-label={t('Template language')}>
             {LANGUAGES.map((l) => (
               <button
                 key={l.code}
@@ -69,7 +74,7 @@ export function TemplateEditor({ overview }: { overview: Overview }) {
                 className={language === l.code ? 'active' : ''}
                 onClick={() => setLanguage(l.code)}
               >
-                {l.label}
+                {t(l.label)}
               </button>
             ))}
           </div>
@@ -83,7 +88,7 @@ export function TemplateEditor({ overview }: { overview: Overview }) {
             row={row}
           />
         ) : (
-          <p className="adm-state">No template for this choice.</p>
+          <p className="adm-state">{t('No template for this choice.')}</p>
         )}
       </QueryState>
     </Panel>
@@ -91,6 +96,7 @@ export function TemplateEditor({ overview }: { overview: Overview }) {
 }
 
 function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateRow }) {
+  const { t } = useLocale();
   const { notify } = useWorkspace();
   const invalidate = useInvalidateAdmin();
   const email = row.format === 'EMAIL';
@@ -144,7 +150,7 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
         );
       else await request(`${path}/reset`, {}, newRequestKey());
       setKey(newRequestKey());
-      notify(kind === 'save' ? 'Template saved.' : 'Template back to the built-in wording.');
+      notify(kind === 'save' ? t('Template saved.') : t('Template back to the built-in wording.'));
       await invalidate();
     } catch (err) {
       setError((err as Error).message);
@@ -158,19 +164,19 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
       <div className="notify-template-edit">
         <div className="notify-template-state">
           {row.custom ? (
-            <Tone tone="blue">Edited for this workspace</Tone>
+            <Tone tone="blue">{t('Edited for this workspace')}</Tone>
           ) : (
-            <Tone tone="gray">Built-in wording</Tone>
+            <Tone tone="gray">{t('Built-in wording')}</Tone>
           )}
         </div>
         {email && (
           <label className="field">
-            <span>Subject</span>
+            <span>{t('Subject')}</span>
             <input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
           </label>
         )}
         <label className="field">
-          <span>Message</span>
+          <span>{t('Message')}</span>
           <textarea
             ref={bodyRef}
             rows={email ? 10 : 5}
@@ -180,7 +186,7 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
           />
         </label>
         <div>
-          <span className="adm-label">Insert a variable</span>
+          <span className="adm-label">{t('Insert a variable')}</span>
           <div className="notify-variables">
             {['shop', ...event.variables].map((v) => (
               <button key={v} type="button" className="notify-variable" onClick={() => insert(v)}>
@@ -192,7 +198,7 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
         {!email && event.channels.includes('WHATSAPP') && (
           <label className="field">
             <span>
-              Approved WhatsApp template name <small>Optional</small>
+              {t('Approved WhatsApp template name')} <small>{t('Optional')}</small>
             </span>
             <input
               value={whatsapp}
@@ -202,8 +208,9 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
               onChange={(e) => setWhatsapp(e.target.value)}
             />
             <em>
-              WhatsApp only delivers business-started messages from templates Meta approved. The variables go
-              in the order they appear above.
+              {t(
+                'WhatsApp only delivers business-started messages from templates Meta approved. The variables go in the order they appear above.',
+              )}
             </em>
           </label>
         )}
@@ -220,7 +227,7 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
             onClick={() => void run('reset')}
           >
             {busy === 'reset' ? <LoaderCircle className="spin" size={13} /> : <RotateCcw size={13} />}
-            Use built-in wording
+            {t('Use built-in wording')}
           </button>
           <button
             type="button"
@@ -229,7 +236,7 @@ function TemplateForm({ event, row }: { event: NotificationEvent; row: TemplateR
             onClick={() => void run('save')}
           >
             {busy === 'save' && <LoaderCircle className="spin" size={13} />}
-            Save template
+            {t('Save template')}
           </button>
         </div>
       </div>
@@ -248,9 +255,10 @@ export function TemplatePreview({
   preview: Preview | undefined;
   loading?: boolean;
 }) {
+  const { t } = useLocale();
   return (
-    <section className="notify-preview" aria-label="Preview" aria-busy={loading}>
-      <span className="adm-label">Preview with sample values</span>
+    <section className="notify-preview" aria-label={t('Preview')} aria-busy={loading}>
+      <span className="adm-label">{t('Preview with sample values')}</span>
       {preview?.problem && (
         <div className="adm-note warning" role="alert">
           <AlertTriangle size={14} />
@@ -266,12 +274,12 @@ export function TemplatePreview({
       {preview && !email && (
         <>
           <p className="notify-bubble">{preview.body}</p>
-          <span className="adm-muted">{smsInfo(preview.sms)}</span>
+          <span className="adm-muted">{smsInfo(preview.sms, t)}</span>
         </>
       )}
       {!preview && (
         <span className="adm-muted">
-          {loading ? 'Preparing preview…' : 'Write a message to see it here.'}
+          {loading ? t('Preparing preview…') : t('Write a message to see it here.')}
         </span>
       )}
     </section>

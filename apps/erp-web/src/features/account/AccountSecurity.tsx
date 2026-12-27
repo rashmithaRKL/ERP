@@ -14,8 +14,11 @@ import {
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import type { SignInSession } from './account';
 import './account.css';
+import { useLocale } from '../i18n/LocaleProvider';
+import { formatLocaleDateTime } from '../i18n/locale';
+import type { ShopText } from '../i18n/shop/keys';
 
-const METHOD: Record<SignInSession['method'], string> = {
+const METHOD: Record<SignInSession['method'], ShopText> = {
   PASSWORD: 'Password',
   DEMO: 'Demo sign-in',
   INVITATION: 'Accepted an invitation',
@@ -32,18 +35,21 @@ export function SessionRow({
   busy: boolean;
   onRevoke: (id: string) => void;
 }) {
+  const { locale, t } = useLocale();
+  const when = (value: string) =>
+    locale === 'en-LK' ? dateTime(value) : formatLocaleDateTime(locale, value);
   return (
     <li className={session.current ? 'account-session current' : 'account-session'}>
       <Monitor size={16} aria-hidden />
       <div>
         <strong>
           {deviceLine(session)}
-          {session.current && <span className="account-session-tag">This browser</span>}
+          {session.current && <span className="account-session-tag">{t('This browser')}</span>}
         </strong>
         <small>
-          {session.workspace} · {METHOD[session.method] ?? session.method} · signed in{' '}
-          {dateTime(session.signedInAt)}
-          {' · '}last active {dateTime(session.lastActiveAt)}
+          {session.workspace} · {METHOD[session.method] ? t(METHOD[session.method]) : session.method} ·{' '}
+          {t('signed in {when}', { when: when(session.signedInAt) })} ·{' '}
+          {t('last active {when}', { when: when(session.lastActiveAt) })}
           {session.address ? ` · ${session.address}` : ''}
         </small>
       </div>
@@ -51,10 +57,10 @@ export function SessionRow({
         <button
           className="button secondary small"
           disabled={busy}
-          aria-label={`Sign out ${deviceLine(session)}`}
+          aria-label={t('Sign out {device}', { device: deviceLine(session) })}
           onClick={() => onRevoke(session.id)}
         >
-          Sign out
+          {t('Sign out')}
         </button>
       )}
     </li>
@@ -66,6 +72,7 @@ export function SessionRow({
  * across their workspaces ("Mac · Brave · Colombo, last active …"), each with Sign out, plus Sign out everywhere else.
  */
 export function AccountSecurity({ user }: { user: User }) {
+  const { t } = useLocale();
   const qc = useQueryClient();
   const sessions = useQuery({ queryKey: ['account-sessions'], queryFn: listSessions });
   const [busy, setBusy] = useState('');
@@ -89,42 +96,46 @@ export function AccountSecurity({ user }: { user: User }) {
   const list = sessions.data?.sessions ?? [];
   const others = list.filter((session) => !session.current).length;
   return (
-    <section className="account-security" aria-label="Sign-in security">
+    <section className="account-security" aria-label={t('Sign-in security')}>
       {user.emailVerified === false && (
         <div className="account-verify">
           <MailCheck size={16} aria-hidden />
-          <span>Confirm {user.email} so password reset links can reach you.</span>
+          <span>
+            {t('Confirm {email} so password reset links can reach you.', { email: user.email ?? '' })}
+          </span>
           <button
             className="button secondary small"
             disabled={!!busy}
             onClick={() =>
               void act('verify', async () => {
                 await sendVerification();
-                return `A confirmation link is on its way to ${user.email}.`;
+                return t('A confirmation link is on its way to {email}.', { email: user.email ?? '' });
               })
             }
           >
             {busy === 'verify' && <LoaderCircle className="spin" size={13} />}
-            Send link
+            {t('Send link')}
           </button>
         </div>
       )}
       {otherWorkspaces(user).length > 0 && (
         <>
-          <h3>Your workspaces</h3>
+          <h3>{t('Your workspaces')}</h3>
           <WorkspaceSwitcher user={user} notify={setError} />
         </>
       )}
-      <h3>Signed-in devices</h3>
+      <h3>{t('Signed-in devices')}</h3>
       {sessions.isPending ? (
-        <p className="muted">Loading…</p>
+        <p className="muted">{t('Loading…')}</p>
       ) : sessions.isError ? (
-        <p className="muted">The device list could not be loaded.</p>
+        <p className="muted">{t('The device list could not be loaded.')}</p>
       ) : (
         <>
           <p className="muted">
-            A sign-in ends after {sessions.data.idleMinutes} minutes without use and after{' '}
-            {sessions.data.absoluteHours} hours in any case.
+            {t('A sign-in ends after {minutes} minutes without use and after {hours} hours in any case.', {
+              minutes: sessions.data.idleMinutes,
+              hours: sessions.data.absoluteHours,
+            })}
           </p>
           <ul className="account-sessions">
             {list.map((session) => (
@@ -135,7 +146,7 @@ export function AccountSecurity({ user }: { user: User }) {
                 onRevoke={(id) =>
                   void act(id, async () => {
                     await revokeSession(id);
-                    return 'That browser was signed out.';
+                    return t('That browser was signed out.');
                   })
                 }
               />
@@ -148,12 +159,14 @@ export function AccountSecurity({ user }: { user: User }) {
               onClick={() =>
                 void act('others', async () => {
                   const { ended } = await revokeOtherSessions();
-                  return `${ended} other ${ended === 1 ? 'browser was' : 'browsers were'} signed out.`;
+                  return ended === 1
+                    ? t('1 other browser was signed out.')
+                    : t('{count} other browsers were signed out.', { count: ended });
                 })
               }
             >
               {busy === 'others' ? <LoaderCircle className="spin" size={13} /> : <LogOut size={13} />}
-              Sign out everywhere else
+              {t('Sign out everywhere else')}
             </button>
           )}
         </>
