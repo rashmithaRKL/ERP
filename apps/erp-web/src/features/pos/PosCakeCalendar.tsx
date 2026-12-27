@@ -4,7 +4,7 @@ import { useWorkspace } from '../../app/workspace';
 import { Empty } from '../../components';
 import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
-import { date, text, today } from '../../lib/format';
+import { dateIn, dateTag, text, today } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { POS, qs, useRegisters } from './api';
 import { CakeOrderDetail, NextStageButton, OrderBadges } from './CakeOrderParts';
@@ -32,7 +32,7 @@ const STAGE_FILTERS = ['AWAITING_PRODUCTION', 'IN_PRODUCTION', 'READY', 'COLLECT
 
 /** V115: cake production and pickups by day or week (`GET /pos/pickups/production`), with the stage actions. */
 export function PosCakeCalendar() {
-  const { t } = useLocale();
+  const { known, locale, t } = useLocale();
   const { can } = useWorkspace();
   const production = canRunProduction(can);
   const payments = canSeePayments(can);
@@ -159,7 +159,7 @@ export function PosCakeCalendar() {
               <option value="">{t('All stages')}</option>
               {STAGE_FILTERS.map((code) => (
                 <option key={code} value={code}>
-                  {FULFILMENT_STATUS[code].label}
+                  {known(FULFILMENT_STATUS[code].label) ?? FULFILMENT_STATUS[code].label}
                 </option>
               ))}
             </select>
@@ -192,13 +192,13 @@ export function PosCakeCalendar() {
         {schedule.data && !!items.length && (
           <div className={`pos-cake-days ${view}`}>
             {groupByDay(range.days, items).map(({ day, items: orders }) => (
-              <section key={day} className="pos-cake-day" aria-label={date(day)}>
+              <section key={day} className="pos-cake-day" aria-label={dateIn(day, locale)}>
                 <h3>
-                  {new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', {
+                  {new Date(day + 'T12:00:00Z').toLocaleDateString(dateTag(locale), {
                     weekday: 'short',
                     timeZone: 'UTC',
                   })}{' '}
-                  {date(day)}
+                  {dateIn(day, locale)}
                   {day === today() && <span className="badge blue">{t('today')}</span>}
                 </h3>
                 <DaySummary

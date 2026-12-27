@@ -8,6 +8,7 @@ import {
   warrantyRow,
 } from './receipt';
 import { RECEIPT_WORDS, receiptLanguage, receiptWords } from './receiptText';
+import { englishLeft } from '../i18n/shopTesting';
 
 const sale = (language: string | undefined, width = '80'): Receipt => ({
   copy: false,
@@ -174,6 +175,26 @@ describe('receipt languages (V135)', () => {
     expect(drawerTicketHtml('Front counter', '80', 'DA-0001', 'SI')).toContain('ලාච්චු ක්‍රියාව DA-0001');
     expect(drawerTicketHtml('Front counter', '80', 'DA-0001')).toContain('Drawer activity DA-0001');
   });
+
+  it.each(['SI', 'TA'])(
+    'leaves no English word on the %s sale, return, drawer slip or printer test paper',
+    (language) => {
+      const paper = (html: string) => html.slice(html.indexOf('<body>'));
+      for (const width of ['80', '58']) {
+        const receipt = sale(language, width);
+        expect(englishLeft(paper(receiptHtml(receipt)), receipt)).toEqual([]);
+      }
+      const back = returned(language);
+      expect(englishLeft(paper(returnReceiptHtml(back, true)), back)).toEqual([]);
+      expect(
+        englishLeft(paper(drawerTicketHtml('Front counter', '80', 'DA-0001', language)), ['Front counter']),
+      ).toEqual([]);
+      // The printer test names the driver's own settings and the fonts to install, as the computer shows them.
+      const driver = ['Front counter', 'None', 'open cash drawer', 'Noto Sans Sinhala', 'Noto Sans Tamil'];
+      expect(englishLeft(paper(receiptPrinterTestHtml('Front counter', '58', language)), driver)).toEqual([]);
+      expect(englishLeft(paper(receiptHtml(sale(undefined))), sale(undefined))).not.toEqual([]);
+    },
+  );
 
   it('keeps every receipt word distinct per language', () => {
     for (const index of [1, 2] as const) expect(new Set(words(index)).size).toBe(words(index).length);

@@ -25,8 +25,8 @@ export async function collectMissing<T>(
   }
 }
 
-/** Names that stay in Latin letters in every language. */
-const ALWAYS = new Set(['english', 'whatsapp', 'email', 'gmail']);
+/** Names that stay in Latin letters in every language, with the key names printed on the keyboard. */
+const ALWAYS = new Set(['english', 'whatsapp', 'email', 'gmail', 'enter', 'esc']);
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
 const decode = (s: string) =>
@@ -51,7 +51,7 @@ function dataWords(data: unknown, out = new Set<string>()): Set<string> {
  */
 export function englishLeft(html: string, data: unknown = []): string[] {
   const own = dataWords(data);
-  const body = html.replace(/<(style|script|title)[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  const body = html.replace(/<(style|script|title|kbd)[^>]*>[\s\S]*?<\/\1>/gi, ' ');
   const shown: string[] = [];
   for (const m of body.matchAll(/\s(?:aria-label|title|placeholder|alt)="([^"]*)"/g)) shown.push(m[1]);
   shown.push(body.replace(/<[^>]*>/g, ' '));

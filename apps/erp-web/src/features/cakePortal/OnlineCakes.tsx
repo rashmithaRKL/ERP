@@ -217,7 +217,7 @@ function RequestsPane() {
 
 type Prompt = 'accept' | 'decline' | 'propose' | 'cancel' | 'verify' | null;
 
-function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+export function RequestDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const { status, t } = useLocale();
   const { can, notify } = useWorkspace();
   const detail = useRequest(id);

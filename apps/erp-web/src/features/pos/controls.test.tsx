@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { request } from '../../lib/api';
 import { MotionProvider } from '../../motion/motion';
 import { OVERRIDE_LABELS } from './api';
@@ -23,6 +23,7 @@ import {
 } from './controls';
 import type { Ask, ReturnQuote } from './controls';
 import { VoidDialog } from './VoidDialog';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
 const line = (quantity: string): CartLine => ({
   key: 'l1',
@@ -501,4 +502,34 @@ describe('register control settings (V99)', () => {
     expect(OVERRIDE_LABELS.NO_SALE).toBe('No-sale');
     expect(OVERRIDE_LABELS.REFUND_TENDER_CHANGE).toBe('Cash refund above cash taken');
   });
+});
+
+describe('the void dialog in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  it.each(SHOP_LOCALES)(
+    '%s: what is removed, the reasons and the approval have no English left',
+    async (locale) => {
+      for (const draft of [
+        { kind: 'QUANTITY' as const, line: line('3'), quantity: '1' },
+        { kind: 'LINE' as const, line: line('3') },
+        { kind: 'CART' as const },
+      ])
+        await expectTranslated(
+          locale,
+          <VoidDialog
+            draft={draft}
+            sessionId="s1"
+            cartId="c1"
+            registerId="r1"
+            amount="200.00"
+            limit="100.00"
+            onClose={() => {}}
+            onDone={() => {}}
+          />,
+          (node) => renderToStaticMarkup(<MotionProvider>{node}</MotionProvider>),
+          line('3'),
+        );
+    },
+  );
 });

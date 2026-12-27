@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -20,6 +21,7 @@ import type { PendingCompletion } from './offline';
 import { estimateSale, tenderTiles } from './sale';
 import { SaleCatalog } from './SaleCatalog';
 import { ShortcutHelp, TILL_SHORTCUTS } from './TillShortcuts';
+import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
 /** An in-memory `Storage` (the tests run without a browser). */
 function memory(): Storage {
@@ -293,6 +295,24 @@ function client(withDetails = true) {
   return queries;
 }
 
+const QUICK_KEYS = [{ id: 'q1', category: 'Party', label: 'Balloon pack', item_id: null, charge_code: null }];
+
+function catalogView(query = '') {
+  return (
+    <SaleCatalog
+      registerId={REGISTER}
+      quickKeys={QUICK_KEYS}
+      online
+      locked={false}
+      query={query}
+      onQuery={() => {}}
+      onScan={() => {}}
+      inputRef={{ current: null }}
+      onAdd={() => {}}
+    />
+  );
+}
+
 function catalog(query = '', withDetails = true) {
   return renderToStaticMarkup(
     <QueryClientProvider client={client(withDetails)}>
@@ -458,4 +478,65 @@ describe('layouts: phone (390 px), tablet and desktop, light and dark', () => {
     expect(till).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(till).not.toMatch(/rgb\(|hsl\(/);
   });
+});
+
+describe('the till in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const data = [catalogRows, itemDetails, QUICK_KEYS, liners];
+  const withClient = (node: ReactNode) =>
+    renderToStaticMarkup(
+      <QueryClientProvider client={client()}>
+        <MotionProvider>{node}</MotionProvider>
+      </QueryClientProvider>,
+    );
+  const cart = addToCart(
+    addToCart(
+      addToCart(emptyCart(), { ...liners, unit: 'pack', unitPrice: 220 }, '3'),
+      { ...liners, itemId: 'f1', description: 'Cake flour 1kg' },
+      '1',
+    ),
+    { ...liners, itemId: 'c1', description: 'Number candle gold' },
+    '1',
+  );
+
+  it.each(SHOP_LOCALES)(
+    '%s: the catalog, search, the current sale and the key help have no English left',
+    async (locale) => {
+      await expectTranslated(locale, catalogView(), withClient, data);
+      await expectTranslated(locale, catalogView('3*piping'), withClient, data);
+      await expectTranslated(
+        locale,
+        <CurrentSale
+          cart={cart}
+          quote={null}
+          quoting={false}
+          estimate={estimateSale(cart)}
+          sessionNumber="FC-S00001"
+          locked={false}
+          online={false}
+          problem=""
+          missing={[]}
+          tiles={tenderTiles([
+            { id: 'cash', type: 'CASH' },
+            { id: 'card', type: 'CARD' },
+          ])}
+          tile="CASH"
+          onTile={() => {}}
+          cashReceived="1000"
+          onCashReceived={() => {}}
+          onChange={() => {}}
+          onVoid={() => {}}
+          onReduce={() => {}}
+          onCustomer={() => {}}
+          onReview={() => {}}
+          details={new Map(itemDetails.map((d) => [d.item_id, d]))}
+          onHelp={() => {}}
+        />,
+        withClient,
+        data,
+      );
+      await expectTranslated(locale, <ShortcutHelp onClose={() => {}} />, withClient, data);
+    },
+  );
 });
