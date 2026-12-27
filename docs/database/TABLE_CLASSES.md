@@ -121,7 +121,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 |---|---|---|---|---|---|---|---|---|---|
 | `outbox_consumers` | global | operational | — | no | — | no | platform | V87 | Consumer registry written by code; no workspace data. |
 
-## Tenant-owned tables (294)
+## Tenant-owned tables (296)
 
 | Table | Class | Kind | Tenant column | RLS | Guards | Personal data | Retention | From | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -217,6 +217,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `item_images` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V119 | MB-6g interim: one product photo and its thumbnail per item, in the database until the MB-4a file store; a removed photo keeps its row (image cleared) so the version only grows |
 | `item_kit_components` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V104 |  |
 | `item_lifecycle_events` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | audit | V111 | Append-only history of `items.lifecycle_status`. |
+| `item_sale_controls` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V133 | Per product: prescription required (shown to the cashier) and no cashier discount (the till treats its discount limit as 0 %, so any discount needs the manager override). Set by a shop start pack. |
 | `item_scale_labels` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V88 |  |
 | `item_stock_levels` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V111 |  |
 | `item_substitutes` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V111 |  |
@@ -363,6 +364,7 @@ every backup, `secret` hashes included (backups are encrypted on Windows; MB-31 
 | `shift_calendar_patterns` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `shift_calendars` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
 | `shift_patterns` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V10 |  |
+| `shop_profiles` | tenant-owned | reference | `tenant_id` | enforced | — | no | workspace | V133 | One row per workspace (absent = no shop type chosen): the shop start pack applied, the shop pages switched on (hidden pages leave the navigation only), the overview cards, receipt texts and suggested team roles. |
 | `shop_server_blocks` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V126 | The V123 receipt blocks reserved for a shop server, per register. |
 | `shop_server_forwards` | tenant-owned | history | `tenant_id` | enforced | truncate, immutable | no | financial | V126 | Which offline sales each forwarding run of a shop server brought (one row per sale). |
 | `shop_server_syncs` | tenant-owned | history | `tenant_id` | enforced | truncate, guarded | no | audit | V126 | Forwarding runs of a shop server with their counts; frozen once finished. |

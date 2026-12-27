@@ -1861,3 +1861,21 @@ trigger `tenant_transfer_loss_accounts`) / Cr the inventory account for losses o
 `PRICE_LIST_SAVED`, `WHOLESALE_CUSTOMER_SAVED`, `STANDING_ORDER_SAVED`, `WHOLESALE_ORDER_CREATED`,
 `WHOLESALE_ORDER_HELD`, `WHOLESALE_CREDIT_OVERRIDE`, `WHOLESALE_DELIVERED`, `WHOLESALE_INVOICED` and
 `WHOLESALE_ORDER_CANCELLED`.
+
+## Shop start packs (`V133__shop_start_packs.sql`, D15)
+
+A shop start pack is a V83 industry package of format version 2 (`bakery-shop`, `grocery-shop`, `pharmacy`,
+`phone-electronics`): its `shop` block names the shop type, pages, overview cards, receipt texts, team roles, the Sri
+Lanka tax regime version and category expiry alerts, and its items carry a sale price, quick-key group, reorder levels,
+tax code, storage, serial format and warranty, and the prescription and no-discount flags. Applying one runs the V83
+apply; every record is made by its own domain command.
+
+| Table or change | Purpose and rules |
+|---|---|
+| `industry_package_objects` | Sections gain `TAXES`, `PRICES`, `REORDER_RULES`, `TILL`, `EXPIRY_ALERTS` and `SHOP_PROFILE`; object kinds gain `TAX_REGIME`, `POS_PRICE`, `REORDER_RULE`, `POS_REGISTER`, `EXPIRY_ALERT` and `SHOP_PROFILE`. New `sample` boolean (CHECK: only on an `ITEM`), with a partial index: the sample products the Shop type screen removes in one click (deactivated, till prices ended, quick keys removed; nothing deleted). |
+| `shop_profiles` | `PRIMARY KEY (tenant_id)`: `shop_type`, `package_code`, `package_version`, `package_name`, `application_id` (the apply that set it), `features` text[] (`BAKE_PLAN`, `WASTE`, `BRANCHES`, `WHOLESALE`: pages left out leave the navigation only), `overview_cards` text[], `receipt_header`, `receipt_footer` (400 each), `roles` jsonb (the suggested team), created and updated by and at. |
+| `item_sale_controls` | `PRIMARY KEY (tenant_id, item_id)`: `prescription_required`, `no_discount` (the till treats the product's discount limit as 0 %), updated by and at. |
+
+Both new tables carry the V120 `tenant_isolation` policy (ENABLE + FORCE). State key `start_pack` (13500). Audit
+`SHOP_PROFILE_SET`, `SHOP_FEATURES_UPDATED`, `START_PACK_SAMPLES_REMOVED`, `ITEM_SALE_CONTROLS_SET` and
+`WASTE_EXPIRY_ALERTS_ADDED`.
