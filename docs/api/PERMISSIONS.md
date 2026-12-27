@@ -32,11 +32,11 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | | Count |
 |---|---:|
-| endpoints | 940 |
-| permissions | 701 |
-| read | 71 |
-| action | 504 |
-| state | 54 |
+| endpoints | 943 |
+| permissions | 705 |
+| read | 72 |
+| action | 506 |
+| state | 55 |
 | page | 31 |
 | field | 4 |
 | approval | 7 |
@@ -46,7 +46,7 @@ the endpoint path (`…/{id}/approve` → `….approve`, a collection → `.crea
 
 | Role | read | action | state | page | field | approval | platform |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ADMIN | 71 | 504 | 54 | 31 | 4 | 7 | 0 |
+| ADMIN | 72 | 506 | 55 | 31 | 4 | 7 | 0 |
 | PLANNER | 46 | 199 | 33 | 27 | 4 | 3 | 0 |
 | WAREHOUSE | 33 | 85 | 25 | 16 | 3 | 1 | 0 |
 | OPERATOR | 17 | 49 | 18 | 11 | 0 | 0 | 0 |
@@ -170,7 +170,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `approval.customer_write_off.approve` | ADMIN, FINANCE | `POST /api/receivables/write-offs/{id}/approve` |
 | `approval.supplier_write_off.approve` | ADMIN, FINANCE | `POST /api/payables/write-offs/{id}/approve` |
 
-## Workspace snapshot sections (`/api/state`) (54)
+## Workspace snapshot sections (`/api/state`) (55)
 
 | Permission | Module | Roles |
 |---|---|---|
@@ -219,6 +219,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.serials.read` | INVENTORY | ADMIN, WAREHOUSE, QUALITY, SALES |
 | `state.shop_servers.read` | POS | ADMIN, SALES, FINANCE |
 | `state.site_access.read` | WAREHOUSE | ADMIN |
+| `state.start_pack.read` | CORE | ADMIN |
 | `state.subscription.read` | CORE | ADMIN |
 | `state.sync.read` | CORE | every role |
 | `state.tax_compliance.read` | FINANCE | ADMIN, FINANCE |
@@ -229,7 +230,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `state.workforce.read` | WORKFORCE | ADMIN, PLANNER, HR |
 | `state.year_end.read` | FINANCE | ADMIN, FINANCE |
 
-## Reads (`ReadAccess` rules) (71)
+## Reads (`ReadAccess` rules) (72)
 
 | Permission | Description | Module | Roles | Endpoints |
 |---|---|---|---|---|
@@ -246,6 +247,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `payments.intents.read` | Point of sale → Online payments (V127) | CORE | ADMIN, SALES, FINANCE | `GET /api/payments/intents`<br>`GET /api/payments/intents/{id}` |
 | `admin.periods.read` | Accounting → Periods | FINANCE | ADMIN, FINANCE | `GET /api/admin/periods` |
 | `admin.industry_packages.read` | Administration → Industry packages (V83) | CORE | ADMIN | `GET /api/admin/industry-packages`<br>`GET /api/admin/industry-packages/applications`<br>`GET /api/admin/industry-packages/applications/{id}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}`<br>`GET /api/admin/industry-packages/{code}/versions/{version}/preview` |
+| `admin.start_pack.read` | Administration → Shop type (V133) | CORE | ADMIN | `GET /api/admin/start-pack` |
 | `admin.read` | Administration | CORE, WAREHOUSE | ADMIN | `GET /api/admin/approval-policies`<br>`GET /api/admin/audit`<br>`GET /api/admin/audit/export`<br>`GET /api/admin/audit/facets`<br>`GET /api/admin/backups`<br>`GET /api/admin/companies`<br>`GET /api/admin/companies/{id}`<br>`GET /api/admin/import-jobs`<br>`GET /api/admin/import-jobs/{id}`<br>`GET /api/admin/import-jobs/{id}/failed-rows`<br>`GET /api/admin/imports`<br>`GET /api/admin/imports/{kind}/template`<br>`GET /api/admin/imports/{kind}/template?format=xlsx`<br>`GET /api/admin/invitations`<br>`GET /api/admin/notifications`<br>`GET /api/admin/notifications/inbox`<br>`GET /api/admin/notifications/messages`<br>`GET /api/admin/notifications/opt-outs`<br>`GET /api/admin/notifications/templates`<br>`GET /api/admin/security-events`<br>`GET /api/admin/site-access`<br>`GET /api/admin/site-access/users/{id}`<br>`GET /api/admin/users`<br>`GET /api/admin/workspace-theme`<br>`GET /api/licence` |
 | `accounting.year_end.read` | Accounting → Year-end (V79) | FINANCE | ADMIN, FINANCE | `GET /api/accounting/year-end/cash-flow-categories`<br>`GET /api/accounting/year-end/years`<br>`GET /api/accounting/year-end/years/{year}`<br>`GET /api/accounting/year-end/years/{year}/preview`<br>`GET /api/accounting/year-end/years/{year}/statements`<br>`GET /api/accounting/year-end/years/{year}/statements/export` |
 | `accounting.read` | Accounting | FINANCE | ADMIN, FINANCE | `GET /api/accounting/accounts`<br>`GET /api/accounting/accounts/{id}/ledger`<br>`GET /api/accounting/close/checklist`<br>`GET /api/accounting/close/periods`<br>`GET /api/accounting/close/tasks`<br>`GET /api/accounting/entries/{id}`<br>`GET /api/accounting/journals`<br>`GET /api/accounting/journals/{id}`<br>`GET /api/accounting/policy`<br>`GET /api/accounting/reconciliation/daily`<br>`GET /api/accounting/reconciliation/daily/export`<br>`GET /api/accounting/reconciliation/days`<br>`GET /api/accounting/statements/balance-sheet`<br>`GET /api/accounting/statements/balance-sheet/export`<br>`GET /api/accounting/statements/cash-accounts`<br>`GET /api/accounting/statements/cash-book`<br>`GET /api/accounting/statements/cash-book/export`<br>`GET /api/accounting/statements/profit-and-loss`<br>`GET /api/accounting/statements/profit-and-loss/export`<br>`GET /api/accounting/trial-balance` |
@@ -305,7 +307,7 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `analytics.read` | Operations analytics | ANALYTICS | ADMIN, PLANNER | `GET /api/analytics/operations` |
 | `forecasting.read` | Demand forecasts | ANALYTICS | ADMIN, PLANNER | `GET /api/forecasting/items/{itemId}` |
 
-## Actions (504)
+## Actions (506)
 
 | Permission | Module | Roles | Endpoints | Checked at |
 |---|---|---|---|---|
@@ -361,6 +363,8 @@ Unresolved role checks: 0. Pages whose web roles differ from the server: 0. The 
 | `admin.periods.reopen` | FINANCE | ADMIN, FINANCE | `POST /api/admin/periods/reopen` | `PeriodService#reopen allow("FINANCE")` |
 | `admin.site_access.sites.update` | WAREHOUSE | ADMIN | `POST /api/admin/site-access/sites/{id}` | `SiteAccessService#updateSite allow()` |
 | `admin.site_access.users.update` | WAREHOUSE | ADMIN | `POST /api/admin/site-access/users/{id}` | `SiteAccessService#updateUserAccess allow()` |
+| `admin.start_pack.features.create` | CORE | ADMIN | `POST /api/admin/start-pack/features` | `StartPackService#features allow()` |
+| `admin.start_pack.samples.remove` | CORE | ADMIN | `POST /api/admin/start-pack/samples/remove` | `StartPackService#removeSamples allow()` |
 | `admin.users.deactivate` | CORE | ADMIN | `POST /api/admin/users/{id}/deactivate` | `UserAdminService#deactivate allow()` |
 | `admin.users.reactivate` | CORE | ADMIN | `POST /api/admin/users/{id}/reactivate` | `UserAdminService#reactivate allow()` |
 | `admin.users.reset_mfa` | CORE | ADMIN | `POST /api/admin/users/{id}/reset-mfa` | `UserAdminService#resetMfa allow()` |
