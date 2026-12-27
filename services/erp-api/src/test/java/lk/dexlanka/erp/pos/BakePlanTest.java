@@ -105,6 +105,9 @@ class BakePlanTest extends PosTestSupport {
         assertThat(dec(line.get("weekday_average"))).isEqualByComparingTo("38.40");
         assertThat(dec(line.get("trend_pct"))).isEqualByComparingTo("4.2");
         assertThat(dec(line.get("orders_quantity"))).isEqualByComparingTo("4");
+        // One branch: its own cake orders, nothing from elsewhere.
+        assertThat(list(line, "other_orders")).isEmpty();
+        assertThat(str(line, "reason")).doesNotContain("cake orders");
         assertThat(dec(line.get("on_hand"))).isEqualByComparingTo("6");
         // 40.01 × 1.1 + 4 − 6 = 42.01, in trays of 10.
         assertThat(dec(line.get("suggested_quantity"))).isEqualByComparingTo("50");

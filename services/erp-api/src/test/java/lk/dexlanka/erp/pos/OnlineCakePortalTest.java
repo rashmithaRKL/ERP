@@ -643,7 +643,8 @@ class OnlineCakePortalTest extends PosTestSupport {
         // Paid: two 1 kg cakes for tomorrow, as a counter cake order of two would show; not on the day after.
         var line = planLine(get(manager, plan), cake);
         assertThat(dec(line.get("orders_quantity"))).isEqualByComparingTo("2");
-        assertThat(str(line, "reason")).contains("orders 2");
+        assertThat(str(line, "reason")).contains("orders 2").doesNotContain("cake orders");
+        assertThat(list(line, "other_orders")).isEmpty();
         assertThat(dec(planLine(get(manager, "/api/bakery/plan?date=" + tomorrow.plusDays(1)), cake)
                         .get("orders_quantity")))
                 .isZero();
@@ -691,6 +692,112 @@ class OnlineCakePortalTest extends PosTestSupport {
                 .orElseThrow();
         assertThat(dec(sold.get("sold_quantity"))).isEqualByComparingTo("2");
         assertThat(dec(sold.get("leftover_quantity"))).isZero();
+    }
+
+    @Test
+    void aSuppliedShopsCakesAreOnTheCentralBakePlanAndNotOnItsOwn() throws Exception {
+        // V132: the default branch is the central bakery and Maharagama, with its own till, is supplied by it.
+        Actor planner = createUser(t.id(), "PLANNER");
+        String flour = item("RM-FLOUR-132", "Wheat flour", "RAW_MATERIAL", "kg", "240");
+        String cake = item("CK-SHOP-1KG", "Birthday cake 1 kg", "FINISHED_GOOD", "pcs", "900");
+        price(cake, "pcs", "5000.00");
+        ok(
+                planner,
+                "/api/bakery/recipes",
+                new BakeryCommands.Recipe(
+                        cake,
+                        bd("4"),
+                        bd("1"),
+                        bd("0"),
+                        bd("0"),
+                        3,
+                        "Cakes",
+                        true,
+                        null,
+                        List.of(new BakeryCommands.RecipeLine(flour, bd("1"))),
+                        null));
+        String central = str(list(get(admin, "/api/branches"), "branches").getFirst(), "id");
+        ok(
+                admin,
+                "/api/branches/" + central,
+                new lk.dexlanka.erp.branches.BranchCommands.BranchUpdate(
+                        "CENTRAL", "Central bakery", "CENTRAL", null, null, null, null, null, null, true));
+        var shop = ok(
+                admin,
+                "/api/branches",
+                new lk.dexlanka.erp.branches.BranchCommands.Branch(
+                        "MAHARAGAMA", "Maharagama shop", "SHOP", null, null, null, "MH", central));
+        String shopWarehouse = str(shop, "stockWarehouseId");
+        String till = str(
+                ok(
+                        manager,
+                        "/api/pos/registers",
+                        new PosCommands.Register(
+                                "MH-CAKES",
+                                "Maharagama cakes",
+                                shopWarehouse,
+                                "MH1",
+                                "80",
+                                "Header",
+                                "Footer",
+                                true,
+                                bd("10"),
+                                false,
+                                bd("500"),
+                                bd("10000"),
+                                true)),
+                "id");
+        Actor shopCashier = createUser(t.id(), "CASHIER");
+        ok(manager, "/api/pos/registers/" + till + "/cashiers", new PosCommands.Cashiers(List.of(shopCashier.id())));
+        LocalDate tomorrow = today.plusDays(1);
+        String customer = id();
+        update("INSERT INTO partners(id,tenant_id,name,type) VALUES(?,?,'Office','CUSTOMER')", customer, t.id());
+
+        // For tomorrow: an online cake of two 1 kg and three counter cakes at Maharagama, one at the central's counter.
+        var sized = JSON.readTree(OPTIONS.replace("\"price\":9000}", "\"price\":9000,\"quantity\":2}"));
+        String linked = str(
+                ok(
+                        manager,
+                        BASE + "/products",
+                        new CakePortalCommands.Product(
+                                "BDAY-1KG", "Birthday cake 1 kg", "Sponge", cake, 0, sized, true, 2)),
+                "id");
+        ok(manager, BASE + "/settings", settings(slug, true, null, null, till));
+        var body = request(tomorrow, "10:00");
+        body.put("productId", linked);
+        assertThat(paid(submit(body))).containsEntry("status", "CONFIRMED");
+        var order = cart(customer, line(cake, "3"));
+        ok(
+                shopCashier,
+                "/api/pos/pickups",
+                new PosCommands.BookPickup(
+                        open(shopCashier, till),
+                        "CAKE",
+                        tomorrow + "T11:00",
+                        "Shop birthday",
+                        bd("50"),
+                        dec(ok(shopCashier, "/api/pos/registers/" + till + "/quote", order)
+                                .get("total_amount")),
+                        order));
+        var own = cart(customer, line(cake, "1"));
+        ok(
+                cashier,
+                "/api/pos/pickups",
+                new PosCommands.BookPickup(
+                        session, "CAKE", tomorrow + "T12:00", "Own birthday", bd("50"), quote(cashier, own), own));
+
+        String plan = "/api/bakery/plan?date=" + tomorrow;
+        var atCentral = planLine(get(manager, plan), cake);
+        assertThat(dec(atCentral.get("orders_quantity"))).isEqualByComparingTo("6");
+        assertThat(list(atCentral, "other_orders"))
+                .extracting(o -> o.get("label") + " "
+                        + dec(o.get("quantity")).stripTrailingZeros().toPlainString())
+                .containsExactly("Maharagama shop cake orders 5");
+        assertThat(str(atCentral, "reason")).contains("orders 6 (Maharagama shop cake orders 5)");
+
+        var atShop = planLine(get(manager, plan + "&warehouseId=" + shopWarehouse), cake);
+        assertThat(dec(atShop.get("orders_quantity"))).isZero();
+        assertThat(list(atShop, "other_orders")).isEmpty();
     }
 
     static Map<String, Object> planLine(Map<String, Object> plan, String item) {
