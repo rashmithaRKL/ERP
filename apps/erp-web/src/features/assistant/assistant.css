@@ -526,3 +526,41 @@
 .assistant-language {
   margin-top: 8px;
 }
+
+/* V134: tap-to-ask examples per language (English · සිංහල · Singlish). */
+.assistant-examples {
+  margin-top: 14px;
+}
+
+.assistant-example-languages {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.assistant-example-languages button {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.assistant-example-languages button[aria-pressed='true'] {
+  background: var(--soft);
+  font-weight: 650;
+}
+
+.assistant-examples .assistant-suggestions {
+  justify-content: center;
+}
+
+/* V134: on a phone the short answer stays in view; figures and the rest open under Details. */
+.assistant-details > :not(summary) {
+  margin-top: 10px;
+}

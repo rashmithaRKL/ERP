@@ -5,6 +5,7 @@ import { useWorkspace } from '../../app/workspace';
 import { csv, fmt, text } from '../../lib/format';
 import { download } from '../admin/api';
 import { AssistantProse } from './AssistantProse';
+import { brief } from './assistantBrief';
 
 export type Answer = {
   summary: string;
@@ -26,6 +27,8 @@ export type Answer = {
   suggestions?: string[];
   period?: string | null;
   warehouse?: string | null;
+  /** V134: the language the summary and facts are written in: en, si (Sinhala script) or si-Latn (Singlish). */
+  language?: string | null;
 };
 
 export type ReportCard = {
@@ -63,6 +66,7 @@ export function AssistantReply({
   onClose,
   onAsk,
   busy = false,
+  compact = false,
 }: {
   turn: Turn;
   canCount: boolean;
@@ -71,6 +75,8 @@ export function AssistantReply({
   onClose: () => void;
   onAsk?: (question: string) => void;
   busy?: boolean;
+  /** Phone width: a short answer with the rest under Details; the links to the pages stay in view. */
+  compact?: boolean;
 }) {
   const { openOrder } = useWorkspace();
   const [copyStatus, setCopyStatus] = useState<'ready' | 'copied' | 'failed'>('ready');
@@ -93,6 +99,10 @@ export function AssistantReply({
       ? answer.explanation
       : null;
   const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText;
+  const lang = answer.language ?? undefined;
+  const short = compact && !report ? brief(answerText) : null;
+  const folded =
+    !!short && (!!short.rest || steps.length > 0 || answer.facts.length > 0 || !!additionalExplanation);
 
   async function copyAnswer() {
     if (!answer) return;
@@ -121,7 +131,9 @@ export function AssistantReply({
         <span>Ask ERP</span>
       </h3>
       <div className="assistant-answer-body">
-        <AssistantProse text={answerText} />
+        <div lang={lang}>
+          <AssistantProse text={short ? short.head : answerText} />
+        </div>
         {answer.notice && <p className="assistant-mode assistant-language">{answer.notice}</p>}
         {suggestions.length > 0 && (
           <div className="assistant-suggestions" aria-label="Suggested questions">
@@ -138,44 +150,28 @@ export function AssistantReply({
             ))}
           </div>
         )}
-        {steps.length > 0 && (
-          <div className="assistant-answer-section">
-            <h4>Steps</h4>
-            <ol className="assistant-steps">
-              {steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          </div>
+        {folded ? (
+          <details className="assistant-explanation assistant-details">
+            <summary>{lang === 'si' ? 'විස්තර' : 'Details'}</summary>
+            {short?.rest && (
+              <div lang={lang}>
+                <AssistantProse text={short.rest} />
+              </div>
+            )}
+            {steps.length > 0 && <Steps steps={steps} />}
+            {answer.facts.length > 0 && <Facts answer={answer} report={report} lang={lang} />}
+            {additionalExplanation && (
+              <div className="assistant-answer-section">
+                <h4>AI explanation</h4>
+                <AssistantProse text={additionalExplanation} />
+              </div>
+            )}
+          </details>
+        ) : (
+          steps.length > 0 && <Steps steps={steps} />
         )}
         {report && <ReportPanel report={report} />}
-        {answer.facts.length > 0 && (
-          <div className="assistant-evidence">
-            <div className="assistant-evidence-heading">
-              <h4>{report ? 'Key figures' : 'ERP facts'}</h4>
-              <button
-                className="button secondary small"
-                type="button"
-                onClick={() =>
-                  csv(
-                    report ? report.fileName.replace(/\.pdf$/, '') : 'erp-answer',
-                    answer.facts.map(({ label, value }) => ({ id: label, field: label, value })),
-                  )
-                }
-              >
-                <Download size={14} aria-hidden /> Export facts
-              </button>
-            </div>
-            <dl className="assistant-facts">
-              {answer.facts.map((fact) => (
-                <div key={fact.label}>
-                  <dt>{fact.label}</dt>
-                  <dd>{fact.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        )}
+        {!folded && answer.facts.length > 0 && <Facts answer={answer} report={report} lang={lang} />}
         {report && report.findings.length > 0 && (
           <div className="assistant-answer-section">
             <h4>Findings</h4>
@@ -195,7 +191,7 @@ export function AssistantReply({
             </p>
           </div>
         )}
-        {additionalExplanation && (
+        {!folded && additionalExplanation && (
           <details className="assistant-explanation">
             <summary>AI explanation</summary>
             <AssistantProse text={additionalExplanation} />
@@ -265,6 +261,49 @@ export function AssistantReply({
         )}
       </div>
     </section>
+  );
+}
+
+function Steps({ steps }: { steps: string[] }) {
+  return (
+    <div className="assistant-answer-section">
+      <h4>Steps</h4>
+      <ol className="assistant-steps">
+        {steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Facts({ answer, report, lang }: { answer: Answer; report: ReportCard | null; lang?: string }) {
+  return (
+    <div className="assistant-evidence">
+      <div className="assistant-evidence-heading">
+        <h4>{report ? 'Key figures' : 'ERP facts'}</h4>
+        <button
+          className="button secondary small"
+          type="button"
+          onClick={() =>
+            csv(
+              report ? report.fileName.replace(/\.pdf$/, '') : 'erp-answer',
+              answer.facts.map(({ label, value }) => ({ id: label, field: label, value })),
+            )
+          }
+        >
+          <Download size={14} aria-hidden /> Export facts
+        </button>
+      </div>
+      <dl className="assistant-facts" lang={lang}>
+        {answer.facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 

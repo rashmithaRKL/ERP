@@ -16,6 +16,7 @@ import {
   Square,
 } from 'lucide-react';
 import { Overlay } from '../../components';
+import { usePlatform } from '../../app/platform';
 import { useWorkspace } from '../../app/workspace';
 import { request } from '../../lib/api';
 import { newRequestKey } from '../../lib/idempotency';
@@ -30,7 +31,10 @@ type Settings = {
   liveExplanations: boolean;
   /** Example questions limited to the workspace's plan and the user's role. */
   suggestions?: string[];
+  /** V134: tap-to-ask owner questions per language (en, si, si-Latn), limited the same way. */
+  examples?: Examples[];
 };
+type Examples = { language: string; label: string; questions: string[] };
 type Chat = { id: string; turns: Turn[] };
 const prompts = [
   { label: 'Find stock', question: 'Where do I check stock?', icon: Boxes },
@@ -46,6 +50,7 @@ const prompts = [
 
 export function AssistantChat({ open, page, onClose }: { open: boolean; page: string; onClose: () => void }) {
   const { user, can, data } = useWorkspace();
+  const { sheet } = usePlatform();
   const settings = useQuery({
     queryKey: ['assistant-settings', user.tenant.id, user.id],
     queryFn: ({ signal }) => request<Settings>('/assistant/settings', undefined, undefined, { signal }),
@@ -57,6 +62,9 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
   const [chatId, setChatId] = useState<string>();
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<{ chatId: string; turnId: string }>();
+  const [exampleLanguage, setExampleLanguage] = useState(() =>
+    typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('si') ? 'si' : 'en',
+  );
   const active = useRef<AbortController | null>(null);
   const saving = useRef(false);
   const layout = useRef<HTMLDivElement>(null);
@@ -68,6 +76,8 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
   const latest = turns?.at(-1);
   const canCount = can('PLANNER', 'WAREHOUSE');
   const enabled = settings.data?.enabled === true;
+  const examples = settings.data?.examples ?? [];
+  const shownExamples = examples.find((set) => set.language === exampleLanguage) ?? examples[0];
 
   useEffect(() => () => active.current?.abort(), []);
   useLayoutEffect(() => {
@@ -267,6 +277,44 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
                         Ask about your own records, build reports with a PDF, or ask how to do something in
                         the system. I only answer about this workspace and the system.
                       </p>
+                      {shownExamples && (
+                        <div className="assistant-examples">
+                          <div
+                            className="assistant-example-languages"
+                            role="group"
+                            aria-label="Example language"
+                          >
+                            {examples.map((set) => (
+                              <button
+                                key={set.language}
+                                type="button"
+                                lang={set.language}
+                                aria-pressed={set.language === shownExamples.language}
+                                onClick={() => setExampleLanguage(set.language)}
+                              >
+                                {set.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div
+                            className="assistant-suggestions"
+                            aria-label="Example questions"
+                            lang={shownExamples.language}
+                          >
+                            {shownExamples.questions.map((question) => (
+                              <button
+                                key={question}
+                                type="button"
+                                className="assistant-suggestion"
+                                disabled={!!pending}
+                                onClick={() => void ask(question)}
+                              >
+                                {question}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       <div className="assistant-prompts">
                         {(settings.data?.suggestions?.length
                           ? settings.data.suggestions.map((question) => ({
@@ -327,6 +375,7 @@ export function AssistantChat({ open, page, onClose }: { open: boolean; page: st
                             onClose={onClose}
                             onAsk={(question) => void ask(question)}
                             busy={!!pending}
+                            compact={sheet}
                           />
                         )}
                       </article>

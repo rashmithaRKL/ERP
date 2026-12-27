@@ -28,7 +28,7 @@ const answer: Answer = {
   },
 };
 
-function render(value: Answer, onAsk?: (question: string) => void) {
+function render(value: Answer, onAsk?: (question: string) => void, compact = false) {
   const turn: Turn = { id: 't1', question: 'Tax report', page: '/', answer: value };
   return renderToStaticMarkup(
     <MemoryRouter>
@@ -40,6 +40,7 @@ function render(value: Answer, onAsk?: (question: string) => void) {
           onCount={() => {}}
           onClose={() => {}}
           onAsk={onAsk}
+          compact={compact}
         />
       </WorkspaceProvider>
     </MemoryRouter>,
@@ -86,5 +87,32 @@ describe('Ask ERP report reply', () => {
     expect(html).toContain('answered in English');
     expect(render(refusal).match(/Which customers are overdue\?/g)).toHaveLength(1);
     expect(render(refusal)).not.toContain('assistant-suggestion"');
+  });
+
+  it("answers in the question's language, short on a phone with the figures under Details", () => {
+    const sinhala: Answer = {
+      ...answer,
+      report: null,
+      explanation: null,
+      model: null,
+      language: 'si',
+      summary:
+        'ඉදිරි දින 7 තුළ භාරදිය යුතු කේක් ඇණවුම් 2 ක් ඇත: PKU-1 Kasun (2026-12-28 11:00, සූදානම්), PKU-2 Nethmi (2026-12-28 16:00, නිෂ්පාදනය වෙමින්). ඒවායින් තවම Rs. 42,850 ක් ලැබිය යුතුයි.',
+      facts: [{ label: 'කේක් ඇණවුම්', value: '2' }],
+      sources: [{ label: 'Point of sale → Cake orders', path: '/pos?tab=pickup-monitor', orderId: null }],
+    };
+    const desktop = render(sinhala);
+    expect(desktop).toContain('<div lang="si">');
+    expect(desktop).toContain('<dl class="assistant-facts" lang="si">');
+    expect(desktop).not.toContain('<details');
+    const phone = render(sinhala, undefined, true);
+    expect(phone).toContain('<summary>විස්තර</summary>');
+    expect(phone).toContain('ලැබිය යුතුයි');
+    // The figures fold away; the link to the page stays in view.
+    expect(phone.indexOf('assistant-facts')).toBeGreaterThan(phone.indexOf('<details'));
+    expect(phone.indexOf('assistant-sources')).toBeGreaterThan(phone.indexOf('</details>'));
+    expect(render({ ...sinhala, language: 'si-Latn' }, undefined, true)).toContain(
+      '<summary>Details</summary>',
+    );
   });
 });
