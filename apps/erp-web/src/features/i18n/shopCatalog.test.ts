@@ -120,3 +120,34 @@ describe('loading and looking up shop words', () => {
     expect(englishLeft('<p>Rs. 1,200.00 · 12 pcs</p>', ['pcs'])).toEqual([]);
   });
 });
+
+describe('Sinhala and Tamil on a phone and at the till', () => {
+  let css = '';
+  beforeAll(async () => {
+    // The stylesheet as written (Vitest turns CSS imports into empty modules); node:fs without @types/node.
+    const fs = (await import(/* @vite-ignore */ 'node:' + 'fs')) as {
+      readFileSync: (path: URL, encoding: 'utf8') => string;
+    };
+    css = fs.readFileSync(new URL('./i18n.css', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  });
+
+  it('uses the system fonts of each script and downloads none', () => {
+    expect(css).toMatch(/:root:lang\(si-LK\)[\s\S]*'Noto Sans Sinhala', 'Nirmala UI', 'Iskoola Pota'/);
+    expect(css).toMatch(/:root:lang\(ta-LK\)[\s\S]*'Noto Sans Tamil', 'Nirmala UI', 'Latha'/);
+    expect(css).not.toMatch(/@font-face|url\(/);
+  });
+
+  it('wraps long words in buttons, tiles and table cells instead of widening a 390 px screen or the till', () => {
+    expect(css).toMatch(/:root:lang\(si-LK\) :is\(button, \.button, \.badge, th, td, label, dt, dd\)/);
+    expect(css).toMatch(
+      /:root:lang\(ta-LK\) :is\(button, \.button, \.badge, th, td, label, dt, dd\) \{\s*overflow-wrap: anywhere;/,
+    );
+    expect(css).toMatch(/letter-spacing: normal;/);
+  });
+
+  it('keeps the language buttons 44 px high on touch screens', () => {
+    expect(css).toMatch(
+      /@media \(pointer: coarse\) \{[\s\S]*\.language-switch button[\s\S]*min-height: 44px;/,
+    );
+  });
+});

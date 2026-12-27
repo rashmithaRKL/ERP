@@ -6,13 +6,15 @@
  */
 :root:lang(si-LK),
 [lang^='si'] {
-  font-family: var(--font-body), 'Noto Sans Sinhala', 'Nirmala UI', 'Iskoola Pota', 'Sinhala Sangam MN', 'Sinhala MN',
+  font-family:
+    var(--font-body), 'Noto Sans Sinhala', 'Nirmala UI', 'Iskoola Pota', 'Sinhala Sangam MN', 'Sinhala MN',
     sans-serif;
 }
 
 :root:lang(ta-LK),
 [lang^='ta'] {
-  font-family: var(--font-body), 'Noto Sans Tamil', 'Nirmala UI', 'Latha', 'Tamil Sangam MN', 'InaiMathi', sans-serif;
+  font-family:
+    var(--font-body), 'Noto Sans Tamil', 'Nirmala UI', 'Latha', 'Tamil Sangam MN', 'InaiMathi', sans-serif;
 }
 
 :root:lang(si-LK) :is(h1, h2, h3, .eyebrow, .badge, .nav-label, th),
@@ -54,4 +56,11 @@
   min-height: 28px;
   padding: 0 8px;
   font-size: calc(12px * var(--font-scale));
+}
+
+@media (pointer: coarse) {
+  .language-switch button,
+  .language-switch.compact button {
+    min-height: 44px;
+  }
 }
