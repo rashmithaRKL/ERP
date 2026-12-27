@@ -10,6 +10,9 @@ import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopT
 import { POS } from './api';
 import { PosHistory, PosReceipts, PosReports } from './PosHistory';
 import { PosPickupMonitor } from './PosPickupMonitor';
+import { CashMovement, MyShift, ParkedSales } from './TillActions';
+import { emptyCart } from './cart';
+import type { Till } from './api';
 
 const sales = [
   {
@@ -142,4 +145,94 @@ describe('receipts, sales reports and the pickup monitor in Sinhala and Tamil', 
     expect(await expectTranslated(locale, <PosReports />, render, data)).toContain('FC-S0007');
     expect(await expectTranslated(locale, <PosPickupMonitor />, render, data)).toContain('PU-000001');
   });
+});
+
+describe('my shift, holds and cash movements in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const till = {
+    registers: [{ id: 'r1', name: 'Front till', code: 'FRONT' }],
+    denominations: [5000, 1000, 500, 100, 50, 20, 10],
+    pin_set: true,
+    register: { id: 'r1', name: 'Front till', code: 'FRONT' },
+    session: {
+      id: 's1',
+      number: 'FC-S0007',
+      business_date: '2026-12-26',
+      cashier: 'Nadeesha',
+      opened_at: '2026-12-26T02:30:00Z',
+      opening_float: 5000,
+    },
+    session_is_mine: true,
+    session_stale: false,
+    register_recovery_pending: false,
+    methods: [{ id: 'cash', type: 'CASH', name: 'Cash' }],
+    quick_keys: [],
+    parked: [
+      {
+        id: 'k1',
+        line_count: 3,
+        note: 'Blue shirt',
+        parked_at: '2026-12-26T05:00:00Z',
+        parked_by_name: 'Nadeesha',
+        total_amount: 1200,
+      },
+    ],
+  } as unknown as Till;
+  const data = [till, 'Front till'];
+
+  it.each(SHOP_LOCALES)(
+    '%s: the shift, parked bills and a cash movement have no English left',
+    async (locale) => {
+      expect(
+        await expectTranslated(
+          locale,
+          <MyShift
+            till={till}
+            online={false}
+            canClose
+            onCashMovement={() => undefined}
+            onXReport={() => undefined}
+            onCloseSession={() => undefined}
+            onOpenSession={() => undefined}
+          />,
+          render,
+          data,
+        ),
+      ).toContain('FC-S0007');
+      expect(
+        await expectTranslated(
+          locale,
+          <ParkedSales
+            embedded
+            till={till}
+            sessionId="s1"
+            registerId="r1"
+            cart={emptyCart()}
+            onChange={() => undefined}
+            onClose={() => undefined}
+            onResume={() => undefined}
+          />,
+          render,
+          data,
+        ),
+      ).toContain('Blue shirt');
+      await expectTranslated(
+        locale,
+        <CashMovement
+          sessionId="s1"
+          registerId="r1"
+          registerName="Front till"
+          receiptWidth="80"
+          receiptLanguage="SI"
+          limit="5000"
+          noSaleApproval
+          onClose={() => undefined}
+          onDone={() => undefined}
+        />,
+        render,
+        data,
+      );
+    },
+  );
 });
