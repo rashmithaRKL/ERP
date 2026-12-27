@@ -137,7 +137,7 @@
       "handler": "AssistantController#settings",
       "module": "CORE",
       "access": "workspace",
-      "roleLogic": [ "AssistantController#suggestions", "FieldAccess#sees" ]
+      "roleLogic": [ "AssistantController#suggestions", "AssistantController#examples", "FieldAccess#sees" ]
     } ]
   }, {
     "id": "pos.till.read",
@@ -6034,7 +6034,7 @@
         "roles": [ "PLANNER" ],
         "detail": "allow(\"PLANNER\")"
       } ],
-      "roleLogic": [ "AssistantController#answer", "AssistantController#cashier", "AssistantController#knowledgeAnswer", "AssistantEvidence#cycleCount", "AssistantController#suggestions", "AssistantController#roleName", "ReportBuilder#access", "FieldAccess#redact", "AssistantEvidence#canReadAnalytics", "FieldAccess#sees", "IrdFiling#files", "AssistantData#belowReorder", "AssistantData#posTakings" ]
+      "roleLogic": [ "AssistantController#answer", "AssistantController#cashier", "AssistantController#knowledgeAnswer", "AssistantEvidence#cycleCount", "AssistantController#suggestions", "AssistantController#roleName", "ReportBuilder#access", "FieldAccess#redact", "AssistantEvidence#canReadAnalytics", "FieldAccess#sees", "IrdFiling#files", "AssistantData#belowReorder", "AssistantData#posTakings", "AssistantData#role" ]
     } ]
   }, {
     "id": "auth.activation.check",

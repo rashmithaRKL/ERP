@@ -860,7 +860,7 @@ class AssistantController {
         if (plan.includes("INVENTORY")
                 && ReadAccess.allows(role, "/api/branches/performance")
                 && s.one(
-                                        "SELECT COUNT(*) AS n FROM branches WHERE tenant_id=? AND in_company(company_id) AND active",
+                                        "SELECT COUNT(*) AS n FROM branches b WHERE b.tenant_id=? AND in_company(b.company_id) AND b.active",
                                         actor.tenant())
                                 .get("n")
                         instanceof Number n
@@ -868,7 +868,9 @@ class AssistantController {
         if (plan.includes("POS")
                 && prices
                 && ReadAccess.allows(role, "/api/wholesale/customers")
-                && !s.list("SELECT 1 FROM wholesale_customers WHERE tenant_id=? LIMIT 1", actor.tenant())
+                && !s.list(
+                                "SELECT 1 FROM wholesale_customers w WHERE w.tenant_id=? AND in_company(w.company_id) LIMIT 1",
+                                actor.tenant())
                         .isEmpty()) keys.add("example.wholesale");
         if (keys.isEmpty()) return List.of();
         var out = new ArrayList<Examples>();

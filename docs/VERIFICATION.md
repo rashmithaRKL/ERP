@@ -1797,3 +1797,33 @@ Each finding of the review, its fix and the test that covers it.
 - Not run: the full API suite (`npm run test:api`, lead), the recovery script against Docker, browser QA of the new
   attention item and the workspace filters, and a database with a libc (non-C) collation for M1 (the test simulates its
   folding).
+
+## V134 Ask ERP in Sinhala and English (D14), 27 December 2026
+
+Branch `ask-sinhala` (from `main` 5b5028b0). No migration, state key or demo seed.
+
+- Behaviour: owner questions in Sinhala script, Singlish and English (sales and receipts today or yesterday, cash
+  difference, top sellers, low stock, expiring this week, tomorrow's bake, cake orders due, waste, margin alerts,
+  payments to verify, branch comparison, wholesale credit) are answered in the question's language from
+  `assistant/phrases/{en,si,si-Latn}.properties` with no model; `GET /api/assistant/settings` adds `examples` per
+  language; every answer carries `language`; phone-width replies fold the figures under Details. The OpenRouter
+  routing, model and provider settings are unchanged.
+- New tests: `AssistantOwnerQuestionsTest` (9: language detection, three or more Sinhala, Singlish and English phrasings
+  of each of the 13 questions, periods and days ahead, how-to questions left alone, follow-ups, the example chips read
+  back as their question, template keys and slots, Rs. formatting, `NumberCheck` on Sinhala answers) and
+  `AssistantOwnerAnswersTest` (1: on the Choice Of Collection demo chain, every owner question in the three languages
+  with no model, each figure compared with the page's own endpoint; the role note in Sinhala; the cashier's own
+  takings; the examples per language, bakery ones only with recipes). `AssistantAnswersTest` now expects a Sinhala
+  answer to a Sinhala sales question, and an English answer with a Sinhala notice to a Sinhala stock question. Seven
+  Sinhala and Singlish questions joined the offline evaluation set: 314/314 (language 21/21).
+- Full API suite (`npm run test:api`, `MAVEN_OPTS=-Xmx1g`, to the end, 41 min): 1,601 tests, 2 failures, 0 errors, 3
+  skipped. Both failures were this branch's: `CompanyScopeScanTest` (the two example-chip checks read `branches` and
+  `wholesale_customers` without `in_company(<alias>.company_id)`; now scoped) and `PermissionCatalogueTest`
+  (`docs/api/permissions.json` regenerated: it gains `AssistantController#examples` and `AssistantData#role`). After the
+  fixes, and two narrower English triggers (bare "pending payments" and "baked goods sales"), a targeted run of every
+  `assistant` test class plus `CompanyScopeScanTest`, `PermissionCatalogueTest` and `RoleAccessMatrixTest`: 78 tests,
+  0 failures, 0 errors, 0 skipped. The full suite was not run a second time.
+- Web: vitest 114 files, 956 tests passed; typecheck, `format:check`, build (no chunk warning) clean; Spotless and
+  `check:tables` (325 rows) clean.
+- Not checked: a browser walkthrough (agents do not start the app; see ACCEPTANCE.md, V134); a native speaker's review
+  of the Sinhala and Singlish wording; the model's Sinhala wording on a live workspace (no real provider in tests).

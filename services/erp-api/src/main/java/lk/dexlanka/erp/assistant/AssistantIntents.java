@@ -510,7 +510,8 @@ final class AssistantIntents {
             "\\bbake ?plan\\b|\\bbake ?list\\b|\\bbak(?:e|es|ed|ing)\\b",
             "\\b(?:make|prepare|hadanna|hadanne|hadana|hadanawa|hadanna one|hadanna ona)\\b.{0,40}\\btomorrow\\b",
             "\\btomorrow\\b.{0,40}\\b(?:make|prepare|hadanna|hadanne|hadana|hadanawa)\\b"));
-    private static final Pattern NOT_BAKE = Pattern.compile("\\b(?:cake orders?|bakery report|report)\\b");
+    private static final Pattern NOT_BAKE = Pattern.compile(
+            "\\b(?:cake orders?|bakery report|report|baked goods|sales|sold|sell\\w*|wasted?|margins?)\\b");
     private static final Pattern CAKE = Pattern.compile("\\bcakes?\\b");
     private static final Pattern CAKE_DUE = Pattern.compile(
             "\\b(?:orders?|due|pick ?ups?|collect\\w*|bookings?|booked|deliver\\w*|ready|custom|advance|balance)\\b");
@@ -526,6 +527,10 @@ final class AssistantIntents {
             Pattern.compile("\\b(?:payments?|transfers?|deposits?|bank transfers?|lankaqr|qr payments?)\\b");
     private static final Pattern VERIFY = Pattern.compile(
             "\\b(?:verify|verif\\w*|confirm\\w*|check|pending|waiting|unverified|unconfirmed|awaiting|approve|reconcile)\\b");
+    /** "Pending payments" alone may mean supplier payments: in English the question names a transfer or verifying. */
+    private static final Pattern TILL_PAYMENT = Pattern.compile(
+            "\\b(?:verify|verif\\w*|unverified|unconfirmed|confirm\\w*|transfers?|deposits?|lankaqr|qr)\\b");
+
     private static final Pattern NOT_TILL_PAYMENT = Pattern.compile(
             "\\b(?:suppliers?|vendors?|payables?|payment runs?|customers? payments?|receivables?|invoices?|stock|warehouses?|branch|lots?|salar\\w*|payroll|owe|bills?)\\b");
     private static final Pattern BRANCHES = Pattern.compile("\\b(?:branch|branches|shops|outlets?)\\b");
@@ -570,6 +575,7 @@ final class AssistantIntents {
         if (MARGIN.matcher(q).find()) return Optional.of(Intent.of(Type.MARGIN_ALERTS));
         if (PAYMENT.matcher(q).find()
                 && VERIFY.matcher(q).find()
+                && (TILL_PAYMENT.matcher(q).find() || AssistantLanguage.romanisedOrNative(q))
                 && !NOT_TILL_PAYMENT.matcher(q).find()) return Optional.of(Intent.of(Type.PAYMENTS_TO_VERIFY));
         if (WHOLESALE.matcher(q).find() && CREDIT.matcher(q).find())
             return Optional.of(Intent.of(Type.WHOLESALE_CREDIT));

@@ -278,6 +278,9 @@ class AssistantOwnerQuestionsTest {
         assertThat(type("mage stock keeyada?")).isEqualTo(Type.STOCK_ON_HAND);
         assertThat(type("Which customers are overdue?")).isEqualTo(Type.OVERDUE_RECEIVABLES);
         assertThat(type("Show cash flow this month")).isNotEqualTo(Type.CASH_DIFFERENCE);
+        // "Pending payments" alone may be supplier payments; baked goods sales are sales, not the bake plan.
+        assertThat(type("Which payments are pending?")).isNotEqualTo(Type.PAYMENTS_TO_VERIFY);
+        assertThat(type("What were baked goods sales this week?")).isNotEqualTo(Type.BAKE_PLAN);
     }
 
     @Test
