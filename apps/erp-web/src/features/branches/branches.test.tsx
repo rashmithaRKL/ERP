@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { MotionProvider } from '../../motion/motion';
 import type { BranchesSummary } from '../../lib/api';
 import { branchChoices, branchLine } from '../overview/business';
@@ -13,7 +13,14 @@ import { BRANCHES, commandLines, fullReceipt, receiptLines } from './api';
 import type { Branches, TransferDetail, TransferLine } from './api';
 import { BranchesTab, everyDay, hoursText } from './BranchesTab';
 import { noteHtml } from './notes';
-import { dispatchNote } from './TransfersTab';
+import { TransfersTab, dispatchNote } from './TransfersTab';
+import { OrdersTab } from './OrdersTab';
+import { StockTab } from './StockTab';
+import { deliveryNote } from '../wholesale/OrdersTab';
+import type { OrderDetail } from '../wholesale/api';
+import { translate } from '../i18n/catalog';
+import { SHOP_LOCALES, englishLeft, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
+import { today } from '../../lib/format';
 
 const workspace = vi.hoisted(() => ({ role: 'ADMIN' }));
 vi.mock('../../app/workspace', () => ({
@@ -51,6 +58,116 @@ const line = (patch: Partial<TransferLine> = {}): TransferLine => ({
   reason: null,
   ...patch,
 });
+
+const wholesaleDay: Overview = {
+  date: '2026-12-26',
+  price_lists: [],
+  standing_orders: [],
+  customers: [
+    {
+      id: 'p',
+      name: 'Sunrise Supermarket',
+      email: null,
+      phone: null,
+      payment_days: 30,
+      price_list_id: null,
+      price_list_name: null,
+      branch_id: 'b1',
+      branch_name: 'Nugegoda',
+      delivery_address: null,
+      delivery_notes: null,
+      active: true,
+      credit: { over_limit: false, on_hold: false, hold_level: null },
+    },
+  ],
+  orders: [
+    {
+      id: 'o1',
+      number: 'SO-1',
+      sales_order_id: 's1',
+      customer_id: 'p',
+      customer_name: 'Sunrise Supermarket',
+      branch_id: 'b1',
+      branch_name: 'Nugegoda',
+      delivery_date: '2026-12-26',
+      status: 'HELD',
+      total: '1320',
+      delivery_note: null,
+      delivered_at: null,
+      invoice_id: null,
+      invoice_number: null,
+      override_reason: null,
+      override_at: null,
+      standing_order_number: null,
+    },
+    {
+      id: 'o2',
+      number: 'SO-2',
+      sales_order_id: 's2',
+      customer_id: 'p',
+      customer_name: 'Sunrise Supermarket',
+      branch_id: 'b1',
+      branch_name: 'Nugegoda',
+      delivery_date: '2026-12-26',
+      status: 'INVOICED',
+      total: '940',
+      delivery_note: 'DN-000001',
+      delivered_at: '2026-12-26T04:00:00Z',
+      invoice_id: 'i',
+      invoice_number: 'INV-1',
+      override_reason: null,
+      override_at: null,
+      standing_order_number: null,
+    },
+  ],
+  can: {
+    price_lists: true,
+    customers: true,
+    orders: true,
+    override: false,
+    deliver: false,
+    invoice: false,
+  },
+};
+
+const transfer: TransferDetail = {
+  id: 't',
+  number: 'BT-000001',
+  status: 'RECEIVED',
+  from_branch_id: 'b1',
+  from_branch_name: 'Nugegoda',
+  to_branch_id: 'b2',
+  to_branch_name: 'Maharagama <shop>',
+  branch_order_id: 'o',
+  branch_order_number: 'BO-000001',
+  delivery_date: '2026-12-26',
+  created_at: '2026-12-26T01:00:00Z',
+  dispatched_at: '2026-12-26T01:30:00Z',
+  received_at: '2026-12-26T03:00:00Z',
+  notes: null,
+  receive_notes: null,
+  company_name: 'Choice Of Collection',
+  from_address: '128 High Level Road',
+  from_phone: null,
+  to_address: '52 High Level Road',
+  to_phone: null,
+  created_by_name: 'Owner',
+  dispatched_by_name: 'Owner',
+  received_by_name: 'Owner',
+  lines: [line({ received_quantity: '38', short_quantity: '2', reason: 'Two missing' })],
+  lots: [
+    {
+      line_id: 'l1',
+      source_lot: 'BAKE-7',
+      transit_lot: 'BAKE-7-T',
+      received_lot: 'BAKE-7-R',
+      quantity: '40',
+      received_quantity: '38',
+      expiry_date: '2026-12-27',
+    },
+  ],
+  can: { dispatch: false, receive: false, cancel: false },
+};
 
 describe('receiving a transfer', () => {
   it('lists only the lines that did not arrive in full, with their reason', () => {
@@ -201,45 +318,6 @@ describe('branches', () => {
 });
 
 describe('dispatch and delivery notes', () => {
-  const transfer: TransferDetail = {
-    id: 't',
-    number: 'BT-000001',
-    status: 'RECEIVED',
-    from_branch_id: 'b1',
-    from_branch_name: 'Nugegoda',
-    to_branch_id: 'b2',
-    to_branch_name: 'Maharagama <shop>',
-    branch_order_id: 'o',
-    branch_order_number: 'BO-000001',
-    delivery_date: '2026-12-26',
-    created_at: '2026-12-26T01:00:00Z',
-    dispatched_at: '2026-12-26T01:30:00Z',
-    received_at: '2026-12-26T03:00:00Z',
-    notes: null,
-    receive_notes: null,
-    company_name: 'Choice Of Collection',
-    from_address: '128 High Level Road',
-    from_phone: null,
-    to_address: '52 High Level Road',
-    to_phone: null,
-    created_by_name: 'Owner',
-    dispatched_by_name: 'Owner',
-    received_by_name: 'Owner',
-    lines: [line({ received_quantity: '38', short_quantity: '2', reason: 'Two missing' })],
-    lots: [
-      {
-        line_id: 'l1',
-        source_lot: 'BAKE-7',
-        transit_lot: 'BAKE-7-T',
-        received_lot: 'BAKE-7-R',
-        quantity: '40',
-        received_quantity: '38',
-        expiry_date: '2026-12-27',
-      },
-    ],
-    can: { dispatch: false, receive: false, cancel: false },
-  };
-
   it('prints one line per product on 80 mm and a table on A4, escaped, with both signatures', () => {
     const roll = dispatchNote(transfer, '80');
     expect(roll).toContain('size:80mm auto');
@@ -336,80 +414,183 @@ describe('wholesale', () => {
 
   it("lists the day's orders with the held one and its delivery note", () => {
     workspace.role = 'SALES';
-    const data: Overview = {
-      date: '2026-12-26',
-      price_lists: [],
-      standing_orders: [],
-      customers: [
-        {
-          id: 'p',
-          name: 'Sunrise Supermarket',
-          email: null,
-          phone: null,
-          payment_days: 30,
-          price_list_id: null,
-          price_list_name: null,
-          branch_id: 'b1',
-          branch_name: 'Nugegoda',
-          delivery_address: null,
-          delivery_notes: null,
-          active: true,
-          credit: { over_limit: false, on_hold: false, hold_level: null },
-        },
-      ],
-      orders: [
-        {
-          id: 'o1',
-          number: 'SO-1',
-          sales_order_id: 's1',
-          customer_id: 'p',
-          customer_name: 'Sunrise Supermarket',
-          branch_id: 'b1',
-          branch_name: 'Nugegoda',
-          delivery_date: '2026-12-26',
-          status: 'HELD',
-          total: '1320',
-          delivery_note: null,
-          delivered_at: null,
-          invoice_id: null,
-          invoice_number: null,
-          override_reason: null,
-          override_at: null,
-          standing_order_number: null,
-        },
-        {
-          id: 'o2',
-          number: 'SO-2',
-          sales_order_id: 's2',
-          customer_id: 'p',
-          customer_name: 'Sunrise Supermarket',
-          branch_id: 'b1',
-          branch_name: 'Nugegoda',
-          delivery_date: '2026-12-26',
-          status: 'INVOICED',
-          total: '940',
-          delivery_note: 'DN-000001',
-          delivered_at: '2026-12-26T04:00:00Z',
-          invoice_id: 'i',
-          invoice_number: 'INV-1',
-          override_reason: null,
-          override_at: null,
-          standing_order_number: null,
-        },
-      ],
-      can: {
-        price_lists: true,
-        customers: true,
-        orders: true,
-        override: false,
-        deliver: false,
-        invoice: false,
-      },
-    };
-    const html = render(<WholesaleOrders data={data} day="2026-12-26" onDay={() => undefined} />);
+    const html = render(<WholesaleOrders data={wholesaleDay} day="2026-12-26" onDay={() => undefined} />);
     expect(html).toContain('New wholesale order');
     expect(html).toContain('on hold');
     expect(html).toContain('DN-000001');
     expect(html).toContain('INV-1');
+  });
+});
+
+describe('branches and wholesale in Sinhala and Tamil', () => {
+  beforeAll(loadShopLanguages);
+
+  const shop = (id: string, name: string, kind: 'SHOP' | 'CENTRAL', supplied: string | null) => ({
+    id,
+    code: id.toUpperCase(),
+    name,
+    kind,
+    site_id: 's',
+    company_id: 'c',
+    address: null,
+    phone: null,
+    opening_hours: null,
+    receipt_prefix: null,
+    stock_warehouse_id: null,
+    supplied_by: supplied,
+    supplied_by_name: supplied ? 'Nugegoda' : null,
+    is_default: kind === 'CENTRAL',
+    active: true,
+    registers: [],
+  });
+  const branches = {
+    branches: [shop('b1', 'Nugegoda', 'CENTRAL', null), shop('b2', 'Maharagama', 'SHOP', 'b1')],
+    simple: false,
+    kinds: ['SHOP', 'CENTRAL'],
+    departments: [],
+    cost_centres: [],
+  };
+  const day = new Date(`${today()}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  const tomorrow = day.toISOString().substring(0, 10);
+  const orders = [
+    {
+      id: 'o',
+      number: 'BO-000001',
+      branch_id: 'b2',
+      branch_name: 'Maharagama',
+      supplier_branch_id: 'b1',
+      supplier_name: 'Nugegoda',
+      delivery_date: tomorrow,
+      status: 'SUBMITTED',
+      notes: null,
+      lines: 2,
+      transfer_id: null,
+    },
+  ];
+  const demand = {
+    date: tomorrow,
+    centrals: [
+      {
+        branch_id: 'b1',
+        branch_name: 'Nugegoda',
+        stock_warehouse_id: null,
+        orders: [],
+        lines: [
+          {
+            item_id: 'bun',
+            sku: 'PS-BUN',
+            name: 'Tea bun',
+            uom: 'pcs',
+            branch_name: 'Maharagama',
+            quantity: '40',
+          },
+        ],
+      },
+    ],
+  };
+  const stock = [
+    {
+      branch_id: 'b2',
+      branch_name: 'Maharagama',
+      item_id: 'bun',
+      sku: 'PS-BUN',
+      name: 'Tea bun',
+      uom: 'pcs',
+      on_hand: '12',
+      in_transit: '40',
+      stock_value: '480',
+      next_expiry: '2026-12-27',
+    },
+  ];
+  const receiving = {
+    ...transfer,
+    status: 'DISPATCHED' as const,
+    can: { dispatch: false, receive: true, cancel: false },
+  };
+  const wholesaleOrder = {
+    ...wholesaleDay.orders[1],
+    customer_reference: 'PO-77',
+    phone: null,
+    delivery_address: '12 Station Road',
+    delivery_notes: null,
+    payment_days: 30,
+    branch_address: null,
+    branch_phone: null,
+    company_name: 'Choice Of Collection',
+    delivered_by: 'Owner',
+    override_by: null,
+    lines: [],
+    deliveries: [
+      {
+        id: 'd',
+        reference: 'DN-000001',
+        sku: 'PS-BUN',
+        name: 'Tea bun',
+        uom: 'pcs',
+        lot_number: 'BAKE-7',
+        expiry_date: '2026-12-27',
+        quantity: '40',
+      },
+    ],
+  } as unknown as OrderDetail;
+
+  it.each(SHOP_LOCALES)(
+    '%s: branch orders, transfers, stock and wholesale orders have no English left',
+    async (locale) => {
+      workspace.role = 'ADMIN';
+      const data = [branches, orders, demand, stock, transfer, wholesaleDay];
+      await expectTranslated(
+        locale,
+        <OrdersTab onTransfer={() => undefined} />,
+        (node) =>
+          render(node, (c) => {
+            c.setQueryData([BRANCHES, 'list'], branches);
+            c.setQueryData([BRANCHES, 'orders', 'open', ''], { orders });
+            c.setQueryData([BRANCHES, 'demand', tomorrow], demand);
+          }),
+        data,
+      );
+      await expectTranslated(
+        locale,
+        <TransfersTab focus="t" onFocus={() => undefined} />,
+        (node) =>
+          render(node, (c) => {
+            c.setQueryData([BRANCHES, 'list'], branches);
+            c.setQueryData([BRANCHES, 'transfers', 'open', ''], { transfers: [receiving] });
+            c.setQueryData([BRANCHES, 'transfer', 't'], receiving);
+          }),
+        data,
+      );
+      await expectTranslated(
+        locale,
+        <StockTab />,
+        (node) =>
+          render(node, (c) => {
+            c.setQueryData([BRANCHES, 'list'], branches);
+            c.setQueryData([BRANCHES, 'stock', ''], { rows: stock });
+          }),
+        data,
+      );
+      workspace.role = 'SALES';
+      await expectTranslated(
+        locale,
+        <WholesaleOrders data={wholesaleDay} day="2026-12-26" onDay={() => undefined} />,
+        (node) => render(node),
+        data,
+      );
+    },
+  );
+
+  it.each(SHOP_LOCALES)('%s: the dispatch and delivery notes print in the language', (locale) => {
+    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) =>
+      translate(locale, key, values);
+    for (const paper of ['80', 'A4'] as const) {
+      const dispatch = dispatchNote(transfer, paper, t, locale);
+      expect(englishLeft(dispatch, transfer)).toEqual([]);
+      expect(dispatch).toContain(`lang="${locale.slice(0, 2)}"`);
+      expect(englishLeft(deliveryNote(wholesaleOrder, paper, t, locale), wholesaleOrder)).toEqual([]);
+    }
+    expect(englishLeft(dispatchNote(transfer, 'A4'), transfer)).not.toEqual([]);
   });
 });

@@ -123,12 +123,13 @@ export function ChannelStatusList({ channels }: { channels: ChannelStatus[] }) {
       {channels.map((c) => {
         const Icon = ICONS[c.channel] ?? MessageSquare;
         const provider = PROVIDERS[c.provider] ?? c.provider;
+        const shown = PROVIDERS[c.provider] ? t(PROVIDERS[c.provider]) : c.provider;
         return (
           <li key={c.channel}>
             <Icon size={18} aria-hidden />
             <div>
               <strong>{channelLabel(c.channel, t)}</strong>
-              <span>{provider}</span>
+              <span>{shown}</span>
               {c.detail && c.detail !== provider && <small>{c.detail}</small>}
             </div>
             {c.ready ? (
