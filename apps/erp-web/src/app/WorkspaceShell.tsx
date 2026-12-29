@@ -13,6 +13,8 @@ import {
   CircleHelp,
   MapPin,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Search,
@@ -116,6 +118,7 @@ export default function WorkspaceShell({
   const [help, setHelp] = useState(false);
   const [assistant, setAssistant] = useState(false);
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [posSidebarOpen, setPosSidebarOpen] = useState(false);
   const [backdatingProblem, setBackdatingProblem] = useState<Record<string, unknown> | null>(null);
   const workspace = useWorkspaceState(user);
   const { data, stateQuery, summary, favorites, notify, refresh } = workspace;
@@ -130,6 +133,7 @@ export default function WorkspaceShell({
   // V42: pages of modules outside the workspace's plan are hidden from navigation and show a notice instead.
   const included = hasModule(user, current?.module);
   const compactPos = path === '/pos' && included;
+  const sidebarLabel = t(posSidebarOpen ? 'shell.closeNavigation' : 'shell.openNavigation');
   const visibleItems = navRoutes(navItems, user);
   const quick = quickDestinations(visibleItems, user.role);
   const favoriteItems = visibleItems.filter((route) => favorites.includes(route.path));
@@ -155,6 +159,7 @@ export default function WorkspaceShell({
   }, []);
   useEffect(() => {
     setNavigationOpen(false);
+    setPosSidebarOpen(false);
   }, [path]);
   useEffect(() => {
     // V36: a write was refused as read-only, so the licence state changed: reload it for the banner and buttons.
@@ -206,7 +211,9 @@ export default function WorkspaceShell({
 
   return (
     <WorkspaceProvider value={ws}>
-      <div className="app-shell adaptive-workspace">
+      <div
+        className={`app-shell adaptive-workspace${compactPos && !posSidebarOpen ? ' pos-sidebar-hidden' : ''}`}
+      >
         <a className="skip-link" href="#main-content">
           {t('shell.skipToContent')}
         </a>
@@ -252,6 +259,7 @@ export default function WorkspaceShell({
                       <NavLink
                         to={n.path}
                         end
+                        onClick={n.path === '/pos' ? () => setPosSidebarOpen(false) : undefined}
                         className={({ isActive }) => `nav-item ${isActive ? 'selected' : ''}`}
                       >
                         {({ isActive }) => (
@@ -337,7 +345,25 @@ export default function WorkspaceShell({
           <header className="topbar">
             <div className="breadcrumbs">
               <img className="adaptive-brand" src={brand.mark} alt="" />
-              <WorkspaceIcon size={16} />
+              {compactPos ? (
+                <button
+                  type="button"
+                  className="icon-button pos-sidebar-toggle"
+                  aria-controls="primary-navigation"
+                  aria-expanded={posSidebarOpen}
+                  aria-label={sidebarLabel}
+                  title={sidebarLabel}
+                  onClick={() => setPosSidebarOpen((open) => !open)}
+                >
+                  {posSidebarOpen ? (
+                    <PanelLeftClose size={19} aria-hidden />
+                  ) : (
+                    <PanelLeftOpen size={19} aria-hidden />
+                  )}
+                </button>
+              ) : (
+                <WorkspaceIcon size={16} />
+              )}
               <span>{t('shell.workspace')}</span>
               <ChevronRight size={13} />
               <strong>{title}</strong>
