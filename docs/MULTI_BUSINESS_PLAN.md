@@ -1140,6 +1140,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-10d | R1 | P1 | Planned | MB-10a | Claude B | — | — | hardware adapters, matrix | Codex | — | pilot hardware list | no | — |
 | MB-10e | R1 | P0 | Merged 20 Dec 2026 | — | Codex | V103 | `phase10-v103` | receipt print state, POS API and UI, migration and tests | Independent reviewer | API, V101 upgrade and Brave retry walkthrough passed; candidate CI [50579537553](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) | Physical printer commissioning (MB-10d) | no | 20 Dec 2026 |
 | MB-10f | R1 | P0 | Merged 18 Dec 2026 (V101; independent review, findings fixed) | MB-10a | Codex | V101 | `phase10-v101` | register ownership, earlier-day recovery, independent count review and handover. POS sessions API, till UI and tests | Claude lead | — | merged after V100 | no | — |
+| POS sidebar | R1 | P1 | Reserved 29 Dec 2026 | — | Codex | V136 | `phase10-v136` | `WorkspaceShell.tsx`, `adaptiveWorkspace.css`, sidebar tests | — | — | — | no | — |
 | MB-11a | R1 | P0 | Planned | MB-28a | Claude A | — | — | settings store | Codex | — | — | no | — |
 | MB-11b | R1 | P0 | Planned | MB-11a, MB-28a | Claude A | — | — | numbering series | Codex + human (gate 16) | — | — | no | — |
 | MB-11c | R4 | P2 | Planned | MB-7d | Claude A | — | — | custom fields | Codex | — | — | no | — |
