@@ -1522,8 +1522,8 @@ reads unnaturally rather than failing the step.
 
 ## Sinhala and Tamil at the shop browser acceptance (V135, B6a)
 
-After the API restart that applies V135, the Choice Of Collection **Front counter** register prints English with Sinhala
-and the **Cake counter** register prints Sinhala. **The Sinhala and Tamil wording is a first draft for a native speaker
+After the API restart that applies V135, the Choice Of Collection registers print English receipts (the owner's
+choice; a demo database first seeded with Sinhala receipts is set back to English once). **The Sinhala and Tamil wording is a first draft for a native speaker
 to review**: note any phrase that reads unnaturally rather than failing the step. Print to the XP-80A (or the system's
 PDF printer) through the browser.
 
@@ -1534,7 +1534,8 @@ PDF printer) through the browser.
 2. **Point of sale → New sale**: open a shift (Sinhala dialog), add three products by tile and by search, change a
    quantity (the void dialog shows Sinhala reasons), hold the sale and recall it from **Parked bills**, then pay in
    cash with change. The offline banner (turn the network off for a moment) and the unlock screen are in Sinhala.
-3. The receipt of the Front counter prints English with Sinhala beside it; switch the register to **Sinhala**
+3. The receipt of the Front counter prints English; switch the register to **English and Sinhala** and reprint (Sinhala
+   beside the English), then to **Sinhala**
    (Registers → Receipt language) and reprint: every word on the paper is Sinhala, the letters print (no boxes) on
    80 mm, and on 58 mm after changing the paper width. Print the **printer test**: the Sinhala and Tamil line prints.
 4. **My shift** → X report, then close the shift and count: the count, the Z report and the variance are in Sinhala.

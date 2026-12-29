@@ -3,7 +3,7 @@ package lk.dexlanka.erp.pos;
 import static lk.dexlanka.erp.platform.Store.str;
 
 import java.math.BigDecimal;
-import java.util.Map;
+import java.util.List;
 import lk.dexlanka.erp.demo.DemoSeed;
 import lk.dexlanka.erp.platform.Actor;
 import lk.dexlanka.erp.platform.DemoAccounts;
@@ -22,21 +22,21 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * V135 demo data of the Choice Of Collection sample client (demo profile only, after its own seeds): the front counter
- * prints its receipts in English with Sinhala and the cake counter in Sinhala, set by the owner through the real
- * register edit ({@code demo-v135-} keys), so a sale at either till prints the new receipt words. A register whose
- * language the owner already changed is left alone.
+ * Choice Of Collection demo (demo profile only, after its own seeds): the shop prints its receipts in English. A demo
+ * database where the first V135 seed set the front counter to English with Sinhala and the cake counter to Sinhala is
+ * set back to English once per register, through the real register edit ({@code demo-v135-english-} keys). A fresh
+ * demo is already English and is left untouched, and a language the owner chooses afterwards is kept.
  *
- * <p>Skipped once a {@code demo-v135-} key exists in the workspace. One transaction, rolled back and logged on failure.
+ * <p>One transaction, rolled back and logged on failure.
  */
 @Component
 @Profile("!hosted-demo")
 @Order(DemoSeed.ORDER + 1350)
 public class ReceiptLanguageDemoSeed implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(ReceiptLanguageDemoSeed.class);
-    static final String K = "demo-v135-";
-    /** Register code to its receipt language. */
-    static final Map<String, String> LANGUAGES = Map.of("FRONT", "EN_SI", "CAKE", "SI");
+    static final String K = "demo-v135-english-";
+    /** The sample registers whose receipts print in English. */
+    static final List<String> REGISTERS = List.of("FRONT", "CAKE");
 
     private final Store s;
     private final WorkspaceLookup workspaces;
@@ -73,14 +73,12 @@ public class ReceiptLanguageDemoSeed implements ApplicationRunner {
             Integer changed = TenantContext.call(tenant, () -> tx.execute(status -> data(tenant)));
             return changed == null ? 0 : changed;
         } catch (RuntimeException e) {
-            log.warn("Choice Of Collection receipt languages were not set: {}", e.getMessage());
+            log.warn("Choice Of Collection receipts were not set back to English: {}", e.getMessage());
             return 0;
         }
     }
 
     int data(String tenant) {
-        if (!s.list("SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key LIKE ? LIMIT 1", tenant, K + "%")
-                .isEmpty()) return 0;
         var rows = s.list(
                 "SELECT id,tenant_id,email,name,role FROM users WHERE tenant_id=? AND lower(email)=?",
                 tenant,
@@ -89,11 +87,14 @@ public class ReceiptLanguageDemoSeed implements ApplicationRunner {
         var u = rows.getFirst();
         var owner = new Actor(str(u, "id"), tenant, str(u, "email"), str(u, "name"), str(u, "role"));
         int changed = 0;
-        for (var entry : LANGUAGES.entrySet()) {
+        for (String code : REGISTERS) {
+            String key = K + code.toLowerCase();
+            if (!s.list("SELECT 1 FROM idempotency_keys WHERE tenant_id=? AND request_key=?", tenant, key)
+                    .isEmpty()) continue;
             var found = s.list(
-                    "SELECT * FROM pos_registers WHERE tenant_id=? AND code=? AND receipt_language='EN'",
+                    "SELECT * FROM pos_registers WHERE tenant_id=? AND code=? AND receipt_language<>'EN'",
                     tenant,
-                    entry.getKey());
+                    code);
             if (found.isEmpty()) continue;
             var r = found.getFirst();
             setup.updateRegister(
@@ -115,8 +116,8 @@ public class ReceiptLanguageDemoSeed implements ApplicationRunner {
                             (Boolean) r.get("active"),
                             null,
                             null,
-                            entry.getValue()),
-                    K + "receipt-language-" + entry.getKey().toLowerCase());
+                            "EN"),
+                    key);
             changed++;
         }
         return changed;

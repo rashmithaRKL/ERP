@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * V135 demo: the Choice Of Collection front counter prints in English with Sinhala and its cake counter in Sinhala,
- * set through the register edit (audited, receipt texts unchanged); a rerun changes nothing and a register the owner
- * set back is left alone.
+ * The Choice Of Collection demo prints English receipts: a fresh demo is left untouched, a demo database where the first
+ * V135 seed set Sinhala receipts is set back to English through the register edit (audited, receipt texts unchanged),
+ * and a language the owner chooses afterwards is kept.
  */
 class ReceiptLanguageDemoSeedTest extends IntegrationTestBase {
     @Autowired
@@ -25,19 +25,26 @@ class ReceiptLanguageDemoSeedTest extends IntegrationTestBase {
     WorkspaceLookup workspaces;
 
     @Test
-    void theSampleShopPrintsBilingualAndSinhalaReceipts() {
+    void theSampleShopPrintsEnglishReceipts() {
         OperatorFixture.operator(db(), "unused");
         forget();
         try {
             assertThat(seed.seed()).as("no workspace yet").isZero();
             cakeRBakers.seed();
             String tenant = workspaces.ofAccount(DemoAccounts.CLIENT_OWNER_EMAIL);
+            assertThat(seed.seed()).as("a fresh demo is already English").isZero();
+            assertThat(language(tenant, "FRONT")).isEqualTo("EN");
+            assertThat(language(tenant, "CAKE")).isEqualTo("EN");
+
+            // A demo database from the first V135 seed.
+            update("UPDATE pos_registers SET receipt_language='EN_SI' WHERE tenant_id=? AND code='FRONT'", tenant);
+            update("UPDATE pos_registers SET receipt_language='SI' WHERE tenant_id=? AND code='CAKE'", tenant);
             var before =
                     row("SELECT header_text,footer_text FROM pos_registers WHERE tenant_id=? AND code='FRONT'", tenant);
 
             assertThat(seed.seed()).isEqualTo(2);
-            assertThat(language(tenant, "FRONT")).isEqualTo("EN_SI");
-            assertThat(language(tenant, "CAKE")).isEqualTo("SI");
+            assertThat(language(tenant, "FRONT")).isEqualTo("EN");
+            assertThat(language(tenant, "CAKE")).isEqualTo("EN");
             assertThat(row(
                             "SELECT header_text,footer_text FROM pos_registers WHERE tenant_id=? AND code='FRONT'",
                             tenant))
@@ -47,11 +54,11 @@ class ReceiptLanguageDemoSeedTest extends IntegrationTestBase {
                             tenant))
                     .isGreaterThanOrEqualTo(2);
 
-            // A rerun changes nothing, also after the owner set a register back to English.
-            update("UPDATE pos_registers SET receipt_language='EN' WHERE tenant_id=? AND code='CAKE'", tenant);
+            // The owner later chooses Sinhala at the cake counter: a rerun keeps it.
+            update("UPDATE pos_registers SET receipt_language='SI' WHERE tenant_id=? AND code='CAKE'", tenant);
             long keys = count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant);
             assertThat(seed.seed()).isZero();
-            assertThat(language(tenant, "CAKE")).isEqualTo("EN");
+            assertThat(language(tenant, "CAKE")).isEqualTo("SI");
             assertThat(count("SELECT count(*) FROM idempotency_keys WHERE tenant_id=?", tenant))
                     .isEqualTo(keys);
         } finally {

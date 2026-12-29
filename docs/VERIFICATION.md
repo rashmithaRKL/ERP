@@ -1839,6 +1839,9 @@ Branch `i18n-shop` (from `main` 1026c538). Migration `V135__receipt_language.sql
   English is unchanged. Each register has a receipt language (EN, SI, TA, EN_SI) for 80 mm and 58 mm sales, returns, the
   drawer slip and the printer test. Everything prints as HTML through the browser and the printer driver with the
   system Sinhala and Tamil fonts. No raw ESC/POS exists, so nothing falls back to English.
+- Demo (29 December 2026, owner request): the Choice Of Collection receipts print in English. The seed no longer sets
+  Sinhala receipts; on a demo database where it did, it sets the front and cake counters back to English once
+  (`demo-v135-english-` keys) and keeps any language the owner picks later.
 - New tests:
   - Backend: `ReceiptLanguageTest` (2) and `ReceiptLanguageDemoSeedTest` (2).
   - Web: `receiptLanguage.test.ts` (11: every word per language; no English word left on a Sinhala or Tamil sale,
