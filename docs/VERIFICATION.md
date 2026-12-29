@@ -1871,3 +1871,9 @@ Branch `i18n-shop` (from `main` 1026c538). Migration `V135__receipt_language.sql
   - a browser walkthrough at 390 px and at till width, and a print on the XP-80A (agents do not start the app; see
     ACCEPTANCE.md, V135)
   - a native speaker's review of the Sinhala and Tamil wording
+
+## Hosted owner demo update, 29 December 2026
+
+erp.dexlanka.com (Cloudflare Worker `erp` building `main`; Railway service `erp-demo-api`) updated to main `d5e51b54`:
+English receipts for the Choice Of Collection sample registers (`c5cd2ec9`) and the V136 desktop POS sidebar. The
+Railway image was rebuilt from a fresh sample database, so its registers print English.
