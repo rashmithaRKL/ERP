@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DexLanka · Local receipt printer</title>
+<style>
+body{font:16px/1.5 system-ui;margin:32px auto;padding:0 24px;max-width:460px;color:#142239}
+h1{font-size:24px}button,input{font:inherit;border-radius:8px;padding:10px 14px;border:1px solid #bcc6d4;background:#fff;color:inherit;margin:6px 0}
+button{cursor:pointer}button:hover{background:#eaf0f7}#items button{display:block;width:100%;text-align:left}
+strong{color:#12764a}small{color:#54657b}#status{padding:12px;background:#edf3fc;border-radius:8px}
+</style>
+<h1>Network receipt printer</h1>
+<p>Choose an ESC/POS printer on your shop network. Keep this window open while using the till.</p>
+<p id="status" role="status">Looking for printers…</p>
+<div id="items"></div>
+<button id="search">Search again</button>
+<h2>Fixed address</h2>
+<form><label>Printer IPv4 address<br><input required placeholder="192.168.1.25" id="ip" maxlength="15"></label>
+<button>Connect</button></form>
+<small>Use the address from the printer’s self-test slip. Reserve it on your router. Only local printers on port 9100 are supported.</small>
+<script>
+const erp='https://erp.dexlanka.com',source=window.opener;
+const statusLine=document.querySelector('#status'),items=document.querySelector('#items'),ip=document.querySelector('#ip');
+const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body});
+let selected;
+let previous=decodeURIComponent(location.hash.slice(1));
+function select(p){
+ if(!source){statusLine.textContent='Open this window from Printer in the ERP till.';return}
+ selected=p;
+ selected.id=p.Name?'dns:'+p.Name:'ip:'+p.IP;
+ statusLine.textContent='Selected '+(p.Name||p.IP)+'. Return to the ERP tab to test printing.';
+ source.postMessage({type:'printer-ready',id:selected.id},erp);
+}
+async function discover(){
+ items.replaceChildren();
+ statusLine.textContent='Looking for printers…';
+ try{
+ const printers=await (await post('/discover')).json();
+ if(selected)return;
+ const match=printers.filter(p=>'dns:'+p.Name===previous);
+ if(match.length===1){select(match[0]);return}
+ if(previous.startsWith('ip:'))ip.value=previous.slice(3);
+ statusLine.textContent=printers.length?'Select your receipt printer below.':'No printer advertised. Enter its fixed address below.';
+ for(const p of printers){
+ const b=document.createElement('button');b.textContent=p.Name+' · '+p.IP;
+ b.onclick=()=>select(p);items.appendChild(b);
+ }
+ }catch{statusLine.textContent='Check that the local printer helper is running.'}
+}
+document.querySelector('#search').onclick=()=>{selected=null;previous='';discover()};
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();
+ const s=ip.value.trim(),parts=s.split('.');
+ if(parts.length!==4||parts.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255)||!(/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(s))){
+ statusLine.textContent='Enter a private IPv4 address.';return}
+ select({Name:'',IP:s});
+};
+setInterval(()=>{
+ if(selected&&source&&!source.closed)source.postMessage({type:'printer-online',id:selected.id},erp);
+},1000);
+window.addEventListener('message',async e=>{
+ if(!source||e.source!==source||e.origin!==erp||e.data?.type!=='receipt'||!e.ports[0])return;
+ const port=e.ports[0],{id,width,pixels}=e.data;
+ if(!selected||id!==selected.id||!(pixels instanceof Uint8Array)){port.postMessage('unavailable');return}
+ try{
+ const query=new URLSearchParams({width,name:selected.Name,ip:selected.IP});
+ const result=await post('/print?'+query,pixels);
+ port.postMessage(result.ok?'sent':'failed');
+ }catch{port.postMessage('failed')}
+});
+discover();
+</script></html>

@@ -10,7 +10,7 @@ import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { Tabs } from '../../motion/motion';
 import { posMoney } from './money';
-import { printHtml } from '../receivables/statement';
+import { printReceipt } from './printer/printing';
 import { SnapshotNote } from '../documents/SnapshotNote';
 import { withSnapshotLines, withSnapshotRegister } from '../documents/snapshot';
 import { MANAGERS, OVERRIDE_LABELS, POS, qs, SESSION_POLL_MS, usePosRefresh, useRegisters } from './api';
@@ -437,7 +437,7 @@ function HistoryDetail({
         optional
         onClose={() => setAction(null)}
         run={async (reason, key) => {
-          printHtml(receiptHtml(await request<Receipt>(path + '/reprint', { reason }, key)));
+          await printReceipt(receiptHtml(await request<Receipt>(path + '/reprint', { reason }, key)));
           void refresh();
         }}
       />
@@ -475,7 +475,10 @@ function HistoryDetail({
           </button>
         )}
         {returned && (
-          <button className="button secondary" onClick={() => printHtml(returnReceiptHtml(returned, true))}>
+          <button
+            className="button secondary"
+            onClick={() => printReceipt(returnReceiptHtml(returned, true))}
+          >
             {t('Print return copy')}
           </button>
         )}

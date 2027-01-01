@@ -41,7 +41,7 @@ import { offlineCartProblem, offlineMethods, offlineQuote, offlineTenderProblem 
 import { unlockCodeProblem, unlockSupported } from './offlineTill/pin';
 import { useOfflineTill } from './offlineTill/useOfflineTill';
 import { receiptHtml } from './receipt';
-import { printHtml } from '../receivables/statement';
+import { printReceipt } from './printer/printing';
 import { useItemDetails } from './insights';
 import { lookupFirst, pendingQuantity, scanProblem, splitQuantity } from './scanner';
 import { ShortcutHelp } from './TillShortcuts';
@@ -556,7 +556,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
       setQuote(null);
       setPaying(false);
       try {
-        printHtml(receiptHtml(sold.receipt));
+        await printReceipt(receiptHtml(sold.receipt));
       } catch {
         // A blocked print still leaves the sale saved; the cashier prints a copy once it has synced.
       }

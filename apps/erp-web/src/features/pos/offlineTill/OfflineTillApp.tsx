@@ -4,7 +4,7 @@ import { LockKeyhole, Search, WifiOff } from 'lucide-react';
 import type { Row } from '../../../lib/api';
 import { text } from '../../../lib/format';
 import { toCents } from '../../accounting/cents';
-import { printHtml } from '../../receivables/statement';
+import { printReceipt } from '../printer/printing';
 import { addToCart, emptyCart } from '../cart';
 import type { Cart, TenderDraft } from '../cart';
 import { posCents } from '../money';
@@ -249,7 +249,7 @@ function OfflineCounter({
         }),
       );
       try {
-        printHtml(receiptHtml(sold.receipt));
+        await printReceipt(receiptHtml(sold.receipt));
       } catch {
         // The sale is saved; a copy prints from Receipts once it has synced.
       }

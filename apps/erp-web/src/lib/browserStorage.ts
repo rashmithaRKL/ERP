@@ -32,6 +32,8 @@ export const DEVICE_KEYS = {
   appStyle: 'dex-app-style',
   /** The label size picked last (the printer attached to this device). */
   labelSize: 'dex-label-size',
+  /** The tested receipt printer attached to this till. No receipt data. */
+  receiptPrinter: 'dex-receipt-printer',
 } as const;
 export type DeviceKey = keyof typeof DEVICE_KEYS;
 

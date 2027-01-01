@@ -3,7 +3,7 @@ import { Overlay } from '../../components';
 import { request } from '../../lib/api';
 import type { RequestError } from '../../lib/api';
 import { newRequestKey } from '../../lib/idempotency';
-import { printHtml } from '../receivables/statement';
+import { printReceipt } from './printer/printing';
 import type { PendingReceipt, Receipt } from './api';
 import { receiptHtml } from './receipt';
 import { SendReceipt } from './SendReceipt';
@@ -55,7 +55,7 @@ export function ReceiptRecovery({
       retry.current = null;
       if (action === 'PRINT') {
         setAttempts(result.print_attempt ?? count);
-        printHtml(receiptHtml(result));
+        await printReceipt(receiptHtml(result));
       } else {
         onResolved(
           action === 'PRINTED' ? t('Receipt marked as printed.') : t('Sale saved without a printed receipt.'),

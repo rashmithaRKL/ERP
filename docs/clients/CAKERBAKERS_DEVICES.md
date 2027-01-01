@@ -44,7 +44,9 @@ QR codes that contain only the barcode number work like a normal barcode. GS1 QR
 
 ## 2. The XP-80A receipt printer
 
-**Install it**
+For direct network, USB or Bluetooth printing on a compatible receipt printer, see [Direct receipt printing](RECEIPT_PRINTING.md). Test the actual printer before using it for sales. The driver and drawer instructions below apply to the system print dialog.
+
+**Install it for system printing**
 
 1. Install the **Xprinter Windows driver** from the CD or the Xprinter website ("XP-80" / "POS-80" driver).
 2. USB: plug it in and choose the USB port the installer offers.

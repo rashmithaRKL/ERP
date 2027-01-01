@@ -1,3 +1,4 @@
+import { PrinterButton } from './printer/PrinterButton';
 import { useState } from 'react';
 import { LoaderCircle, Lock } from 'lucide-react';
 import { SignOutButton } from '../../app/SignOutButton';
@@ -61,6 +62,7 @@ export function PosRegisterToolbar() {
       </span>
       {status.supervisorApproval && current && <span className="muted">{t('Second approver required')}</span>}
       <span className="pos-spacer" />
+      <PrinterButton />
       <button type="button" className="button secondary small" onClick={() => setLocking(true)}>
         <Lock size={14} aria-hidden="true" /> {t('Lock terminal')}
       </button>
