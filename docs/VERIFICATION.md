@@ -1877,3 +1877,17 @@ Branch `i18n-shop` (from `main` 1026c538). Migration `V135__receipt_language.sql
 erp.dexlanka.com (Cloudflare Worker `erp` building `main`; Railway service `erp-demo-api`) updated to main `d5e51b54`:
 English receipts for the Choice Of Collection sample registers (`c5cd2ec9`) and the V136 desktop POS sidebar. The
 Railway image was rebuilt from a fresh sample database, so its registers print English.
+
+## V137 direct receipt printer pilot, 1 January 2027
+
+Commit `dbe0a2fe` passed [GitHub verification](https://github.com/rashmithaRKL/ERP/actions/runs/53112967446/job/164470798424)
+including the complete API suite, build and web checks. The secret scan also passed. Locally 1,032 web tests passed,
+as did type checking, Prettier, the production build, Spotless, Go tests and go vet. The duplicate local API run was
+stopped after CI passed. Its log showed Flyway validation, an empty database to V135 and a V116 upgrade to V135.
+There is no schema change. The Cloudflare development branch preview check failed separately from CI.
+
+Chrome with synthetic data verified the printer dialog at 1536 and 390 px, the V136 navigation toggle, and the
+tablet rail. A simulated LAN picker accepted the 80 mm and 58 mm rasters, reconnected after reload, and refused a
+width mismatch. Reviewed the raster images for ruler ends and multilingual text. USB, BLE and paired serial tests
+use simulated transports. Physical printer, discovery, paper and cutter checks remain open. See
+[the shop guide and verification matrix](clients/RECEIPT_PRINTING.md).
