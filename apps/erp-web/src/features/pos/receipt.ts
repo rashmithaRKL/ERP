@@ -64,7 +64,7 @@ function page(title: string, width: number, body: string, language: ReceiptLangu
   const local = language !== 'EN';
   const font = (width === 58 ? 10 : 12) + (local ? 1 : 0);
   const lineHeight = local ? 1.5 : 1.35;
-  return `<!doctype html><html lang="${receiptLang(language)}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+  return `<!doctype html><html lang="${receiptLang(language)}"><head><meta charset="utf-8"><meta name="receipt-paper" content="${width}"><title>${escapeHtml(title)}</title><style>
 @page { margin: 0; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 html { background: #fff; }
@@ -110,7 +110,7 @@ export function receiptPrinterTestHtml(register: unknown, receiptWidth: unknown,
 <div class="ruler"><span>|&lt;</span><span>${printed} mm</span><span>&gt;|</span></div>
 <div>${w('bothEnds', { width })}</div>
 <div class="rule"></div><div>${w('scripts')}</div><div>${w('scriptsCheck')}</div>
-<div class="rule"></div><div>${w('drawerNote')}</div>`,
+<div data-driver-only><div class="rule"></div><div>${w('drawerNote')}</div></div>`,
     lang,
   );
 }

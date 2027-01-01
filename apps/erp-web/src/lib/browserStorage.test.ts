@@ -109,6 +109,7 @@ describe('browser storage keys (MB-1f)', () => {
       'dex-label-size',
       'dex-locale',
       'dex-motion',
+      'dex-receipt-printer',
       'dex-theme',
     ]);
     expect(readDevice('theme', storage)).toBe('dark');

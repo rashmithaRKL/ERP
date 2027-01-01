@@ -6,7 +6,8 @@ import { request } from '../../lib/api';
 import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { useTaxCodes } from '../tax/api';
-import { printHtml } from '../receivables/statement';
+import { PrinterButton } from './printer/PrinterButton';
+import { printReceipt } from './printer/printing';
 import { BankPaymentSettings } from './BankPaymentSettings';
 import { ShopServersCard } from './ShopServerCard';
 import { METHOD_TYPES, MANAGERS, POS, qs, usePosRefresh, useRegisters } from './api';
@@ -59,6 +60,7 @@ export function PosRegisters() {
       <div className="panel pos-config-card">
         <header className="panel-heading pos-config-head">
           <h3>Registers</h3>
+          <PrinterButton />
           <span className="pos-spacer" />
           {manage && registers.data && (
             <button className="button primary" onClick={() => setAction({ type: 'register' })}>
@@ -106,7 +108,9 @@ export function PosRegisters() {
                       <button
                         className="button secondary small"
                         onClick={() =>
-                          printHtml(receiptPrinterTestHtml(row.name, row.receipt_width, row.receipt_language))
+                          printReceipt(
+                            receiptPrinterTestHtml(row.name, row.receipt_width, row.receipt_language),
+                          )
                         }
                       >
                         Test receipt printer

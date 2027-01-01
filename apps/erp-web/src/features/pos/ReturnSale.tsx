@@ -7,7 +7,7 @@ import type { Row } from '../../lib/api';
 import { text } from '../../lib/format';
 import { centsToDecimal, toCents } from '../accounting/cents';
 import { serverCents } from '../receivables/money';
-import { printHtml } from '../receivables/statement';
+import { printReceipt } from './printer/printing';
 import { POS, qs, usePosRefresh } from './api';
 import type { Receipt, ReturnReceipt } from './api';
 import { lineKey, validQuantity } from './cart';
@@ -97,7 +97,7 @@ export function ReturnSale({
           <button className="button secondary" onClick={onClose}>
             {t('Done')}
           </button>
-          <button className="button secondary" onClick={() => printHtml(returnReceiptHtml(finished))}>
+          <button className="button secondary" onClick={() => printReceipt(returnReceiptHtml(finished))}>
             {t('Print return receipt')}
           </button>
           {finished.return.kind === 'RETURN' && onExchange && (
