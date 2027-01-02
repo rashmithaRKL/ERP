@@ -269,7 +269,7 @@ export function SaleCatalog({
             aria-keyshortcuts={browseOnly ? undefined : 'F2'}
             placeholder={
               browseOnly
-                ? t('Search products by name, SKU or brand')
+                ? t('Search by name or SKU')
                 : t('Scan, or search name / SKU / brand (F2) · 6* for six')
             }
             value={query}
