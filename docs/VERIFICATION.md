@@ -1891,3 +1891,19 @@ tablet rail. A simulated LAN picker accepted the 80 mm and 58 mm rasters, reconn
 width mismatch. Reviewed the raster images for ruler ends and multilingual text. USB, BLE and paired serial tests
 use simulated transports. Physical printer, discovery, paper and cutter checks remain open. See
 [the shop guide and verification matrix](clients/RECEIPT_PRINTING.md).
+
+## V138 POS catalog between shifts, 2 January 2027
+
+The online **New sale** screen now shows a searchable, read-only catalog when a shift is unavailable.
+A pending payment still takes priority. No backend, permission, migration, posting or sample data changed.
+See the [cashier and manager guide](clients/POS_SHIFT_GUIDE.md).
+
+- Chrome with a simulated register at 1366 × 768 and 390 × 844 showed individual products during the
+  cashier's own earlier-day shift. Searching, pressing Enter and clearing the search made no writes.
+  Checked another cashier's stale shift, recovery awaiting review, a closed register and an active shift.
+  The active shift kept its add buttons and payment controls.
+- Local web tests passed (1,033), as did type checking, the release build, Prettier and Spotless.
+  Flyway validated the schema, migrated an empty database to V135 and upgraded a populated V116 fixture.
+  All 21 tests in PosSessionTest, PosShiftRecoveryTest, PosShiftRecoveryMigrationTest and
+  LotExpiryBackfillUpgradeTest passed. The [full verification job](https://github.com/rashmithaRKL/ERP/actions/runs/53262284389/job/164943821876)
+  was running the full API suite at the time of this record.

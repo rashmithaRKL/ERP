@@ -904,7 +904,7 @@ bounded transactions.
 | `V135` | B6a Sinhala and Tamil for the shop: ta-LK locale, the shop-facing screens (sign-in, navigation, till, receipts, cake orders, bake plan, waste, overview, notifications, branches/wholesale basics) and printed receipts in English, Sinhala or Tamil; remaining back-office screens follow in B6b — **reserved 27 December 2026** (Claude lead, `i18n-shop`) — **built on branch 27 December 2026** (Claude, `i18n-shop`): `V135__receipt_language.sql` (`pos_registers.receipt_language` EN, SI, TA or EN_SI, default EN; set through `receiptLanguage` on the register commands, read as `receipt_language` by the till and the offline till), demo seed `pos.ReceiptLanguageDemoSeed` (`ORDER + 1350`, Choice Of Collection only: Front counter EN_SI, Cake counter SI); the interface language is per device in the browser | unused: no state key |
 | `V136` | Desktop POS sidebar toggle — **reserved 29 December 2026** (Codex, `phase10-v136`). Web only, no migration, demo seed ORDER + 1360 unused | 13800–13899 unused |
 | `V137` | MB-10d direct receipt printer setup — **delivered 1 January 2027** (Codex, `phase10-v137`). No migration, demo seed ORDER + 1370 unused | 13900–13999 unused |
-| `V138` | POS catalog visibility while a till is awaiting a shift — **reserved 2 January 2027** (Codex, `phase10-v138`). Web only, no migration, demo seed ORDER + 1380 unused | 14000–14099 unused |
+| `V138` | POS catalog visibility while a till is awaiting a shift — **delivered 2 January 2027** (Codex, `phase10-v138`). Web only, no migration, demo seed ORDER + 1380 unused | 14000–14099 unused |
 
 ## Error responses (current behaviour)
 

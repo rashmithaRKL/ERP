@@ -90,6 +90,7 @@ If you find that the work you intended is already reserved, choose something els
 | V135 | Claude lead (B6a Sinhala/Tamil shop screens and receipts, `i18n-shop`) | reserved 27 December 2026 | ta-LK, shop screens and receipts translated; state 13700–13799, demo seed ORDER + 1350 |
 | V136 | Codex (POS sidebar integration owner, `phase10-v136`) | reserved 29 December 2026 | Desktop POS navigation in `WorkspaceShell.tsx`, `adaptiveWorkspace.css` and sidebar tests. No migration, state key or seed. |
 | V137 | Codex (MB-10d receipt printing, `phase10-v137`) | delivered 1 January 2027, hardware pilot pending | POS receipt printer discovery, setup, transport and tests in `features/pos/`, `tools/receipt-printer/` and printer documentation. No migration, state or seed. |
+| V138 | Codex (POS visibility, `phase10-v138`) | delivered 2 January 2027 | Read-only POS catalog between shifts. Owns `TillView.tsx`, `SaleCatalog.tsx`, `pos-sale.css`, related tests, translations and guide. No migration, state key or seed. |
 | — (MB-1b, no slot) | Claude Code lead (carrying Codex's queue) | delivered 21 December 2026 (merged `eeb98ea`; 1,070 API tests, 0 failures, 2 skips; independent security review, findings fixed; real Docker run still to prove) | runtime/migration database role split: `compose.yaml`, `compose.hosted.yaml`, `infrastructure/docker/postgres/`, the `migrate` deploy step (`lk.dexlanka.erp.deploy.SchemaMigrate`, `db/callback/`), integration tests under the runtime role; branch `phase1-mb1b` |
 
 ## Previous plan — 17 December 2026 (Claude Code lead session)

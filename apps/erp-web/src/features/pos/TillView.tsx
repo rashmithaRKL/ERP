@@ -63,7 +63,7 @@ import { ReturnSale } from './ReturnSale';
 import { estimateSale, panelDialog, payPreset, prescriptionNotice, tenderTiles, toEntry } from './sale';
 import type { PanelDialog, TileKey } from './sale';
 import { addUnitToCart } from '../serials/tillUnits';
-import { SaleCatalog } from './SaleCatalog';
+import { BrowseCatalog, SaleCatalog } from './SaleCatalog';
 import { WeightSale } from './SaleDialogs';
 import { Money, PosDialog, str } from './shared';
 import { setRegisterLocked, transferSession, useRegisterChoice, useTillQuery } from './terminalStatus';
@@ -899,35 +899,41 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
         </section>
       )}
       {!panel && !maySell && (
-        <div className="pos-sale-idle">
+        <div className={online && !pending ? 'pos-browse' : 'pos-sale-idle'}>
           {notices}
           {!pending && (
-            <Empty
-              title={block?.title ?? (till.session ? t('Register in use') : t('No open session'))}
-              body={
-                block?.body ??
-                (till.session
-                  ? t(
-                      'This register is open under {cashier}. Ask them to close the shift or select another assigned register.',
-                      {
-                        cashier: text(till.session.cashier) || t('another cashier'),
-                      },
-                    )
-                  : t('Open the register with its starting cash amount to begin selling.'))
-              }
-            />
-          )}
-          {recoverAction && <div className="pos-sale-idle-actions">{recoverAction}</div>}
-          {!till.session && !till.register_recovery_pending && (
-            <div className="pos-sale-idle-actions">
-              <button
-                className="button primary"
-                disabled={locked || !online}
-                onClick={() => setDialog('open')}
-              >
-                {t('Open session')}
-              </button>
-            </div>
+            <>
+              <div className="pos-sale-notice" role="status">
+                <div className="pos-shift-message">
+                  <strong>
+                    {block?.title ?? (till.session ? t('Register in use') : t('No open session'))}
+                  </strong>
+                  <span>
+                    {block?.body ??
+                      (till.session
+                        ? t(
+                            'This register is open under {cashier}. Ask them to close the shift or select another assigned register.',
+                            {
+                              cashier: text(till.session.cashier) || t('another cashier'),
+                            },
+                          )
+                        : t('Open the register with its starting cash amount to begin selling.'))}
+                  </span>
+                  {online && <span>{t('Browse only. Sales require an open shift for today.')}</span>}
+                </div>
+                {recoverAction}
+                {!till.session && !till.register_recovery_pending && (
+                  <button
+                    className="button primary"
+                    disabled={locked || !online}
+                    onClick={() => setDialog('open')}
+                  >
+                    {t('Open session')}
+                  </button>
+                )}
+              </div>
+              {online && <BrowseCatalog registerId={registerId} quickKeys={till.quick_keys} />}
+            </>
           )}
         </div>
       )}

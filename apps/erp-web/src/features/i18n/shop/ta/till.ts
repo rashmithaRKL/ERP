@@ -352,6 +352,9 @@ export const taTill = {
   'Business date': 'வணிகத் தேதி',
   'A POS manager must recover this shift before selling continues':
     'விற்பனை தொடரும் முன் கவுண்டர் மேலாளர் இந்த ஷிப்டை மீட்டெடுக்க வேண்டும்',
+  'Search products by name, SKU or brand': 'பெயர், SKU அல்லது பிராண்ட் மூலம் பொருட்களைத் தேடுங்கள்',
+  'Browse only. Sales require an open shift for today.':
+    'பார்வைக்கு மட்டும். விற்பனை செய்ய இன்றைய ஷிப்ட் திறந்திருக்க வேண்டும்.',
   'Earlier-day shift': 'முந்தைய நாள் ஷிப்ட்',
   'Recovery awaiting review': 'மீட்பு மதிப்பாய்வுக்குக் காத்திருக்கிறது',
   Online: 'ஆன்லைன்',
