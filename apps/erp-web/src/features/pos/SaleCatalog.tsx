@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -77,6 +77,28 @@ type View =
 
 const ALL: View = { kind: 'all' };
 
+// A shift can change while this is visible. Its query never carries into the live checkout.
+export function BrowseCatalog({ registerId, quickKeys }: { registerId: string; quickKeys: Row[] }) {
+  const [query, onQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <SaleCatalog
+      registerId={registerId}
+      quickKeys={quickKeys}
+      online
+      locked={false}
+      query={query}
+      onQuery={onQuery}
+      inputRef={inputRef}
+      browseOnly
+    />
+  );
+}
+
+type CatalogActions =
+  | { browseOnly: true; onScan?: never; onAdd?: never }
+  | { browseOnly?: false; onScan: (event: FormEvent<HTMLFormElement>) => void; onAdd: (row: Row) => void };
+
 /**
  * The product side of the sale screen (V90, Bakery POS Phase 2): the scan / search field with instant results and
  * keyboard navigation (↑ ↓ choose, Enter adds), the cashier's recent items and the register's top sellers,
@@ -85,6 +107,7 @@ const ALL: View = { kind: 'all' };
  * (expired lots and reservations excluded), low against the reorder level, out, or expired only.
  */
 export function SaleCatalog({
+  browseOnly,
   registerId,
   quickKeys,
   online,
@@ -105,19 +128,17 @@ export function SaleCatalog({
   locked: boolean;
   query: string;
   onQuery: (value: string) => void;
-  onScan: (event: FormEvent<HTMLFormElement>) => void;
   inputRef: RefObject<HTMLInputElement | null>;
-  onAdd: (row: Row) => void;
   /** The quick actions under the grid. */
   children?: ReactNode;
-}) {
+} & CatalogActions) {
   const { t } = useLocale();
   const [view, setView] = useState<View>(ALL);
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [active, setActive] = useState(-1);
   const [picking, setPicking] = useState<ProductGroup | null>(null);
-  const prefix = splitQuantity(query).quantity;
-  const term = splitQuantity(query).rest;
+  const prefix = browseOnly ? null : splitQuantity(query).quantity;
+  const term = browseOnly ? query.trim() : splitQuantity(query).rest;
   const search = useDeferredValue(term);
   // The register's catalog page (also the source of instant results while the server search runs).
   const base = useQuery({
@@ -178,7 +199,7 @@ export function SaleCatalog({
     rows = quickKeys.filter((key) => categoryName(key.category) === current.name);
   else rows = baseRows;
   // Search results and shortcut lists show each entry; browsing groups a family into one tile.
-  const grouped = !searching && (current.kind === 'all' || current.kind === 'category');
+  const grouped = !browseOnly && !searching && (current.kind === 'all' || current.kind === 'category');
   const tiles: ProductGroup[] = grouped
     ? groupVariants(rows, details)
     : rows.map((row) => ({ key: rowKey(row), name: text(row.name || row.label), rows: [row], axes: [] }));
@@ -189,6 +210,7 @@ export function SaleCatalog({
   const media = photos.some(Boolean);
 
   function choose(group: ProductGroup) {
+    if (browseOnly) return;
     if (group.rows.length === 1) onAdd(group.rows[0]);
     else setPicking(group);
     setActive(-1);
@@ -204,6 +226,7 @@ export function SaleCatalog({
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
+    if (browseOnly) return event.preventDefault();
     if (selected >= 0 && tiles[selected]) {
       event.preventDefault();
       choose(tiles[selected]);
@@ -230,25 +253,31 @@ export function SaleCatalog({
         <label className="search-input pos-sale-search-field">
           <Search size={16} aria-hidden="true" />
           <span className="sr-only">
-            {t('Scan a barcode or search products by name, SKU, barcode or brand')}
+            {browseOnly
+              ? t('Search products by name, SKU or brand')
+              : t('Scan a barcode or search products by name, SKU, barcode or brand')}
           </span>
           <input
             ref={inputRef}
             type="search"
             enterKeyHint="search"
             autoComplete="off"
-            role="combobox"
-            aria-expanded={searching && tiles.length > 0}
+            role={browseOnly ? undefined : 'combobox'}
+            aria-expanded={browseOnly ? undefined : searching && tiles.length > 0}
             aria-controls={listId}
             aria-activedescendant={selected >= 0 ? `pos-tile-${selected}` : undefined}
-            aria-keyshortcuts="F2"
-            placeholder={t('Scan, or search name / SKU / brand (F2) · 6* for six')}
+            aria-keyshortcuts={browseOnly ? undefined : 'F2'}
+            placeholder={
+              browseOnly
+                ? t('Search products by name, SKU or brand')
+                : t('Scan, or search name / SKU / brand (F2) · 6* for six')
+            }
             value={query}
             onChange={(event) => {
               onQuery(event.target.value);
               setActive(-1);
             }}
-            onKeyDown={keyDown}
+            onKeyDown={browseOnly ? undefined : keyDown}
             readOnly={locked}
           />
         </label>
@@ -258,20 +287,22 @@ export function SaleCatalog({
             <span className="sr-only"> {t('for the next item added')}</span>
           </span>
         )}
-        <button
-          type="submit"
-          className="button secondary pos-sale-scan"
-          disabled={locked || (!online && !offlineRows)}
-          onClick={(event) => {
-            if (term) return;
-            event.preventDefault();
-            inputRef.current?.focus();
-          }}
-          title={t('Scan or look up a barcode')}
-        >
-          <ScanBarcode size={17} aria-hidden="true" />
-          <span className="sr-only">{t('Look up barcode')}</span>
-        </button>
+        {!browseOnly && (
+          <button
+            type="submit"
+            className="button secondary pos-sale-scan"
+            disabled={locked || (!online && !offlineRows)}
+            onClick={(event) => {
+              if (term) return;
+              event.preventDefault();
+              inputRef.current?.focus();
+            }}
+            title={t('Scan or look up a barcode')}
+          >
+            <ScanBarcode size={17} aria-hidden="true" />
+            <span className="sr-only">{t('Look up barcode')}</span>
+          </button>
+        )}
       </form>
       <div className="pos-sale-chips" role="group" aria-label={t('Product categories')}>
         <Chip pressed={!searching && current.kind === 'all'} onClick={() => showView(ALL)} icon={LayoutGrid}>
@@ -363,8 +394,8 @@ export function SaleCatalog({
         <div
           className="pos-sale-grid"
           id={listId}
-          role={searching ? 'listbox' : undefined}
-          aria-label={searching ? t('Search results') : undefined}
+          role={searching && !browseOnly ? 'listbox' : undefined}
+          aria-label={searching && !browseOnly ? t('Search results') : undefined}
         >
           {tiles.map((group, index) => {
             const row = group.rows[0];
@@ -400,7 +431,7 @@ export function SaleCatalog({
                   stock.state === 'out' ||
                   stock.state === 'expired'
                 }
-                onAdd={() => choose(group)}
+                onAdd={browseOnly ? undefined : () => choose(group)}
               />
             );
           })}
@@ -421,10 +452,12 @@ export function SaleCatalog({
         </div>
         {searching && !loading && !tiles.length && searched.isSuccess && (
           <p className="pos-sale-muted">
-            {t('No matching items. Press Enter to look the code up as a barcode.')}
+            {browseOnly
+              ? t('No matching items.')
+              : t('No matching items. Press Enter to look the code up as a barcode.')}
           </p>
         )}
-        {searching && tiles.length > 0 && (
+        {!browseOnly && searching && tiles.length > 0 && (
           <p className="pos-sale-muted pos-till-hint">
             {t('↑ ↓ choose a result, Enter adds it. Enter with none chosen looks the code up.')}
           </p>
@@ -445,7 +478,7 @@ export function SaleCatalog({
         )}
       </div>
       {children}
-      {picking && (
+      {!browseOnly && picking && (
         <VariantPicker
           group={picking}
           details={details}
@@ -540,24 +573,16 @@ function ProductCard({
   openPrice: boolean;
   stock: Stock;
   disabled: boolean;
-  onAdd: () => void;
+  onAdd?: () => void;
 }) {
   const { t } = useLocale();
   const label = stockText(stock, unit, t);
-  return (
-    <button
-      type="button"
-      id={id}
-      className={active ? 'pos-card pos-till-active' : 'pos-card'}
-      role={option ? 'option' : undefined}
-      aria-selected={option ? active : undefined}
-      disabled={disabled}
-      onClick={onAdd}
-    >
+  const body = (
+    <>
       <span className="pos-card-title">
         <ProductThumb name={name} src={photo} media={media} />
         <span className="pos-card-name">
-          <span className="sr-only">{t('Add')} </span>
+          {onAdd && <span className="sr-only">{t('Add')} </span>}
           {name}
         </span>
       </span>
@@ -575,10 +600,26 @@ function ProductCard({
       </span>
       <span className="pos-card-foot">
         {label && <span className={`pos-stock ${stockClass(stock)}`}>{label}</span>}
-        <span className="pos-card-add" aria-hidden="true">
-          <Plus size={16} strokeWidth={2.6} />
-        </span>
+        {onAdd && (
+          <span className="pos-card-add" aria-hidden="true">
+            <Plus size={16} strokeWidth={2.6} />
+          </span>
+        )}
       </span>
+    </>
+  );
+  if (!onAdd) return <article className="pos-card">{body}</article>;
+  return (
+    <button
+      type="button"
+      id={id}
+      className={active ? 'pos-card pos-till-active' : 'pos-card'}
+      role={option ? 'option' : undefined}
+      aria-selected={option ? active : undefined}
+      disabled={disabled}
+      onClick={onAdd}
+    >
+      {body}
     </button>
   );
 }

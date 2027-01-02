@@ -19,7 +19,7 @@ import {
 } from './offline';
 import type { PendingCompletion } from './offline';
 import { estimateSale, tenderTiles } from './sale';
-import { SaleCatalog } from './SaleCatalog';
+import { BrowseCatalog, SaleCatalog } from './SaleCatalog';
 import { ShortcutHelp, TILL_SHORTCUTS } from './TillShortcuts';
 import { SHOP_LOCALES, expectTranslated, loadShopLanguages } from '../i18n/shopTesting';
 
@@ -336,6 +336,34 @@ function catalog(query = '', withDetails = true) {
 }
 
 describe('the sale screen catalog (P0.2a, P0.2b)', () => {
+  it('lets a blocked cashier inspect products and packs without a way to add or scan', () => {
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client()}>
+        <MotionProvider>
+          <BrowseCatalog registerId={REGISTER} quickKeys={QUICK_KEYS} />
+        </MotionProvider>
+      </QueryClientProvider>,
+    );
+    for (const label of [
+      'Search products by name, SKU or brand',
+      'Piping nozzle 1M',
+      'Cake flour 1kg',
+      'Rs. 5.00',
+      'Low stock (2 pcs)',
+      'Cake tools',
+      '<article',
+    ])
+      expect(html).toContain(label);
+    for (const action of [
+      'pos-card-add',
+      'pos-sale-scan',
+      'type="submit"',
+      '2 options · Pack',
+      'role="combobox"',
+    ])
+      expect(html).not.toContain(action);
+  });
+
   it('shows categories, Recent and Top sellers, and quick-key groups as chips', () => {
     const html = catalog();
     for (const chip of ['All', 'Recent', 'Top sellers', 'Cake tools', 'Celebration', 'Ingredients', 'Party'])
