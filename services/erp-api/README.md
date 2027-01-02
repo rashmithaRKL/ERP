@@ -906,7 +906,8 @@ bounded transactions.
 | `V137` | MB-10d direct receipt printer setup — **delivered 1 January 2027** (Codex, `phase10-v137`). No migration, demo seed ORDER + 1370 unused | 13900–13999 unused |
 | `V138` | POS catalog visibility while a till is awaiting a shift — **delivered 2 January 2027** (Codex, `phase10-v138`). Web only, no migration, demo seed ORDER + 1380 unused | 14000–14099 unused |
 | `V139` | Disposable hosted sample register lifecycle — **delivered 2 January 2027** (Codex, `phase10-v139`). Deployment tooling only, no migration, demo seed ORDER + 1390 unused | 14100–14199 unused |
-| `V140` | Consistent counter layouts and shift guidance — **reserved 2 January 2027** (Codex, `phase10-v140`). Web only, no migration, demo seed ORDER + 1400 unused | 14200–14299 unused |
+| `V140` | Consistent counter layouts and shift guidance — **delivered 2 January 2027** (Codex and Claude Code, `phase10-v140`). Web only, no migration, demo seed ORDER + 1400 unused | 14200–14299 unused |
+| `V141` | MB-10d driver-free printer bridge — **reserved 2 January 2027** (Claude Code, `phase10-v141`). Web and local helper only, no migration, demo seed ORDER + 1410 unused | 14300–14399 unused |
 
 ## Error responses (current behaviour)
 

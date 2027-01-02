@@ -1919,3 +1919,18 @@ boundary, retry times, leap day and year-end. A live midnight rollover has not y
 The new container reported the current date. The owner login showed the current Cake shift and the Front shift
 belonged to the sample cashier. In Chrome, 34 product buttons, the cart, offline readiness and payment controls
 were present. Selecting an item returned a successful quote and enabled Review & Pay. No sale was submitted.
+
+## V140 counter layout and receipt page length, 2 January 2027
+
+Every counter keeps the product grid and the Current Sale panel. A counter that is closed or open under another
+cashier shows why selling is blocked, and **Go to** returns the cashier to their own open shift. **My shift** is
+beside Current Sale. Receipts printed through the browser now set the page length from their content, with 3 mm of
+side space on 80 mm paper. Web only. No backend, schema or sample data changed.
+
+- Local web tests passed (1,035), as did type checking, Prettier and the production build without a size warning.
+  The API suite was not run locally.
+- Chrome with simulated data opened and closed a shift, checked the other two counters, and checked 390, 768 and
+  1024 px widths, recovery awaiting review and an earlier-day shift.
+- Chrome produced one page for each 80 mm and 58 mm test slip, and one 353 mm page for a long 80 mm receipt.
+- A Technopos XP-T361U with its Windows driver split receipts, cut the left edge and printed upside down before this
+  change. The new page length has not been checked on that printer. Rotation is a driver setting.
