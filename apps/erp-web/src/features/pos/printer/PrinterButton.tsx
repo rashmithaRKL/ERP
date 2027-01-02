@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Printer as PrinterIcon } from 'lucide-react';
+import { Download, Printer as PrinterIcon } from 'lucide-react';
 import { Overlay } from '../../../components';
 import { receiptPrinterTestHtml } from '../receipt';
 import { available, choose, names, type Kind, type Target } from './devices';
@@ -76,10 +76,20 @@ function PrinterSetup({ close }: { close: () => void }) {
             </button>
           ))}
         </div>
+        <p>
+          <a
+            className="button secondary small"
+            href="/downloads/DexLanka-Printer-Bridge-windows.zip"
+            download="DexLanka-Printer-Bridge-windows.zip"
+          >
+            <Download size={15} aria-hidden /> Download printer bridge for Windows
+          </a>
+        </p>
         <p className="muted">
-          Start the DexLanka printer helper on this computer, then choose Printer bridge. Keep both of its
-          windows open. Pair a Bluetooth printer in your computer settings first. The browser options work
-          without the helper, but Windows often blocks them for USB. Unavailable options are greyed out.
+          First time on this computer: download the bridge, unzip it and start DexLanka-Printer. Then choose
+          Printer bridge. Keep both of its windows open. Pair a Bluetooth printer in your computer settings
+          first. The browser options work without the helper, but Windows often blocks them for USB.
+          Unavailable options are greyed out.
         </p>
         <label>
           Paper width

@@ -14,7 +14,7 @@ Pilot for 203 dpi ESC/POS thermal printers. Keep the system print dialog availab
 
 The bridge is the small DexLanka printer helper running on the till computer. It needs no manufacturer's driver. On Windows it reaches USB, paired Bluetooth and network printers. On a Mac it reaches network printers only.
 
-1. Unzip the helper for the computer and start **DexLanka-Printer**. The pilot packages are unsigned, so Windows may show a warning. Follow your shop’s software policy. Keep its window open.
+1. On a Windows till choose **Printer → Download printer bridge for Windows**. Unzip it and start **DexLanka-Printer**. The pilot packages are unsigned, so Windows may show a warning. Follow your shop’s software policy. Keep its window open.
 2. Connect the printer. For USB, plug it in. For Bluetooth, pair it in **Windows Settings → Bluetooth & devices** first.
 3. In the ERP choose **Printer → Printer bridge**. Allow the popup, and choose the printer in it. Keep the popup open.
 4. Return to the ERP tab and use **Print test slip**.
