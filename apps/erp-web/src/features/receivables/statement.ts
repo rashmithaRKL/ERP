@@ -111,6 +111,23 @@ small{color:#5d6576}tfoot td{font-weight:700;border-bottom:0;border-top:2px soli
 }
 
 /**
+ * The page of a roll receipt: exactly as long as its content, so a driver with a fixed page neither splits the receipt
+ * nor feeds blank paper. Never shorter than it is wide, or the browser would turn the page to landscape.
+ */
+export function rollPageCss(width: number, heightPx: number) {
+  const height = Math.max(width + 1, Math.ceil((heightPx * 25.4) / 96) + 1);
+  return `@page { size: ${width}mm ${height}mm; margin: 0; }`;
+}
+
+function fitRollPage(doc: Document) {
+  const width = Number(doc.querySelector('meta[name="receipt-page"]')?.getAttribute('content'));
+  if (!width) return;
+  const style = doc.createElement('style');
+  style.textContent = rollPageCss(width, doc.body.getBoundingClientRect().height);
+  doc.head.append(style);
+}
+
+/**
  * Prints an HTML document through a hidden same-origin frame, so only the document is printed (not the app shell or
  * the drawer around it). The frame is removed once printing finishes.
  */
@@ -124,6 +141,7 @@ export function printHtml(html: string) {
     if (!win) return;
     const cleanup = () => setTimeout(() => frame.remove(), 500);
     win.addEventListener('afterprint', cleanup, { once: true });
+    fitRollPage(win.document);
     win.focus();
     win.print();
     // Browsers without afterprint in frames: remove after a generous delay (print() blocks while the dialog is open).

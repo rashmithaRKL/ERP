@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Receipt } from './api';
 import { snapshotLine, snapshotOf } from '../documents/snapshotFixture';
+import { rollPageCss } from '../receivables/statement';
 import { paperWidth, receiptHtml, returnReceiptHtml } from './receipt';
 
 const receipt = (copy: boolean, width: string): Receipt => ({
@@ -57,6 +58,13 @@ describe('till receipts (V84)', () => {
     expect(copy.match(/class="copy">COPY/g)).toHaveLength(2);
     expect(copy).toContain('width: 48mm');
     expect(paperWidth('x')).toBe(80);
+  });
+
+  it('fits the page to the receipt length and never turns it to landscape', () => {
+    expect(receiptHtml(receipt(false, '80'))).toContain('name="receipt-page" content="72"');
+    expect(receiptHtml(receipt(false, '58'))).toContain('name="receipt-page" content="48"');
+    expect(rollPageCss(72, 480)).toBe('@page { size: 72mm 128mm; margin: 0; }');
+    expect(rollPageCss(72, 100)).toBe('@page { size: 72mm 73mm; margin: 0; }');
   });
 
   it('prints every amount with two decimals', () => {

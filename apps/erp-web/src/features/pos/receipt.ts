@@ -64,11 +64,13 @@ function page(title: string, width: number, body: string, language: ReceiptLangu
   const local = language !== 'EN';
   const font = (width === 58 ? 10 : 12) + (local ? 1 : 0);
   const lineHeight = local ? 1.5 : 1.35;
-  return `<!doctype html><html lang="${receiptLang(language)}"><head><meta charset="utf-8"><meta name="receipt-paper" content="${width}"><title>${escapeHtml(title)}</title><style>
+  // Some 80 mm drivers start a little left of the print head; the ruler still spans the full printable width.
+  const side = width === 58 ? 1 : 3;
+  return `<!doctype html><html lang="${receiptLang(language)}"><head><meta charset="utf-8"><meta name="receipt-paper" content="${width}"><meta name="receipt-page" content="${printableWidth(width)}"><title>${escapeHtml(title)}</title><style>
 @page { margin: 0; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 html { background: #fff; }
-body { margin: 0; padding: 0 1mm; width: ${printableWidth(width)}mm; font: ${font}px/${lineHeight} ${FONTS}; color: #000; overflow-wrap: anywhere; }
+body { margin: 0; padding: 0 ${side}mm; width: ${printableWidth(width)}mm; font: ${font}px/${lineHeight} ${FONTS}; color: #000; overflow-wrap: anywhere; }
 .center { text-align: center; }
 .big { font-size: ${font + 4}px; font-weight: 700; }
 .copy { margin: 4px 0; padding: 2px 0; border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: ${local ? 0 : 4}px; }
@@ -79,7 +81,7 @@ td.n { text-align: right; white-space: nowrap; padding-left: 4px; }
 .sub td { font-size: ${font - 1}px; }
 .total td { font-weight: 700; font-size: ${font + 2}px; }
 small { display: block; }
-.ruler { display: flex; justify-content: space-between; border: 1px solid #000; border-width: 0 2px; padding: 0 1mm; }
+.ruler { display: flex; justify-content: space-between; border: 1px solid #000; border-width: 0 2px; margin: 0 ${1 - side}mm; padding: 0 1mm; }
 .feed { height: 12mm; }
 </style></head><body>${body}<div class="feed"></div></body></html>`;
 }
