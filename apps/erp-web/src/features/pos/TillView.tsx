@@ -25,7 +25,7 @@ import {
   updateLine,
 } from './cart';
 import type { Cart, CartLine, Entry, Requirement, TenderDraft } from './cart';
-import { CurrentSale } from './CurrentSale';
+import { CurrentSale, StandbySale } from './CurrentSale';
 import {
   clearPending,
   clearTill,
@@ -76,7 +76,7 @@ import { useLocale } from '../i18n/LocaleProvider';
 
 export default function TillView() {
   const { t } = useLocale();
-  const [registerId, , explicit] = useRegisterChoice();
+  const [registerId, selectRegister, explicit] = useRegisterChoice();
   const till = useTillQuery(registerId, true, explicit);
   if (till.isError && !till.data)
     return <Empty title={t('Could not load the till')} body={till.error.message} />;
@@ -89,7 +89,7 @@ export default function TillView() {
       />
     );
   const id = till.data.register.id;
-  return <TillRegister key={id} till={till.data} registerId={id} />;
+  return <TillRegister key={id} till={till.data} registerId={id} selectRegister={selectRegister} />;
 }
 
 type Dialog = 'open' | 'close' | 'cash' | 'book' | 'weight' | PanelDialog;
@@ -104,7 +104,15 @@ function useSettled<T>(value: T, delay: number): T {
   return settled;
 }
 
-function TillRegister({ till, registerId }: { till: Till; registerId: string }) {
+function TillRegister({
+  till,
+  registerId,
+  selectRegister,
+}: {
+  till: Till;
+  registerId: string;
+  selectRegister: (id: string) => void;
+}) {
   const { t } = useLocale();
   const { user, notify, can } = useWorkspace();
   const refresh = usePosRefresh();
@@ -186,6 +194,21 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
     </button>
   );
   const locked = busy || !!pending;
+  const ownCounter = till.registers.find((r) => r.id === till.own_session_register_id && r.id !== registerId);
+  const returnToShift = ownCounter && (
+    <button
+      type="button"
+      className="button primary"
+      disabled={locked || !online}
+      onClick={() => selectRegister(text(ownCounter.id))}
+    >
+      {t('Go to {register}', { register: text(ownCounter.name) })}
+    </button>
+  );
+  const otherMessage = ownCounter
+    ? t('Close your shift at {register} before opening another one.', { register: text(ownCounter.name) })
+    : '';
+
   // A payment awaiting its answer locks the till offline too: it may have been recorded.
   const sellingOffline = !online && offlineTill.ready && !pending;
   const offlinePack = sellingOffline ? offlineTill.pack : null;
@@ -887,6 +910,14 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
                 till={till}
                 online={online && !locked}
                 canClose={!cart.lines.length && !pending}
+                otherShift={
+                  ownCounter && (
+                    <>
+                      {otherMessage}
+                      {returnToShift}
+                    </>
+                  )
+                }
                 onOpenSession={() => setDialog('open')}
                 onCashMovement={() => setDialog('cash')}
                 onXReport={() => setXReport(true)}
@@ -898,43 +929,36 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           )}
         </section>
       )}
-      {!panel && !maySell && (
-        <div className={online && !pending ? 'pos-browse' : 'pos-sale-idle'}>
-          {notices}
-          {!pending && (
-            <>
-              <div className="pos-sale-notice" role="status">
-                <div className="pos-shift-message">
-                  <strong>
-                    {block?.title ?? (till.session ? t('Register in use') : t('No open session'))}
-                  </strong>
-                  <span>
-                    {block?.body ??
-                      (till.session
-                        ? t(
-                            'This register is open under {cashier}. Ask them to close the shift or select another assigned register.',
-                            {
-                              cashier: text(till.session.cashier) || t('another cashier'),
-                            },
-                          )
-                        : t('Open the register with its starting cash amount to begin selling.'))}
-                  </span>
-                  {online && <span>{t('Browse only. Sales require an open shift for today.')}</span>}
-                </div>
-                {recoverAction}
-                {!till.session && !till.register_recovery_pending && (
-                  <button
-                    className="button primary"
-                    disabled={locked || !online}
-                    onClick={() => setDialog('open')}
-                  >
-                    {t('Open session')}
-                  </button>
-                )}
-              </div>
-              {online && <BrowseCatalog registerId={registerId} quickKeys={till.quick_keys} />}
-            </>
-          )}
+      {!panel && !maySell && (pending || !online) && <div className="pos-sale-idle">{notices}</div>}
+      {!panel && !maySell && !pending && online && (
+        <div className="pos-sale pos-browse">
+          <div className="pos-sale-notes">{notices}</div>
+          <StandbySale
+            tiles={tiles}
+            title={block?.title ?? (till.session ? t('Register in use') : t('No open session'))}
+            message={
+              block?.body ??
+              (till.session
+                ? t(
+                    'This register is open under {cashier}. Ask them to close the shift or select another assigned register.',
+                    { cashier: text(till.session.cashier) || t('another cashier') },
+                  )
+                : otherMessage || t('Open the register with its starting cash amount to begin selling.'))
+            }
+          >
+            {recoverAction || returnToShift}
+            {!till.session && !till.register_recovery_pending && !ownCounter && (
+              <button
+                type="button"
+                className="button primary"
+                disabled={locked}
+                onClick={() => setDialog('open')}
+              >
+                {t('Open session')}
+              </button>
+            )}
+          </StandbySale>
+          <BrowseCatalog registerId={registerId} quickKeys={till.quick_keys} />
         </div>
       )}
       {!panel && maySell && (
@@ -1032,11 +1056,12 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
             onCustomer={() => setSearchCustomers(true)}
             onReview={() => void reviewPayment()}
             details={cartDetails}
+            onShift={() => updateParams({ panel: 'shift' })}
             onHelp={() => setHelp(true)}
           />
         </div>
       )}
-      {active === 'open' && !till.session && !till.register_recovery_pending && (
+      {active === 'open' && !ownCounter && !till.session && !till.register_recovery_pending && (
         <PosDialog
           title={t('Open register session')}
           submit={t('Open session')}
@@ -1045,6 +1070,7 @@ function TillRegister({ till, registerId }: { till: Till; registerId: string }) 
           run={async (form, key) => {
             await request('/pos/sessions', { registerId, openingFloat: str(form, 'openingFloat') }, key);
             await refresh();
+            showSale();
           }}
         >
           <label>

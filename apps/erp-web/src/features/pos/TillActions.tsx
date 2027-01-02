@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import { Banknote, ChartColumn, Layers, LogOut, CirclePause } from 'lucide-react';
 import { useWorkspace } from '../../app/workspace';
@@ -236,6 +237,7 @@ export function MyShift({
   onXReport,
   onCloseSession,
   onOpenSession,
+  otherShift,
 }: {
   till: Till;
   online: boolean;
@@ -245,6 +247,7 @@ export function MyShift({
   onXReport: () => void;
   onCloseSession: () => void;
   onOpenSession: () => void;
+  otherShift?: ReactNode;
 }) {
   const { t } = useLocale();
   const { can } = useWorkspace();
@@ -255,10 +258,14 @@ export function MyShift({
     <div className="pos-form">
       {!session && !till.register_recovery_pending && (
         <div className="pos-shift-actions">
-          <p>{t('No session is open on this register.')}</p>
-          <button type="button" className="button primary" disabled={!online} onClick={onOpenSession}>
-            {t('Open session')}
-          </button>
+          {otherShift || (
+            <>
+              <p>{t('No session is open on this register.')}</p>
+              <button type="button" className="button primary" disabled={!online} onClick={onOpenSession}>
+                {t('Open session')}
+              </button>
+            </>
+          )}
         </div>
       )}
       {block && <p>{block.body}</p>}

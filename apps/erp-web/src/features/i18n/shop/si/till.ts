@@ -345,6 +345,10 @@ export const siTill = {
   'A POS manager must recover this shift before selling continues':
     'විකිණීම දිගටම කිරීමට පෙර කවුන්ටර කළමනාකරුවෙක් මෙම මාරුව යථා තත්ත්වයට පත් කළ යුතුයි',
   'Search products by name, SKU or brand': 'නම, SKU හෝ වෙළඳ නාමය අනුව නිෂ්පාදන සොයන්න',
+  'Browse only': 'බැලීමට පමණි',
+  'Go to {register}': '{register} වෙත යන්න',
+  'Close your shift at {register} before opening another one.':
+    'වෙනත් මාරුවක් ආරම්භ කිරීමට පෙර {register} හි ඔබේ මාරුව අවසන් කරන්න.',
   'Browse only. Sales require an open shift for today.': 'බැලීමට පමණි. විකිණීමට අද දිනය සඳහා මාරුවක් විවෘත කළ යුතුය.',
   'Earlier-day shift': 'පෙර දිනයේ මාරුව',
   'Recovery awaiting review': 'යථා තත්ත්වය සමාලෝචනය බලාපොරොත්තුවෙන්',

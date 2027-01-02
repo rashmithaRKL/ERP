@@ -1,11 +1,9 @@
 /* Checkout inside the standard workspace panel. Narrow panels stack the cart under the catalog and keep payment
    controls above the workspace navigation. */
-.pos-sale, .pos-browse {
+.pos-sale {
   --pos-accent: var(--red);
   --pos-accent-soft: color-mix(in srgb, var(--red) 10%, var(--surface));
   --pos-good-soft: color-mix(in srgb, var(--green) 14%, var(--surface));
-}
-.pos-sale {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 38%);
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -13,7 +11,7 @@
   column-gap: 12px;
   padding: 14px;
 }
-:root[data-theme='dark'] :is(.pos-sale, .pos-browse) {
+:root[data-theme='dark'] .pos-sale {
   --pos-accent: #ff7a84;
   --pos-accent-soft: color-mix(in srgb, var(--red) 22%, var(--surface));
   --pos-good-soft: color-mix(in srgb, var(--green) 26%, var(--surface));
@@ -275,12 +273,30 @@ p.pos-sale-more { cursor: default; }
 /* ------------------------------------------------------------------ idle states and dialogs */
 
 .pos-sale-idle { display: flex; flex-direction: column; gap: 12px; max-width: 640px; margin: 16px auto; }
-.pos-browse { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
-.pos-browse .pos-sale-main { flex: none; }
 .pos-browse article.pos-card { cursor: default; }
-.pos-shift-message { display: grid; gap: 3px; flex: 1 1 270px; }
-.pos-shift-message strong { font-size: 14px; }
-.pos-shift-message span:last-child { color: var(--muted); }
+.pos-sale-cart-head .pos-shift-link {
+  flex-shrink: 0; padding: 4px 9px; min-height: 30px; border: 1px solid var(--border);
+  border-radius: 6px; color: var(--heading); background: var(--soft); font-size: 12px; font-weight: 600;
+}
+.pos-sale-cart-head .pos-shift-link:hover { border-color: var(--pos-accent); }
+@container pos-cart (max-width: 340px) {
+  .pos-sale-cart-head { flex-wrap: wrap; gap: 6px; }
+  .pos-sale-cart-head:has(.pos-shift-link) .pos-sale-bill { display: none; }
+  .pos-sale-cart-head .pos-shift-link { margin-left: auto; }
+}
+.pos-browse .pos-sale-cart-head { border-bottom: 1px solid var(--border); }
+.pos-shift-message {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  margin: auto; padding: 14px; gap: 12px; max-width: 350px; color: var(--muted); overflow-wrap: anywhere;
+}
+.pos-shift-message > svg { color: var(--muted); flex-shrink: 0; }
+.pos-shift-message strong { color: var(--heading); font-size: 16px; }
+.pos-shift-message p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; }
+.pos-shift-message .button { min-height: 38px; height: auto; max-width: 100%; white-space: normal; }
+@container pos-cart (max-width: 360px) {
+ .pos-shift-message { padding: 10px; gap: 8px; }
+ .pos-shift-message > svg { display: none; }
+}
 .pos-sale-inline { display: flex; gap: 8px; }
 .pos-sale-inline input { flex: 1; }
 .pos-sale-divider { border-top: 1px solid var(--border); }
@@ -312,6 +328,8 @@ p.pos-sale-more { cursor: default; }
 }
 @container pos-workspace (max-width: 730px) {
   .pos-sale { display: block; }
+  .pos-browse .pos-sale-cart { border-radius: 8px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+  .pos-browse .pos-sale-pay { display: none; }
   .pos-sale-main { margin-bottom: 14px; }
   .pos-sale-grid-wrap { max-height: 58dvh; }
   .pos-sale-cart { max-block-size: none; overflow: visible; }
@@ -407,6 +425,8 @@ p.pos-sale-more { cursor: default; }
       column-gap: 10px;
     }
     .pos-workspace > .pos-sale .pos-sale-main { margin-bottom: 10px; }
+    .pos-workspace > .pos-browse .pos-sale-pay { display: flex; }
+    .pos-workspace > .pos-browse .pos-sale-cart { margin-bottom: 0; }
     .pos-workspace > .pos-sale .pos-sale-grid-wrap { max-height: none; }
     .pos-workspace > .pos-sale .pos-sale-cart {
       max-block-size: 38dvh; overflow: hidden auto; border-bottom: 1px solid var(--border); border-radius: 8px;

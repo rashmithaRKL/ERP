@@ -6,7 +6,7 @@ import { MotionProvider } from '../../motion/motion';
 import { POS } from './api';
 import { addToCart, emptyCart } from './cart';
 import type { Cart } from './cart';
-import { CurrentSale } from './CurrentSale';
+import { CurrentSale, StandbySale } from './CurrentSale';
 import { DETAIL_CHUNK, chunks } from './insights';
 import {
   completionAttempt,
@@ -396,6 +396,35 @@ describe('the sale screen catalog (P0.2a, P0.2b)', () => {
     expect(html).not.toContain('Cupcake liners');
     expect(html).toContain('× 3');
     expect(catalog('6*')).toContain('× 6');
+  });
+});
+
+describe('standby register', () => {
+  it('keeps the current sale column and disables payments without exposing another cart', () => {
+    const html = renderToStaticMarkup(
+      <StandbySale
+        title="Register in use"
+        message="Choose another counter."
+        tiles={tenderTiles([
+          { id: 'cash', type: 'CASH' },
+          { id: 'card', type: 'CARD' },
+        ])}
+      >
+        <button>Go to Cake counter</button>
+      </StandbySale>,
+    );
+    for (const label of [
+      'Current Sale',
+      'Browse only',
+      'Go to Cake counter',
+      'Register in use',
+      'Review &amp; Pay',
+    ])
+      expect(html).toContain(label);
+    expect(html.match(/role="radio"[^>]*disabled/g)).toHaveLength(3);
+    expect(html).toMatch(/pos-sale-review"[^>]*disabled/);
+    expect(html).not.toContain('pos-sale-customer');
+    expect(html).not.toContain('aria-keyshortcuts');
   });
 });
 

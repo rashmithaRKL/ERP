@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
   Banknote,
   ChevronDown,
   CreditCard,
   LoaderCircle,
+  LockKeyhole,
   Minus,
   Plus,
   QrCode,
@@ -65,6 +67,7 @@ export function CurrentSale({
   onCustomer,
   onReview,
   details = new Map(),
+  onShift,
   onHelp,
 }: {
   cart: Cart;
@@ -95,6 +98,7 @@ export function CurrentSale({
   details?: Details;
   /** Opens the keyboard shortcut list. */
   onHelp?: () => void;
+  onShift?: () => void;
 }) {
   const { t } = useLocale();
   const [chosenMode, setMode] = useState<DiscountMode>('PCT');
@@ -169,6 +173,11 @@ export function CurrentSale({
                 ? t('Exchange')
                 : t('Session {number}', { number: sessionNumber })}
           </span>
+          {onShift && (
+            <button type="button" className="text-button pos-shift-link" disabled={locked} onClick={onShift}>
+              {t('My shift')}
+            </button>
+          )}
           {(lines > 0 || cart.exchangeReturnId) && (
             <button
               type="button"
@@ -439,26 +448,7 @@ export function CurrentSale({
             })}
           </p>
         )}
-        {tiles.length > 0 && (
-          <div className="pos-sale-tiles" role="radiogroup" aria-label={t('Payment method')}>
-            {tiles.map((option) => {
-              const Icon = TILE_ICONS[option.key];
-              return (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={tile === option.key}
-                  key={option.key}
-                  disabled={locked}
-                  onClick={() => onTile(option.key)}
-                >
-                  <Icon size={17} aria-hidden="true" />
-                  {t(option.label)}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <PaymentTiles tiles={tiles} tile={tile} locked={locked} onTile={onTile} />
         <button
           type="button"
           className="button primary pos-sale-review"
@@ -499,6 +489,87 @@ export function CurrentSale({
           </button>
         </div>
       )}
+    </>
+  );
+}
+
+function PaymentTiles({
+  tiles,
+  tile = null,
+  locked = true,
+  onTile,
+}: {
+  tiles: TenderTile[];
+  tile?: TileKey | null;
+  locked?: boolean;
+  onTile?: (key: TileKey) => void;
+}) {
+  const { t } = useLocale();
+  return (
+    tiles.length > 0 && (
+      <div className="pos-sale-tiles" role="radiogroup" aria-label={t('Payment method')}>
+        {tiles.map((option) => {
+          const Icon = TILE_ICONS[option.key];
+          return (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={tile === option.key}
+              key={option.key}
+              disabled={locked || !onTile}
+              onClick={onTile ? () => onTile(option.key) : undefined}
+            >
+              <Icon size={17} aria-hidden="true" />
+              {t(option.label)}
+            </button>
+          );
+        })}
+      </div>
+    )
+  );
+}
+
+// No saved cart, customer details or live checkout callbacks cross the shift boundary.
+export function StandbySale({
+  tiles,
+  title,
+  message,
+  children,
+}: {
+  tiles: TenderTile[];
+  title: string;
+  message: string;
+  children: ReactNode;
+}) {
+  const { t } = useLocale();
+  return (
+    <>
+      <section className="pos-sale-cart" aria-label={t('Current sale')}>
+        <header className="pos-sale-cart-head">
+          <ShoppingCart size={17} aria-hidden="true" />
+          <h2>{t('Current Sale')}</h2>
+          <span className="pos-sale-bill">{t('Browse only')}</span>
+        </header>
+        <div className="pos-shift-message">
+          <LockKeyhole size={22} aria-hidden="true" />
+          <div role="status">
+            <strong>{title}</strong>
+            <p>{message}</p>
+          </div>
+          {children}
+        </div>
+      </section>
+      <div className="pos-sale-pay">
+        <div className="pos-sale-total">
+          <span>{t('Total')}</span>
+          <strong>—</strong>
+        </div>
+        <PaymentTiles tiles={tiles} />
+        <button className="button primary pos-sale-review" type="button" disabled>
+          <ShoppingCart size={17} aria-hidden="true" />
+          {t('Review & Pay')}
+        </button>
+      </div>
     </>
   );
 }
