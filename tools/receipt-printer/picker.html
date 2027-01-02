@@ -3,15 +3,21 @@
 <style>
 body{font:16px/1.5 system-ui;margin:32px auto;padding:0 24px;max-width:460px;color:#142239}
 h1{font-size:24px}button,input{font:inherit;border-radius:8px;padding:10px 14px;border:1px solid #bcc6d4;background:#fff;color:inherit;margin:6px 0}
-button{cursor:pointer}button:hover{background:#eaf0f7}#items button{display:block;width:100%;text-align:left}
+button{cursor:pointer}button:hover{background:#eaf0f7}fieldset{border:1px solid #bcc6d4;border-radius:8px;margin:20px 0}fieldset label{display:block;margin:8px 0}#shift{width:60px;padding:6px}#items button{display:block;width:100%;text-align:left}
 strong{color:#12764a}small{color:#54657b}#status{padding:12px;background:#edf3fc;border-radius:8px}
 </style>
-<h1>Network receipt printer</h1>
-<p>Choose an ESC/POS printer on your shop network. Keep this window open while using the till.</p>
+<h1>Receipt printer</h1>
+<p>Choose your USB, Bluetooth or network printer. Pair a Bluetooth printer in Windows settings first. Keep this window open while using the till.</p>
 <p id="status" role="status">Looking for printers…</p>
 <div id="items"></div>
 <button id="search">Search again</button>
-<h2>Fixed address</h2>
+<fieldset><legend>If the test slip is wrong</legend>
+<label>Printer type <select id="language"><option value="receipt">Receipt printer (ESC/POS)</option><option value="label">Label printer (TSPL)</option></select></label>
+<small>Strange characters or blank paper? Choose the other type.</small>
+<label><input type="checkbox" id="turn"> Turn the receipt the other way up</label>
+<label>Move right <input id="shift" type="number" min="0" max="8" value="0"> mm, if the left side is cut</label>
+</fieldset>
+<h2>Network printer address</h2>
 <form><label>Printer IPv4 address<br><input required placeholder="192.168.1.25" id="ip" maxlength="15"></label>
 <button>Connect</button></form>
 <small>Use the address from the printer’s self-test slip. Reserve it on your router. Only local printers on port 9100 are supported.</small>
@@ -19,12 +25,26 @@ strong{color:#12764a}small{color:#54657b}#status{padding:12px;background:#edf3fc
 const erp='https://erp.dexlanka.com',source=window.opener;
 const statusLine=document.querySelector('#status'),items=document.querySelector('#items'),ip=document.querySelector('#ip');
 const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body});
+const language=document.querySelector('#language'),turn=document.querySelector('#turn'),shift=document.querySelector('#shift');
+const places={usb:'USB',bluetooth:'Bluetooth',network:'Network'};
 let selected;
+function idOf(p){return p.Kind==='network'?(p.Name?'dns:'+p.Name:'ip:'+p.IP):p.Kind+':'+p.ID}
+function loadLayout(p){
+ let saved={};
+ try{saved=JSON.parse(localStorage.getItem('layout:'+p.id))||{}}catch{}
+ language.value=saved.language||(p.Label?'label':'receipt');turn.checked=!!saved.turn;shift.value=saved.shift||0;
+}
+function millimetres(){return Math.min(8,Math.max(0,Math.round(Number(shift.value)||0)))}
+for(const field of [language,turn,shift])field.onchange=()=>{
+ shift.value=millimetres();
+ if(selected)localStorage.setItem('layout:'+selected.id,JSON.stringify({language:language.value,turn:turn.checked,shift:millimetres()}));
+};
 let previous=decodeURIComponent(location.hash.slice(1));
 function select(p){
  if(!source){statusLine.textContent='Open this window from Printer in the ERP till.';return}
  selected=p;
- selected.id=p.Name?'dns:'+p.Name:'ip:'+p.IP;
+ selected.id=idOf(p);
+ loadLayout(selected);
  statusLine.textContent='Selected '+(p.Name||p.IP)+'. Return to the ERP tab to test printing.';
  source.postMessage({type:'printer-ready',id:selected.id},erp);
 }
@@ -34,12 +54,12 @@ async function discover(){
  try{
  const printers=await (await post('/discover')).json();
  if(selected)return;
- const match=printers.filter(p=>'dns:'+p.Name===previous);
+ const match=printers.filter(p=>idOf(p)===previous);
  if(match.length===1){select(match[0]);return}
  if(previous.startsWith('ip:'))ip.value=previous.slice(3);
- statusLine.textContent=printers.length?'Select your receipt printer below.':'No printer advertised. Enter its fixed address below.';
+ statusLine.textContent=printers.length?'Select your receipt printer below.':'No printer found. Check its power and cable, or enter a network address below.';
  for(const p of printers){
- const b=document.createElement('button');b.textContent=p.Name+' · '+p.IP;
+ const b=document.createElement('button');b.textContent=p.Name+' · '+(p.IP||places[p.Kind]);
  b.onclick=()=>select(p);items.appendChild(b);
  }
  }catch{statusLine.textContent='Check that the local printer helper is running.'}
@@ -50,7 +70,7 @@ document.querySelector('form').onsubmit=e=>{
  const s=ip.value.trim(),parts=s.split('.');
  if(parts.length!==4||parts.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255)||!(/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(s))){
  statusLine.textContent='Enter a private IPv4 address.';return}
- select({Name:'',IP:s});
+ select({Kind:'network',Name:'',IP:s});
 };
 setInterval(()=>{
  if(selected&&source&&!source.closed)source.postMessage({type:'printer-online',id:selected.id},erp);
@@ -60,8 +80,9 @@ window.addEventListener('message',async e=>{
  const port=e.ports[0],{id,width,pixels}=e.data;
  if(!selected||id!==selected.id||!(pixels instanceof Uint8Array)){port.postMessage('unavailable');return}
  try{
- const query=new URLSearchParams({width,name:selected.Name,ip:selected.IP});
+ const query=new URLSearchParams({width,kind:selected.Kind,id:selected.ID||'',name:selected.Kind==='network'?selected.Name:'',ip:selected.IP,language:language.value,turn:turn.checked?1:0,shift:millimetres()});
  const result=await post('/print?'+query,pixels);
+ statusLine.textContent=result.ok?'Receipt sent to '+(selected.Name||selected.IP)+'.':'Could not print. Check the power, cable and paper, then look at the paper before printing again.';
  port.postMessage(result.ok?'sent':'failed');
  }catch{port.postMessage('failed')}
 });

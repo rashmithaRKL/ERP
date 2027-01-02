@@ -1,8 +1,9 @@
-// DexLanka LAN receipt helper. Only the local picker chooses a printer.
+// DexLanka receipt printer helper: network, and on Windows USB and paired Bluetooth, without a printer driver. Only the local picker chooses a printer.
 // The ERP tab can submit a bounded bitmap, never socket addresses or printer commands.
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	_ "embed"
@@ -13,6 +14,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,9 +28,58 @@ const host = "127.0.0.1:17936"
 //go:embed picker.html
 var picker []byte
 
+// A whole job, including the time the printer needs to work through a long receipt.
+const sendLimit = 45 * time.Second
+
 type printer struct {
-	Name string
-	IP   string
+	Kind  string // network, usb or bluetooth
+	ID    string // the device, for usb and bluetooth
+	Name  string
+	IP    string
+	Label bool // the printer reports only a label language
+}
+
+// parse1284 reads the name and languages a USB printer reports about itself.
+func parse1284(id string) (name string, label bool) {
+	fields := map[string]string{}
+	for _, f := range strings.Split(id, ";") {
+		if k, v, ok := strings.Cut(f, ":"); ok {
+			fields[strings.ToUpper(strings.TrimSpace(k))] = strings.TrimSpace(v)
+		}
+	}
+	first := func(keys ...string) string {
+		for _, k := range keys {
+			if fields[k] != "" {
+				return fields[k]
+			}
+		}
+		return ""
+	}
+	name = strings.TrimSpace(first("MFG", "MANUFACTURER") + " " + first("MDL", "MODEL"))
+	if name == "" {
+		name = "USB printer"
+	}
+	commands := strings.ToUpper(first("CMD", "COMMAND SET"))
+	return name, strings.Contains(commands, "TSPL") && !strings.Contains(commands, "ESC")
+}
+
+// mayPrint leaves out paired computers, phones, headsets and keyboards. Cheap printers often report no class.
+func mayPrint(class uint32) bool {
+	switch class >> 8 & 31 {
+	case 1, 2, 4, 5, 7:
+		return false
+	}
+	return true
+}
+
+// pick finds a USB or Bluetooth printer among those connected now, so a request can never open another device.
+func pick(printers []printer, kind, id string) (printer, error) {
+	for _, p := range printers {
+		if id != "" && p.Kind == kind && p.ID == id {
+			return p, nil
+		}
+	}
+	return printer{}, errors.New("printer unavailable")
 }
 
 var gate sync.Mutex
@@ -72,7 +123,7 @@ func discover(ctx context.Context) []printer {
 			}
 			for _, ip := range e.AddrIPv4 {
 				if local(ip) {
-					found = append(found, printer{e.Instance + " · " + e.HostName, ip.String()})
+					found = append(found, printer{Kind: "network", Name: e.Instance + " · " + e.HostName, IP: ip.String()})
 				}
 			}
 		}
@@ -97,33 +148,13 @@ func resolve(ctx context.Context, name, ip string, lookup func(context.Context) 
 	return ip, nil
 }
 
-func encode(width int, pixels []byte) ([]byte, error) {
-	if width != 384 && width != 576 {
-		return nil, errors.New("paper width")
-	}
-	stride := width / 8
-	rows := len(pixels) / stride
-	if rows < 1 || rows > 16000 || len(pixels)%stride != 0 {
-		return nil, errors.New("invalid raster")
-	}
-	var b bytes.Buffer
-	b.Write([]byte{27, 64})
-	for y := 0; y < rows; y += 128 {
-		h := min(128, rows-y)
-		b.Write([]byte{29, 118, 48, 0, byte(stride), 0, byte(h), 0})
-		b.Write(pixels[y*stride : (y+h)*stride])
-	}
-	b.Write([]byte{29, 86, 1})
-	return b.Bytes(), nil
-}
-
 func send(ip string, job []byte) error {
 	c, err := net.DialTimeout("tcp4", net.JoinHostPort(ip, "9100"), 3*time.Second)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	if err = c.SetWriteDeadline(time.Now().Add(9 * time.Second)); err != nil {
+	if err = c.SetWriteDeadline(time.Now().Add(sendLimit)); err != nil {
 		return err
 	}
 	_, err = io.Copy(c, bytes.NewReader(job))
@@ -153,7 +184,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	defer gate.Unlock()
 	if r.URL.Path == "/discover" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(discover(r.Context()))
+		json.NewEncoder(w).Encode(append(localPrinters(), discover(r.Context())...))
 		return
 	}
 	if r.URL.Path != "/print" {
@@ -167,13 +198,29 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid body", 400)
 		return
 	}
-	job, err := encode(width, pixels)
+	shift, err := strconv.Atoi(q.Get("shift"))
+	if err != nil {
+		http.Error(w, "Invalid shift", 400)
+		return
+	}
+	job, err := encode(width, pixels, layout{label: q.Get("language") == "label", turn: q.Get("turn") == "1", shift: shift})
 	if err != nil {
 		http.Error(w, "Invalid raster", 400)
 		return
 	}
-	ip, err := resolve(r.Context(), strings.TrimSpace(q.Get("name")), q.Get("ip"), discover)
-	if err != nil || send(ip, job) != nil {
+	if kind := q.Get("kind"); kind == "usb" || kind == "bluetooth" {
+		var p printer
+		if p, err = pick(localPrinters(), kind, q.Get("id")); err == nil {
+			err = sendLocal(p, job)
+		}
+	} else {
+		var ip string
+		if ip, err = resolve(r.Context(), strings.TrimSpace(q.Get("name")), q.Get("ip"), discover); err == nil {
+			err = send(ip, job)
+		}
+	}
+	if err != nil {
+		log.Print("Print failed: ", err)
 		http.Error(w, "Check printer", 502)
 		return
 	}
@@ -181,7 +228,10 @@ func serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	fmt.Println("DexLanka receipt helper is ready. Keep this window open. In Point of sale choose Printer > Network. Press Ctrl+C to stop.")
-	server := http.Server{Addr: host, Handler: http.HandlerFunc(serve), ReadTimeout: 5 * time.Second, WriteTimeout: 18 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
-	log.Fatal(server.ListenAndServe())
+	fmt.Println("DexLanka receipt helper is ready. Keep this window open. In Point of sale choose Printer > Printer bridge. Press Ctrl+C to stop.")
+	server := http.Server{Addr: host, Handler: http.HandlerFunc(serve), ReadTimeout: 5 * time.Second, WriteTimeout: sendLimit + 15*time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	fmt.Println("The helper could not start. It may already be open in another window.", server.ListenAndServe())
+	fmt.Println("Press Enter to close.")
+	bufio.NewReader(os.Stdin).ReadString('\n')
+	os.Exit(1)
 }

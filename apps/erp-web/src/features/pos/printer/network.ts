@@ -66,18 +66,18 @@ function reconnect(id: string): Promise<Window | null> {
 
 export async function sendNetwork(id: string, { width, pixels }: Raster): Promise<void> {
   const tab = helper && !helper.closed ? helper : await reconnect(id);
-  if (!tab || tab.closed) throw new Error('Open Printer and reconnect to the local network helper.');
+  if (!tab || tab.closed) throw new Error('Open Printer and reconnect the printer bridge.');
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
     const timer = setTimeout(() => {
       channel.port1.close();
       reject(new Error('Printer reply timed out. Check the paper before retrying.'));
-    }, 20000);
+    }, 65000);
     channel.port1.onmessage = ({ data }) => {
       clearTimeout(timer);
       channel.port1.close();
       if (data === 'sent') resolve();
-      else reject(new Error('Network print failed. Check the printer and paper before retrying.'));
+      else reject(new Error('Printing failed. Check the printer and paper before retrying.'));
     };
     tab.postMessage({ type: 'receipt', id, width, pixels }, origin, [channel.port2]);
   });

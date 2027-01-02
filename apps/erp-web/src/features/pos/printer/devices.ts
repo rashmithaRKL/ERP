@@ -3,7 +3,12 @@ import { escPos, type Raster } from './raster';
 
 export type Kind = 'usb' | 'ble' | 'serial' | 'network';
 export type Target = { kind: Kind; id: string };
-export const names = { usb: 'USB', ble: 'Bluetooth LE', serial: 'Bluetooth Classic', network: 'Network' };
+export const names = {
+  network: 'Printer bridge',
+  usb: 'USB in browser',
+  ble: 'Bluetooth LE in browser',
+  serial: 'Bluetooth Classic in browser',
+};
 const reselect = 'Reconnect the printer with the Printer button.';
 let usb: USBDevice | undefined;
 let ble: BluetoothDevice | undefined;

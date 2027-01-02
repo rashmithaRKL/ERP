@@ -52,7 +52,10 @@ function PrinterSetup({ close }: { close: () => void }) {
           On this till ·{' '}
           <strong>{saved ? names[saved.kind] + ' · ' + saved.paper + ' mm' : 'System print dialog'}</strong>
         </p>
-        <p>Choose an ESC/POS receipt printer. Select only a printer you recognise.</p>
+        <p>
+          Printer bridge prints over USB, Bluetooth or the network without a printer driver. Select only a
+          printer you recognise.
+        </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {(['network', 'usb', 'ble', 'serial'] as Kind[]).map((kind) => (
             <button
@@ -74,8 +77,9 @@ function PrinterSetup({ close }: { close: () => void }) {
           ))}
         </div>
         <p className="muted">
-          For LAN, start the DexLanka printer helper on this computer, then choose Network. Keep its window
-          open. Pair Bluetooth Classic in your computer settings first. Unavailable options are greyed out.
+          Start the DexLanka printer helper on this computer, then choose Printer bridge. Keep both of its
+          windows open. Pair a Bluetooth printer in your computer settings first. The browser options work
+          without the helper, but Windows often blocks them for USB. Unavailable options are greyed out.
         </p>
         <label>
           Paper width
