@@ -905,6 +905,7 @@ bounded transactions.
 | `V136` | Desktop POS sidebar toggle — **reserved 29 December 2026** (Codex, `phase10-v136`). Web only, no migration, demo seed ORDER + 1360 unused | 13800–13899 unused |
 | `V137` | MB-10d direct receipt printer setup — **delivered 1 January 2027** (Codex, `phase10-v137`). No migration, demo seed ORDER + 1370 unused | 13900–13999 unused |
 | `V138` | POS catalog visibility while a till is awaiting a shift — **delivered 2 January 2027** (Codex, `phase10-v138`). Web only, no migration, demo seed ORDER + 1380 unused | 14000–14099 unused |
+| `V139` | Disposable hosted sample register lifecycle — **reserved 2 January 2027** (Codex, `phase10-v139`). Deployment tooling only, no migration, demo seed ORDER + 1390 unused | 14100–14199 unused |
 
 ## Error responses (current behaviour)
 
