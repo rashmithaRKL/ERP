@@ -1907,3 +1907,15 @@ See the [cashier and manager guide](clients/POS_SHIFT_GUIDE.md).
   All 21 tests in PosSessionTest, PosShiftRecoveryTest, PosShiftRecoveryMigrationTest and
   LotExpiryBackfillUpgradeTest passed. The [full verification job](https://github.com/rashmithaRKL/ERP/actions/runs/53262284389/job/164943821876)
   was running the full API suite at the time of this record.
+
+## V139 hosted sample counter refresh, 2 January 2027
+
+[Deployment-only helper](../tools/hosted-sample/README.md) compiled against the deployed API JAR with Java 21.
+No production application, schema or UI changes. The Railway build applied the 83 migrations up to V135 in an
+empty sample cluster, confirmed zero open shop shifts before the snapshot and two open after restoring into a
+second cluster and running the open, close and reopen check. The schedule test checked the Colombo midnight
+boundary, retry times, leap day and year-end. A live midnight rollover has not yet been observed.
+
+The new container reported the current date. The owner login showed the current Cake shift and the Front shift
+belonged to the sample cashier. In Chrome, 34 product buttons, the cart, offline readiness and payment controls
+were present. Selecting an item returned a successful quote and enabled Review & Pay. No sale was submitted.

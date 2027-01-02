@@ -1141,7 +1141,7 @@ reservation. **Evidence** names the test classes, CI run and `docs/VERIFICATION.
 | MB-10e | R1 | P0 | Merged 20 Dec 2026 | — | Codex | V103 | `phase10-v103` | receipt print state, POS API and UI, migration and tests | Independent reviewer | API, V101 upgrade and Brave retry walkthrough passed; candidate CI [50579537553](https://github.com/rashmithaRKL/ERP/actions/runs/50579537553) | Physical printer commissioning (MB-10d) | no | 20 Dec 2026 |
 | MB-10f | R1 | P0 | Merged 18 Dec 2026 (V101; independent review, findings fixed) | MB-10a | Codex | V101 | `phase10-v101` | register ownership, earlier-day recovery, independent count review and handover. POS sessions API, till UI and tests | Claude lead | — | merged after V100 | no | — |
 | POS catalog | R1 | P1 | Merged 2 Jan 2027 | MB-10f | Codex | V138 | `phase10-v138` | TillView, SaleCatalog, pos-sale.css, tests, shop labels and shift guide | — | V138 in `docs/VERIFICATION.md` | — | no | Web only |
-| Hosted sample shifts | R1 | P1 | In progress 2 Jan 2027 | MB-10f | Codex | V139 | `phase10-v139` | tools/hosted-sample and private demo deploy settings | — | — | — | no | demo only |
+| Hosted sample shifts | R1 | P1 | Merged 2 Jan 2027 | MB-10f | Codex | V139 | `phase10-v139` | tools/hosted-sample and private demo deploy settings | — | V139 in `docs/VERIFICATION.md` | — | no | demo only |
 | POS sidebar | R1 | P1 | Reserved 29 Dec 2026 | — | Codex | V136 | `phase10-v136` | `WorkspaceShell.tsx`, `adaptiveWorkspace.css`, sidebar tests | — | — | — | no | — |
 | MB-11a | R1 | P0 | Planned | MB-28a | Claude A | — | — | settings store | Codex | — | — | no | — |
 | MB-11b | R1 | P0 | Planned | MB-11a, MB-28a | Claude A | — | — | numbering series | Codex + human (gate 16) | — | — | no | — |
