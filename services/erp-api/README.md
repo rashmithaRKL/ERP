@@ -907,7 +907,7 @@ bounded transactions.
 | `V138` | POS catalog visibility while a till is awaiting a shift — **delivered 2 January 2027** (Codex, `phase10-v138`). Web only, no migration, demo seed ORDER + 1380 unused | 14000–14099 unused |
 | `V139` | Disposable hosted sample register lifecycle — **delivered 2 January 2027** (Codex, `phase10-v139`). Deployment tooling only, no migration, demo seed ORDER + 1390 unused | 14100–14199 unused |
 | `V140` | Consistent counter layouts and shift guidance — **delivered 2 January 2027** (Codex and Claude Code, `phase10-v140`). Web only, no migration, demo seed ORDER + 1400 unused | 14200–14299 unused |
-| `V141` | MB-10d driver-free printer bridge — **reserved 2 January 2027** (Claude Code, `phase10-v141`). Web and local helper only, no migration, demo seed ORDER + 1410 unused | 14300–14399 unused |
+| `V141` | MB-10d driver-free printer bridge — **delivered 2 January 2027** (Claude Code, `phase10-v141`). Web and local helper only, no migration, demo seed ORDER + 1410 unused | 14300–14399 unused |
 
 ## Error responses (current behaviour)
 

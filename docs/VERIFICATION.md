@@ -1934,3 +1934,14 @@ side space on 80 mm paper. Web only. No backend, schema or sample data changed.
 - Chrome produced one page for each 80 mm and 58 mm test slip, and one 353 mm page for a long 80 mm receipt.
 - A Technopos XP-T361U with its Windows driver split receipts, cut the left edge and printed upside down before this
   change. The new page length has not been checked on that printer. Rotation is a driver setting.
+
+## V141 driver-free printer bridge, 2 January 2027
+
+The local helper now prints to USB and paired Bluetooth printers on Windows as well as network printers, in ESC/POS or
+TSPL, with settings to turn the receipt and move it right. Web and helper only. No backend, schema or sample data changed.
+
+- Go tests and go vet passed, including go vet for Windows. Local web tests passed (1,035), as did type checking,
+  Prettier and the production build.
+- Chrome used the real helper page with simulated printers: choosing a USB printer, its saved settings after reopening,
+  the print request, and a mismatched printer. The helper refused a USB printer that was not connected.
+- The Windows USB and Bluetooth code has been compiled but not run. Every connection still needs a real printer.
